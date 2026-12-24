@@ -383,6 +383,8 @@ export type SfxId =
   | 'light_switch' | 'clock_midnight'
   | 'pet_coo' | 'pet_split' | 'pet_turn' | 'biter_cackle' | 'biter_hiss'
   | 'herder_spot' | 'herder_grab' | 'herder_lost'
+  /** Santa's film-wink lines in bonus houses; opts.variant = '<houseId>:<moment>', see DESIGN.md. */
+  | 'bonus_quote'
   | 'grinch_laugh' | 'tree_fall'
   | 'husky_whine' | 'husky_howl' | 'impostor_reveal' | 'impostor_screech' | 'generator_on'
   | 'puppy_yip' | 'puppy_pile' | 'scissors_snip' | 'scissorman_sorry'
@@ -402,7 +404,7 @@ export interface AudioApi {
   preload(country: CountryId | 'core'): Promise<void>;
   /** Play a one-shot. Several takes of a sound are picked at random. Missing
    *  files must fail silently. */
-  play(id: SfxId, opts?: { volume?: number; rate?: number; pan?: number; variant?: ClothingId }): void;
+  play(id: SfxId, opts?: { volume?: number; rate?: number; pan?: number; variant?: ClothingId | string }): void;
   /** Cross-fade to a looping music track. null = fade out. */
   music(id: MusicId | null, opts?: { fadeMs?: number }): void;
   /** 0..1 — raises music tension when dogs are chasing (e.g. low-pass off, tempo layer). */

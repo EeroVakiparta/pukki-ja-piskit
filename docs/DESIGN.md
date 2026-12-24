@@ -313,3 +313,25 @@ shelf), and it avoids the floor. It pounces on Santa from above when he passes w
 piece off unless he jumps at the right moment (then it sails past and is stunned 2 s).
 It ignores cookies, hates water (puddle tiles stop it), and can open no doors but uses
 the balcony ledges between rooms. Safe ground is open floor away from furniture. 3 gifts.
+
+### Film-wink lines and language (owner decision, overrides "no quotes" above)
+Bonus houses are always spoken in English (`audio.setLanguage('usa')`), whatever
+their wall look, except Korvatunturi (Finnish). Santa says short winks at each film's
+famous lines, twisted to fit Santa and dogs (never the verbatim line), with a speech
+bubble. `audio.play('bonus_quote', { variant: '<id>:<moment>' })`. One line per moment
+per house visit. Moments: enter (dropping in), hit (first piece lost), mid (a house
+event), win (leaving).
+
+| House | enter | mid | hit | win |
+|---|---|---|---|---|
+| diehard-1 | "Come out to the roof, have a few cookies..." | (finding the boots) "Now I have boots. Ho, ho, ho." | "Nine million dogs in the world, and I get these." | "Yippee-ki-yay, Mr. Barker." |
+| bonus-traps | "This is my chimney. I have to deliver it." | (first slide) "Aaaaah!" hands on cheeks | "Keep the coat, ya fluffy animal." | "Merry Christmas, ya fluffy animal." |
+| bonus-pet | "No light, no water, no snacks. Easy." | (midnight) "Uh-oh. After midnight." | "Bright light! Bright light!" (when he flips a switch on a biter) | "He's a keeper. Mostly." |
+| bonus-outpost | "First dog I see without breath gets the kennel." | (reveal) "You've got to be kidding me." | "Nobody trusts any dog now." | "Why don't we just wait here a while... see what happens." |
+| bonus-puppies | "Fifteen? I counted a hundred and one." | (pile) "Too many spots!" | | "Not one for a coat, thank you." |
+| bonus-scissors | "Hello? Anybody home?" | (he sculpts) "Now that is a haircut." | "I know. You didn't mean it." | "Hold my sack? ...Never mind." |
+| bonus-ghosts | "I ain't afraid of no dogs." | (first chill) "He chilled me." | "Who am I gonna call?" | "I came, I saw, I delivered." |
+| bonus-hotel | "Heeere's Santa!" | (trike passes) "All work and no cookies..." | "Come and play with us? No thanks." | "Never staying in room 237." |
+| bonus-cat | "Hello, kitty." | (pounce dodged) "Nine lives. Eight now." | "Bad kitty." | "Meow." |
+| bonus-herders (Finnish) | "Korvatunturi. Koti." | "Ne luulevat, että minä olen se pukki." | "Varovasti, pojat!" | "Kiltit lapset saavat lahjat." |
+| Grinch night | "My heart is two sizes too small tonight." | (tree falls) "Oops." | | "Maybe Christmas doesn't come from a sack." |
