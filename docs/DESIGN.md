@@ -198,3 +198,49 @@ dozing in an armchair or sipping something warm.
 - Gifts can still be placed while she is dizzy or away. She never blocks the exit
   storey: once Santa is on another storey she gives up.
 - Dogs ignore her. She shushes a barking dog near her (it calms down faster).
+
+## Additions (fifth round): film-homage houses and Grinch night
+
+Homages only: no film names, character names, quotes or logos anywhere in the game.
+All four are reachable from the dev menu (section "Bonus"); they do not appear in
+normal runs until the owner says so.
+
+### Grinch night (a twist on any normal house)
+Dev menu toggle "Grinch night" (later: about one random house per run, never a
+country's first). Santa is green (`SantaPose.grinch`), the house's gifts already lie
+under the tree, the sack starts empty. USE/auto-collect at the tree takes one gift per
+0.6 s. When the last gift is lifted the tree topples (`drawTreeFall`, `tree_fall`,
+screen shake), every dog in the house wakes and comes to look, and Santa must get out
+the way he came. Score counts the gifts carried out. Rooftop card: "Grinch night:
+take the gifts!". Music and everything else as the normal house.
+
+### "The Trap House" (`special: 'traps'`, id `bonus-traps`) — no dogs
+The real USA two-storey colonial (usa-5) re-dressed; the family is away and a kid has
+booby-trapped it. Traps per TrapKind in types.ts. Toy cars are visible but small:
+sneaking speed over them is safe, running slides. Paint cans swing over the stair tiles:
+time the gap. Hot knob glows faintly red: go round another way. Tarantula: jump over it.
+A slide or a hit makes a loud crash; three crashes "wake the neighbours": a timer of
+40 s starts to finish the house. Clothes are lost to paint cans and the hot knob only.
+4 gifts.
+
+### "A Pet for Christmas" (`special: 'pet'`, id `bonus-pet`) — no dogs
+A small-town American house. Rooftop card shows the three rules: no bright light, no
+water, no food after midnight. The pet (cute, furry, big ears, our own design) wakes in
+its box, adores Santa and follows him (cannot open doors, cannot climb platforms, waits
+at stairs then finds its way after 4 s). Crossing a `puddle` trap or the bathroom's wet
+floor splits it in two (max 8). A clock shows the time; at `midnight` it chimes; after
+that any pet reaching a cookie pickup or the buffet eats and turns into a biter 2 s
+later: fast, small, latches like a yorkie (jump to shake off, rips a piece after 3 s),
+cackles. Biters cannot enter a lit room and flee from light; rooms start dark except the
+hall; `lightswitch` traps toggle a room. Pets sleep in the light too (so a lit room parks
+them). Santa wins by delivering 3 gifts and leaving; bonus line on the end card if the
+pet stayed single ("You followed the rules").
+
+### "Korvatunturi" (`special: 'herders'`, id `bonus-herders`) — no dogs
+A reindeer herder's log house in Lapland, deep snow outside the windows, country
+'finland'. Roles flipped: three herders (old man, big son, boy with a lantern) are up,
+waiting to catch the real Santa. They see well in their lantern cone and badly outside
+it, hear running, open doors at once, use stairs (the only hunters who do), cannot climb
+furniture. Caught = held for 1 s then a piece of clothing is taken as proof and Santa is
+shoved free (2 s of safety). Jump stuns a grabbing herder for 2 s. The boy is fast but
+scared: he runs to fetch the others instead of grabbing. 3 gifts, tree in the tupa.

@@ -39,7 +39,47 @@ export interface SantaPose {
   boosted: boolean;
   /** Blink flag during post-bite invulnerability. */
   invulnerable: boolean;
+  /** Grinch night: green face and hands, sly grin, sack fills as gifts are taken. */
+  grinch?: boolean;
+  /** Sliding on toy cars (arms windmilling). */
+  slipping?: boolean;
 }
+
+// ------------------------------------------------ Film houses (round 7) ----
+
+/** Floor traps and fixtures of the special houses. Anchor: tile centre. */
+export type TrapKind =
+  | 'toycars'    // step on them: Santa slides 3 tiles in his direction, loud crash at the end
+  | 'paintcan'   // swings across a stair/doorway tile on a rope every 2.4 s: hit = knocked back + a piece lost
+  | 'hotknob'    // on a door tile: USE on that door burns the gloves off (if worn) and the door stays shut
+  | 'tarantula'  // wanders one room slowly; touching it makes Santa yelp (noise) and jump back
+  | 'puddle'     // water: a pet that crosses it multiplies
+  | 'lightswitch'; // USE toggles the light of the room it is in
+export interface TrapDef { kind: TrapKind; at: StoreyPos }
+
+/** The cute pet of the pet house and what it turns into. */
+export interface CritterPose {
+  form: 'pet' | 'biter';
+  anim: 'idle' | 'walk' | 'adore' | 'split' | 'eat' | 'turn' | 'run' | 'latched' | 'cower';
+  animT: number;
+  facing: -1 | 1;
+  speed: number;
+}
+
+/** Lapland herders who hunt Santa in the herder house. */
+export interface HerderPose {
+  anim: 'idle' | 'walk' | 'spot' | 'run' | 'grab' | 'stunned';
+  animT: number;
+  facing: -1 | 1;
+  away: boolean;
+  speed: number;
+  /** 0..2: three different herders (old man, big son, boy with a lantern). */
+  who: number;
+  /** Carries a lit lantern (the engine draws the light cone). */
+  lantern: boolean;
+}
+
+export type SpecialHouse = 'traps' | 'pet' | 'herders';
 
 // ----------------------------------------------------------------- Dogs ----
 
@@ -277,6 +317,14 @@ export interface LevelDef {
   gifts: number;
   /** Santa starts this house without these pieces (they return afterwards). */
   start?: { without?: ClothingId[] };
+  /** Film-homage bonus house rules (see DESIGN.md, fifth round). */
+  special?: SpecialHouse;
+  traps?: TrapDef[];
+  /** special 'pet': where the pet waits. special 'herders': where each herder starts. */
+  pet?: StoreyPos;
+  herders?: StoreyPos[];
+  /** Seconds until the clock strikes midnight in the pet house (default 35). */
+  midnight?: number;
   /** Bonus house outside the country pools (e.g. the Die Hard mode tower). */
   bonus?: boolean;
   /** Easter egg: the mum waits here (in the tree room). Rare: a few houses only. */
@@ -301,6 +349,11 @@ export type SfxId =
   // The mum (easter egg). Spoken in the country's language.
   /** Santa, impressed, the first time he sees a dog open a door. */
   | 'santa_clever'
+  | 'trap_slide' | 'trap_crash' | 'trap_paint' | 'trap_hot' | 'trap_spider'
+  | 'light_switch' | 'clock_midnight'
+  | 'pet_coo' | 'pet_split' | 'pet_turn' | 'biter_cackle' | 'biter_hiss'
+  | 'herder_spot' | 'herder_grab' | 'herder_lost'
+  | 'grinch_laugh' | 'tree_fall'
   | 'mom_spot' | 'mom_grab' | 'mom_lost' | 'mom_hum'
   | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle';
 
@@ -401,6 +454,15 @@ export interface ArtApi {
   ): void;
   /** Anchor: centre of the item on the floor. Bobbing/glow from `t`. */
   drawPickup(ctx: CanvasRenderingContext2D, kind: PickupKind, t: number): void;
+  /** Traps and fixtures. state: toycars 0 = lying, 1 = scattered; paintcan = swing phase
+   *  -1..1 (the art draws rope + can at that offset across the tile); hotknob = glow 0..1
+   *  drawn over a door; tarantula = walk phase; puddle 0; lightswitch 0 = off, 1 = on. */
+  drawTrap(ctx: CanvasRenderingContext2D, kind: TrapKind, state: number, t: number): void;
+  drawCritter(ctx: CanvasRenderingContext2D, pose: CritterPose): void;
+  drawHerder(ctx: CanvasRenderingContext2D, pose: HerderPose): void;
+  /** The Christmas tree toppling: p 0 = standing, 1 = flat on the floor (falls to the
+   *  right, baubles rolling). Anchor as the tree furniture piece. */
+  drawTreeFall(ctx: CanvasRenderingContext2D, country: CountryId, p: number, t: number): void;
   /** A placed gift under the tree. `variant` picks wrapping colours. */
   drawGift(ctx: CanvasRenderingContext2D, variant: number): void;
   /** A ripped-off clothing piece flying / lying on the floor. `rot` in radians. */
