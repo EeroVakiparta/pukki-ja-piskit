@@ -131,3 +131,43 @@ After a country's fifth house: country-complete card, then a storybook world map
 which the sleigh flies a dotted arc from the finished country to the next one (about
 4 s, tap to skip), then the next country's first rooftop card. Also shown briefly at the
 start (North Pole to the USA).
+
+## Additions (third round): real houses, storeys, doors, USE, elevator
+
+### Real houses only
+Every house is a real house taken from a real-estate listing in its country
+(`docs/layouts/real/<country>.md`): no invented or composite plans. The rooftop card
+shows what it is (`LevelDef.real`: place, listing notation such as "4h+k+s · 112 m²").
+The older `docs/layouts/*.md` studies are background reading only.
+
+### Storeys
+A house has one or more storeys, each its own map (`StoreyDef`). Only the storey Santa
+is on is shown and simulated in full; dogs on other storeys keep sleeping/patrolling in a
+cheap way and can be heard faintly. The HUD shows the storey ("2 / 4", with the names).
+- **Stairs / ladders** (`S` tiles + `links`): walking onto the tile takes Santa to the
+  other end after a short stair animation (about 0.6 s, footsteps). **Dogs never follow
+  up or down stairs**: a chasing dog stops at the foot, barks, waits a few seconds and
+  goes home. A latched dog comes along with Santa (he still has to jump to shake it off;
+  it then stays on the new storey, dazed).
+- It must not be free safety forever: barking at the stair foot wakes dogs on the storey
+  the dog is on, and dogs on the storey Santa arrives at may have heard the noise.
+
+### USE button
+A second button next to JUMP (smaller, above-left of it). It lights up and shows an icon
+when something usable is in reach (nearest usable thing within about 1 tile in front of
+Santa); otherwise it is dimmed. Keyboard: E or Enter.
+- **Doors** (`D` closed / `d` open): USE opens or closes the door Santa faces. Doors
+  animate (0.25 s) and make a sound that nearby dogs can hear (closing gently while
+  sneaking is quieter). Santa cannot walk through a closed door.
+- **Dogs and doors:** a closed door blocks dogs, their sight and most of their hearing.
+  A dog that is chasing Santa scratches and bumps the door (it shakes); small dogs cannot
+  open it and give up after about 4 s; medium dogs get it open after about 3 s of
+  bumping; the big ones (bernese, stbernard, akita) shoulder it open in about 1.5 s; the
+  labrador is famous for opening handles: 1 s. So closing a door buys time, it is not a
+  wall. Sliding doors (Japan) are opened by every dog except the two small ones in 1.5 s.
+- **Elevator** (`L` tiles + `elevators`): Santa stands in it and presses USE: a small
+  panel lists the storeys; tap one. Doors close (dogs cannot come in once they are
+  closed; a dog already latched rides along), about 1 s per storey, a ding, doors open.
+  The elevator is slow and noisy on purpose: stairs are faster for one storey, the
+  elevator wins over three or more. If Santa is bitten in the doorway the doors reopen.
+- USE near nothing does nothing. Placing gifts and picking things up stay automatic.

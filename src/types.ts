@@ -195,34 +195,65 @@ export type FloorKind =
   | 'terrace'    // roof terrace / courtyard paving (Vietnam)
   | 'garden';    // moss, gravel and stepping stones (Japan), grass elsewhere
 
-export interface LevelDef {
-  /** e.g. "usa-1". */
-  id: string;
-  country: CountryId;
-  /** 1..5 within the country. */
-  house: number;
-  /** Shown on the rooftop card, e.g. "Maple Street 12". */
+/**
+ * One storey of a house: its own map. Storeys are SEPARATE maps (only the one
+ * Santa is on is shown), joined by stairs, ladders and elevators (see LevelDef.links).
+ */
+export interface StoreyDef {
+  /** Short name for the HUD and the elevator panel: "B", "1", "2", "3", "Roof". */
   name: string;
   /**
    * The floor plan. One string per row, every row the same length.
    *   '#' wall          '.' floor (default floor kind)
    *   ',' second floor kind (e.g. carpet/tatami room)
    *   '_' third floor kind (e.g. kitchen tile)
-   *   '~' fourth floor kind (e.g. yard snow, garden, straw)
-   *   'D' doorway (floor; drawn with a door frame; walls on both sides)
-   *   'S' stairs (walkable like a doorway; drawn as a flight of steps joining
-   *       two storeys that are laid out side by side or one above the other
-   *       in the same grid)
+   *   '~' fourth floor kind (e.g. terrace, yard snow, garden, straw)
+   *   'W' wall with a window (a wall for every rule; drawn with a window)
+   *   'D' door, starts CLOSED     'd' door, starts OPEN
+   *       (a plain gap in a wall, made of floor tiles, is an open archway with no door)
+   *   'S' stair or ladder tile (walkable; stepping on it takes Santa to the
+   *       linked tile on another storey: every 'S' must appear in LevelDef.links)
+   *   'L' elevator tile (walkable; USE opens the storey panel: every 'L' must
+   *       appear in LevelDef.elevators)
    *   ' ' outside the house (nothing drawn, not walkable)
    * Furniture, dogs and pickups are placed separately, not in the grid.
    */
   grid: string[];
   floors: { '.': FloorKind; ','?: FloorKind; '_'?: FloorKind; '~'?: FloorKind };
-  /** Optional labels drawn on the floor, e.g. storey numbers ("3F", "Roof"). */
+  /** Room names drawn small on the floor (e.g. "Keittiö", "Phòng thờ"). */
   labels?: Array<{ tx: number; ty: number; text: string }>;
   furniture: FurnitureDef[];
   dogs: DogDef[];
   pickups: PickupDef[];
+}
+
+/** A tile on a given storey (index into LevelDef.storeys, 0 = lowest). */
+export interface StoreyPos { storey: number; tx: number; ty: number }
+
+export interface LevelDef {
+  /** e.g. "usa-1". */
+  id: string;
+  country: CountryId;
+  /** 1..5 within the country. */
+  house: number;
+  /** Shown on the rooftop card, e.g. "Rintamamiestalo, 1952". */
+  name: string;
+  /** Where the real house is (town/region) and its listing notation, for the
+   *  rooftop card: e.g. { place: "Tampere", facts: "4h+k+s · 112 m² · 1952" }. */
+  real?: { place: string; facts: string; source?: string };
+  /** Lowest storey first. The storey holding the 'fireplace' piece is where
+   *  Santa enters and leaves; the storey holding the 'tree' is where gifts go. */
+  storeys: StoreyDef[];
+  /**
+   * Stairs and ladders: two-way links between 'S' tiles on different storeys.
+   * Santa stepping on one end arrives on the other (facing away from it).
+   * DOGS NEVER USE STAIRS OR LADDERS: a chasing dog stops at the foot, barks
+   * and gives up after a while.
+   */
+  links: Array<{ kind: 'stairs' | 'ladder'; a: StoreyPos; b: StoreyPos }>;
+  /** Elevators: each is a shaft with one 'L' tile per storey it stops at.
+   *  Santa stands on it and presses USE to choose a storey. Dogs cannot ride. */
+  elevators?: Array<{ stops: StoreyPos[] }>;
   /** Gifts Santa must place under the tree in this house (1..4). */
   gifts: number;
 }
@@ -240,6 +271,8 @@ export type SfxId =
   | 'gift_place' | 'cookie' | 'clothes_pickup' | 'chimney_down' | 'chimney_up'
   | 'footstep' | 'sleigh_bells' | 'whoosh' | 'boost_start' | 'boost_end'
   // UI
+  | 'door_open' | 'door_close' | 'door_slide' | 'door_scratch' | 'door_locked_thud'
+  | 'elevator_ding' | 'elevator_move' | 'stairs_steps'
   | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle';
 
 export type MusicId = 'menu' | CountryId | 'rooftop' | 'win';
@@ -279,7 +312,30 @@ export interface ArtApi {
    * frames, floor decorations) into an offscreen canvas at `scale` pixels per
    * world unit. Called once per level. Pixel (0,0) = world (0,0).
    */
-  renderFloor(level: LevelDef, scale: number): HTMLCanvasElement | OffscreenCanvas;
+  renderFloor(level: LevelDef, storey: number, scale: number): HTMLCanvasElement | OffscreenCanvas;
+  /**
+   * A door on a 'D'/'d' tile. Anchor: top-left of the tile. `open` 0 = closed,
+   * 1 = fully open (animate between). `axis` 'h' = the wall runs left-right
+   * (you walk through north-south), 'v' = the wall runs up-down. Hinged doors
+   * swing; in Japan they are sliding fusuma/shoji. `shake` 0..1 = a dog is
+   * scratching/bumping it. The engine y-sorts it like a wall tile.
+   */
+  drawDoor(
+    ctx: CanvasRenderingContext2D,
+    country: CountryId,
+    axis: 'h' | 'v',
+    open: number,
+    shake: number,
+  ): void;
+  /** Elevator on an 'L' tile: cabin with sliding doors (`open` 0..1) and a
+   *  storey indicator showing `label`. Anchor: top-left of the tile. */
+  drawElevator(ctx: CanvasRenderingContext2D, country: CountryId, open: number, label: string): void;
+  /** Icon for the on-screen buttons, inside a size x size box, anchor top-left. */
+  drawButtonIcon(
+    ctx: CanvasRenderingContext2D,
+    icon: 'jump' | 'use_door' | 'use_elevator' | 'use_generic',
+    size: number,
+  ): void;
   /**
    * Draw one piece of furniture. Anchor: top-left of its footprint. It may
    * draw above the footprint (tall things). The engine y-sorts furniture with
@@ -297,7 +353,14 @@ export interface ArtApi {
     country: CountryId,
     tx: number,
     ty: number,
-    neighbours: { n: boolean; e: boolean; s: boolean; w: boolean },
+    neighbours: {
+      n: boolean; e: boolean; s: boolean; w: boolean;
+      /** This tile is a 'W' window wall. */
+      window?: boolean;
+      /** The tile below (south) is outdoors or outside the house: draw an
+       *  exterior face, not wallpaper. */
+      exterior?: boolean;
+    },
   ): void;
   /** Anchor: centre of the item on the floor. Bobbing/glow from `t`. */
   drawPickup(ctx: CanvasRenderingContext2D, kind: PickupKind, t: number): void;
