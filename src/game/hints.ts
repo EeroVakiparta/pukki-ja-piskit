@@ -1,6 +1,5 @@
 // Short tutorial lines for the first house. One at a time, most urgent first.
 import { TILE, type FurnitureKind } from '../types';
-import { ENTRY_INFO } from './entry';
 import { PERCH } from './config';
 import { rectDist } from './house';
 import { specialHint } from './special';
@@ -64,7 +63,7 @@ export class Hints {
       return this.touch() ? 'Shhh... push the stick gently\nto tiptoe past sleeping dogs' : 'Shhh... hold Shift\nto tiptoe past sleeping dogs';
     }
     if (w.pickups.some((p) => !p.taken && p.kind === 'cookie' && near(p.x, p.y, 3))) return 'Cookies make you fast!';
-    if (w.exitOpen) return ENTRY_INFO[w.house.entry].back;
+    if (w.exitOpen) return w.back;
     if (w.atTree) return w.placing ? 'Hold still...' : 'Stop by the tree to leave the gift';
     if (this.moved < 700) return 'Take the gift to the tree';
     return null;

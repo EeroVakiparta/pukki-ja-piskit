@@ -20,6 +20,8 @@ export interface Door {
   shake: number;
   /** Seconds left to swing shut as soon as the doorway is clear. */
   queue: number;
+  /** Will not open for anybody: a wall, for as long as it is set (call refresh() after). */
+  locked: boolean;
 }
 export interface Lift { tx: number; ty: number; open: number; want: boolean }
 
@@ -78,7 +80,7 @@ export class House {
       const c = grid[y][x], i = y * this.w + x;
       if (isWallChar(c)) this.cells[i] = this.opaque[i] = WALL;
       else if (c === 'S') this.cells[i] = STAIR;
-      else if (c === 'D' || c === 'd') this.doors.push({ tx: x, ty: y, axis: isWallChar(grid[y][x - 1]) && isWallChar(grid[y][x + 1]) ? 'h' : 'v', open: c === 'd' ? 1 : 0, want: c === 'd', rate: 4, shake: 0, queue: 0 });
+      else if (c === 'D' || c === 'd') this.doors.push({ tx: x, ty: y, axis: isWallChar(grid[y][x - 1]) && isWallChar(grid[y][x + 1]) ? 'h' : 'v', open: c === 'd' ? 1 : 0, want: c === 'd', rate: 4, shake: 0, queue: 0, locked: false });
       else if (c === 'L') this.lifts.push({ tx: x, ty: y, open: 0, want: false });
     }
     let tree: Rect | null = null, fire: Rect | null = null;
@@ -112,7 +114,7 @@ export class House {
 
   /** Call when a door or lift has opened or shut. */
   refresh() {
-    for (const d of this.doors) { const i = d.ty * this.w + d.tx, shut = d.open < 0.5; this.cells[i] = shut ? DOOR : FREE; this.opaque[i] = shut ? 1 : 0; }
+    for (const d of this.doors) { const i = d.ty * this.w + d.tx, shut = d.open < 0.5; this.cells[i] = shut ? (d.locked ? WALL : DOOR) : FREE; this.opaque[i] = shut ? 1 : 0; }
     for (const l of this.lifts) { const i = l.ty * this.w + l.tx, shut = l.open < 0.35; this.cells[i] = shut ? LIFT : FREE; this.opaque[i] = shut ? 1 : 0; }
     const j = this.joined = Array.from({ length: this.rooms }, (_, i) => i);
     for (const d of this.doors) if (d.open >= 0.5) {
@@ -120,6 +122,13 @@ export class House {
       const a = this.room[(d.ty - dy) * this.w + d.tx - dx], b = this.room[(d.ty + dy) * this.w + d.tx + dx];
       if (a >= 0 && b >= 0 && j[a] !== j[b]) { const from = j[b], to = j[a]; for (let i = 0; i < j.length; i++) if (j[i] === from) j[i] = to; }
     }
+  }
+  /** Shuts and locks a door, or unlocks it again. */
+  lock(tx: number, ty: number, on: boolean) {
+    const d = this.doorAt(tx, ty);
+    if (!d || d.locked === on) return;
+    d.locked = on; if (on) { d.open = 0; d.want = false; d.queue = 0; }
+    this.refresh();
   }
   doorAt(tx: number, ty: number): Door | null { return this.doors.find((d) => d.tx === tx && d.ty === ty) ?? null; }
   liftAt(tx: number, ty: number): Lift | null { return this.lifts.find((l) => l.tx === tx && l.ty === ty) ?? null; }

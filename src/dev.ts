@@ -136,7 +136,7 @@ export function initDev(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]
   tab.addEventListener('click', () => {
     if (document.querySelector('.dev-menu')) return;
     const menu = buildMenu(levels, bonus, extra);
-    for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown']) menu.addEventListener(ev, stop);
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'wheel', 'keydown']) menu.addEventListener(ev, stop);
     document.body.append(menu);
   });
   document.body.append(tab);

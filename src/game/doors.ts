@@ -1,7 +1,7 @@
 // Doors, the lift's sliding doors, and what the USE button would do right now.
 import { TILE, type SfxId } from '../types';
 import { DOOR, SANTA } from './config';
-import { toTile, rectDist, type Door, type Lift, type Rect } from './house';
+import { centre, toTile, rectDist, type Door, type Lift, type Rect } from './house';
 import type { Zone } from './lights';
 import type { Thing } from './rules';
 import type { World } from './world';
@@ -11,7 +11,7 @@ export const tileRect = (t: { tx: number; ty: number }): Rect => ({ x0: t.tx * T
 export const slides = (w: World) => w.level.country === 'japan';
 
 export function setDoor(w: World, o: Door, open: boolean, how: 'normal' | 'quiet' | 'bang') {
-  if (o.want === open) return;
+  if (o.want === open || (o.locked && open)) return;
   o.want = open; o.queue = 0; o.rate = how === 'bang' ? 7 : 1 / DOOR.time;
   const id: SfxId = slides(w) ? 'door_slide' : open ? 'door_open' : 'door_close';
   const c = tileRect(o);
@@ -91,6 +91,11 @@ export function use(w: World) {
   if (u.kind === 'light') { w.lights!.toggle(u.zone); return; }
   if (u.kind === 'thing') { u.use(); return; }
   if (w.rules?.usesDoor(u.door)) return;
+  if (u.door.locked) {
+    const o = u.door;
+    o.shake = 1; w.sfx('door_locked_thud', centre(o.tx), centre(o.ty)); w.say(w.rules?.lockedLine(o) ?? 'Locked!');
+    return;
+  }
   const o = u.door, quiet = w.santa.sneaking || Math.hypot(w.santa.vx, w.santa.vy) < 12;
   if (!o.want) { setDoor(w, o, true, quiet ? 'quiet' : 'normal'); }
   else if (o.queue > 0) o.queue = 0;

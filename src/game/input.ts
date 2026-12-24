@@ -44,7 +44,11 @@ export class Input {
     window.addEventListener('pointercancel', this.cancel, opts);
     // iOS: stop scrolling, double-tap zoom, the magnifier and the callout menu.
     for (const e of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'contextmenu', 'selectstart', 'dblclick']) {
-      document.addEventListener(e, (ev) => { if (ev.cancelable) ev.preventDefault(); }, opts);
+      document.addEventListener(e, (ev) => {
+        // The dev menu and the name form are real HTML: let them scroll and take taps.
+        if (ev.target instanceof Element && ev.target.closest('.dev-menu, .name-form')) return;
+        if (ev.cancelable) ev.preventDefault();
+      }, opts);
     }
     window.addEventListener('keydown', this.keydown);
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));

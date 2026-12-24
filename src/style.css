@@ -30,7 +30,7 @@ body { display: flex; justify-content: center; background: radial-gradient(circl
   font:700 11px/1 system-ui,sans-serif;letter-spacing:1px;color:#fff6e3;background:rgba(201,53,47,.85);border:0;
   border-radius:0 0 8px 8px;padding:6px 10px;touch-action:manipulation}
 .dev-menu{position:fixed;inset:0;z-index:60;background:rgba(8,10,24,.72);display:flex;justify-content:center;align-items:flex-start;
-  overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;font:14px/1.3 system-ui,sans-serif;color:#3d2417}
+  overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;font:14px/1.3 system-ui,sans-serif;color:#3d2417}
 .dev-panel{background:#fff6e3;border:3px solid #3d2417;border-radius:16px;margin:16px 10px 40px;padding:12px;width:min(100%,430px);box-sizing:border-box;
   user-select:none;-webkit-user-select:none}
 .dev-head{display:flex;justify-content:space-between;align-items:center;font-size:17px;margin-bottom:8px}

@@ -88,7 +88,7 @@ export function updateSanta(w: World, c: Controls, dt: number) {
   }
   let slow = 1;
   for (const d of s.latched) slow -= isHeavyLatcher(d) ? LATCH.heavySlow : LATCH.smallSlow;
-  slow -= (w.rules?.hanging ?? 0) * LATCH.smallSlow;
+  slow -= w.rules?.drag ?? 0;
   if (w.hugged) slow *= MOM.slow;
   want *= Math.max(SANTA.minSpeedFactor, slow);
   const air = s.airT >= 0;
@@ -280,7 +280,7 @@ export function biteSanta(w: World, dog: Dog | null, piece?: ClothingId, quiet =
   if (!quiet) w.sfx(Math.random() < 0.5 ? 'santa_ouch' : 'santa_yelp', s.x, s.y);
   w.lastLost = { id, t: w.time };
   if (!w.god && !wornList(s.wearing).length) w.lose();
-  else if (w.rules?.winces !== false && w.quote('hit', 0.8)) return id;
+  else if ((w.rules?.winces(id) ?? true) && w.quote('hit', 0.8)) return id;
   else if (Math.random() < 0.4) w.later(0.9, () => audio.play('santa_lostclothes', { variant: id }));
   return id;
 }
@@ -293,7 +293,7 @@ export function updateGifts(w: World, dt: number) {
   w.atTree = near && !s.on;
   if (near && s.airT < 0 && !s.on && s.hurtT <= 0 && Math.hypot(s.vx, s.vy) < GIFT.maxSpeed) {
     w.placing = true;
-    w.placeP += dt / GIFT.time;
+    w.placeP += dt / (w.rules?.giftTime ?? GIFT.time);
     if (w.placeP >= 1) { w.placeP = 0; if (w.grinch) takeGift(w); else w.placeGift(); }
   } else w.placeP = Math.max(0, w.placeP - dt * 2);
 }

@@ -130,9 +130,16 @@ export class World {
   get tree(): Rect { return this.floors[this.treeStorey].house.tree ?? NOWHERE; }
   /** Where he should go next: the tree, then the way out. */
   get target() {
-    const r = this.exitOpen ? this.hearth : this.tree;
-    return { storey: this.exitOpen ? this.entryStorey : this.treeStorey, x: (r.x0 + r.x1) / 2, y: this.exitOpen ? r.y1 + 30 : (r.y0 + r.y1) / 2 };
+    const own = this.rules?.goal;
+    if (own) return own;
+    const r = this.exitOpen ? this.wayOut : this.tree, up = this.exitOpen && !this.rules?.exit;
+    return { storey: this.exitOpen ? this.exitStorey : this.treeStorey, x: (r.x0 + r.x1) / 2, y: up ? r.y1 + 30 : (r.y0 + r.y1) / 2 };
   }
+  /** The entry piece again, unless the house has another way out. */
+  get wayOut(): Rect { return this.rules?.exit?.rect ?? this.hearth; }
+  get exitStorey() { return this.rules?.exit?.storey ?? this.entryStorey; }
+  /** "Back up the chimney!" */
+  get back() { return this.rules?.back ?? this.entry.back; }
   /** No dog can see or hear him: on the stairs or in the shut lift. */
   get hidden() { return !!this.trip && (this.trip.kind !== 'lift' || this.trip.phase === 'move'); }
   /** Runs something on another storey as if it were the current one. */
@@ -247,6 +254,14 @@ export class World {
         break;
       case 'climb': {
         s.animT += dt;
+        if (this.rules?.exit) {
+          // Into the sleigh, and off it goes.
+          const r = this.wayOut, k = clamp(this.phaseT / CLIMB_TIME, 0, 1), q = 1 - Math.exp(-12 * dt);
+          s.x = lerp(s.x, (r.x0 + r.x1) / 2, q); s.y = lerp(s.y, (r.y0 + r.y1) / 2, q); s.z = 26 + 260 * smooth((k - 0.35) / 0.65) ** 1.5;
+          updateDogs(this, dt);
+          if (k >= 1 && !(this.speech && this.said.has('win'))) this.enter('done');
+          break;
+        }
         const f = this.hearth, k = clamp(this.phaseT / CLIMB_TIME, 0, 1);
         s.x = lerp(s.x, (f.x0 + f.x1) / 2, 1 - Math.exp(-12 * dt));
         s.y = lerp(s.y, f.y1 + 1, 1 - Math.exp(-12 * dt));
@@ -271,6 +286,7 @@ export class World {
     for (const p of this.pickups) {
       if (p.taken || s.on || Math.hypot(p.x - s.x, p.y - s.y) > SANTA.r + 20) continue;
       if (p.kind === 'cookie') {
+        if (this.rules?.cookie(p)) continue;
         p.taken = true; s.boost = SANTA.boostTime;
         this.fx.sparkle(p.x, p.y, 14); this.fx.word('Yum! Speed!', p.x, p.y - 70, '#ffe082', 26);
         this.sfx('cookie', p.x, p.y); this.sfx('santa_munch', p.x, p.y); this.later(0.25, () => this.sfx('boost_start', s.x, s.y));
@@ -299,26 +315,26 @@ export class World {
     if (this.giftsLeft <= 0) {
       s.cheerT = 0.9;
       this.later(0.45, () => this.sfx(Math.random() < 0.5 ? 'santa_hoho' : 'santa_cheer', s.x, s.y));
-      this.say(`All done! ${this.entry.back}`);
+      this.say(`All done! ${this.back}`);
     }
   }
 
   private checkExit() {
-    const s = this.santa, f = this.house.fireplace;
+    const s = this.santa, out = this.rules?.exit, f = out ? (out.storey === this.storey ? out.rect : null) : this.house.fireplace;
     if (!f || this.trip || s.airT >= 0 || s.on || rectDist(f, s.x, s.y) > SANTA.r + 7) return;
     // Only from the front, the side the fire is on.
-    if (s.y < f.y1) return;
+    if (!out && s.y < f.y1) return;
     if (!this.exitOpen) { if (this.time > 5 && !this.message) this.say('Gifts first!'); return; }
     const no = this.rules?.blockExit();
     if (no) { this.say(no); return; }
     if (s.latched.length) shakeOff(this);
     momGivesUp(this);
-    s.vx = s.vy = 0; s.facing = 1; s.away = true;
-    setAnim(s, 'climb');
+    s.vx = s.vy = 0; s.facing = 1; s.away = !out;
+    setAnim(s, out ? 'cheer' : 'climb');
     this.enter('climb');
     if (this.special || this.grinch || this.level.bonus) this.speech = null;
     this.quote('win', 0.15);
-    this.jingle(this.entry.outSfx);
+    this.jingle(out ? [[0, 'sleigh_bells', 1], [0.5, 'whoosh', 0.8]] : this.entry.outSfx);
   }
 
   lose(why: string | null = null) {
@@ -344,7 +360,7 @@ export class World {
       ...this.rules?.snapshot(), push: s.push && (s.push.slide ? 'slide' : 'knock'), lit: this.lights?.zones.filter((z) => z.lit).map((z) => `${z.storey}:${z.at.tx},${z.at.ty}`) ?? null,
       bites: this.bites, latches: this.latches, shakes: this.shakes,
       mom: this.mom && { state: this.mom.state, storey: this.mom.storey, x: Math.round(this.mom.x), y: Math.round(this.mom.y), t: +this.mom.t.toFixed(2), aware: +this.mom.aware.toFixed(2), sees: this.mom.sees, hears: this.mom.hears, loose: +this.mom.loose.toFixed(2), keepsake: this.mom.keepsake, grabs: this.grabs },
-      doors: this.house.doors.map((d) => ({ tx: d.tx, ty: d.ty, open: +d.open.toFixed(2), shake: +d.shake.toFixed(2) })),
+      doors: this.house.doors.map((d) => ({ tx: d.tx, ty: d.ty, open: +d.open.toFixed(2), locked: d.locked, shake: +d.shake.toFixed(2) })),
       otherDogs: this.floors.flatMap((f, i) => (i === this.storey ? [] : f.dogs.map((d) => ({ storey: i, breed: d.def.breed, state: d.state, x: Math.round(d.x), y: Math.round(d.y) })))),
       dogs: this.dogs.map((d) => ({ breed: d.def.breed, state: d.state, up: d.up, x: Math.round(d.x), y: Math.round(d.y), aware: +d.aware.toFixed(2) })),
     };

@@ -51,7 +51,7 @@ export class Renderer {
       const draw = () => {
         ctx.save(); ctx.translate(x, y);
         if (f.kind === 'tree' && w.treeFall >= 0) { if (w.treeLeft) { ctx.translate(fw, 0); ctx.scale(-1, 1); } art.drawTreeFall(ctx, L.country, w.treeFall / GRINCH.fall, w.time); }
-        else art.drawFurniture(ctx, f, L.country, w.time);
+        else art.drawFurniture(ctx, w.rules?.skins.get(f) ?? f, L.country, w.time);
         ctx.restore();
       };
       if (isDecor(f)) v.decor.push(draw);
@@ -119,7 +119,7 @@ export class Renderer {
     const mom = w.momHere;
     if (mom && mom.calm <= 0 && (mom.state === 'idle' || mom.state === 'return')) this.drawCone(mom, MOM.fov, MOM.see, '255,150,200', 0.2);
     w.rules?.drawFloor(brush);
-    if (w.exitOpen && w.storey === w.entryStorey) this.drawExitGlow();
+    if (w.exitOpen && w.storey === w.exitStorey) this.drawExitGlow();
     if (w.usable && w.phase === 'play') this.drawUsable();
     w.fx.drawGround(ctx);
     for (const d of w.dogs) if (d.state === 'windup') this.drawAim(d);
@@ -319,10 +319,10 @@ export class Renderer {
   }
 
   private drawExitGlow() {
-    const { ctx, w } = this, f = w.hearth, k = 0.5 + 0.5 * Math.sin(w.time * 5);
+    const { ctx, w } = this, f = w.wayOut, k = 0.5 + 0.5 * Math.sin(w.time * 5);
     const x = (f.x0 + f.x1) / 2;
     ctx.save(); ctx.globalAlpha = 0.35 + 0.35 * k; ctx.strokeStyle = '#ffd97a'; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.ellipse(x, f.y1 + 26, 50 + 8 * k, 22 + 4 * k, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, w.rules?.exit ? (f.y0 + f.y1) / 2 : f.y1 + 26, 50 + 8 * k, 22 + 4 * k, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 

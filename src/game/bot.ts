@@ -41,8 +41,8 @@ export class Bot {
     c.x = c.y = 0; c.jumpPressed = c.usePressed = false;
     if (w.phase !== 'play') return c;
     // Jump 0.3 s after a dog latches on, or shortly after a close dog leaps.
-    const mom = w.momHere, held = s.latched.length > 0 || w.hugged || w.held || !!petsOf(w)?.latched.length;
-    const danger = held || !!petsOf(w)?.here.some((k) => k.state === 'lunge' && Math.hypot(k.x - s.x, k.y - s.y) < 2 * TILE)
+    const mom = w.momHere, held = s.latched.length > 0 || w.hugged || w.held || !!petsOf(w)?.latched.length || !!w.rules?.hanging;
+    const danger = held || !!w.rules?.danger || !!petsOf(w)?.here.some((k) => k.state === 'lunge' && Math.hypot(k.x - s.x, k.y - s.y) < 2 * TILE)
       || !!trapsOf(w)?.here.some((p) => p.kind === 'tarantula' && Math.hypot(p.x - s.x, p.y - s.y) < 58) || w.dogs.some((d) => (d.state === 'lunge' || (d.state === 'windup' && d.t > d.b.windup - 0.12)) && Math.hypot(d.x - s.x, d.y - s.y) < 3 * TILE);
     if (danger && !this.wasDanger) this.dodges = Math.random() < this.skill;
     this.wasDanger = danger;
@@ -103,14 +103,19 @@ export class Bot {
         if (rectDist({ x0: goal.x, x1: goal.x, y0: goal.y, y1: goal.y }, s.x, s.y) < 10) return c;
       }
     } else if (w.exitOpen) {
-      goal = w.spawn;
-      if (Math.hypot(goal.x - s.x, goal.y - s.y) < 26 && !petsOf(w)?.blockExit()) { c.y = -1; return c; }
+      const own = w.rules?.exit;
+      goal = own ? { x: (own.rect.x0 + own.rect.x1) / 2, y: (own.rect.y0 + own.rect.y1) / 2 } : w.spawn;
+      if (!own && Math.hypot(goal.x - s.x, goal.y - s.y) < 26 && !petsOf(w)?.blockExit()) { c.y = -1; return c; }
       // The pets first: the switch of this room.
       const z = petsOf(w)?.blockExit() ? w.lights!.at(w.storey, goal.x, goal.y) : null;
       if (z && !z.lit) {
         goal = { x: centre(z.at.tx), y: centre(z.at.ty) };
         if (w.usable?.kind === 'light' && w.usable.zone === z) { if (this.useCd <= 0) { c.usePressed = true; this.useCd = 0.5; } return c; }
       }
+    } else if (w.rules?.goal) {
+      // He cannot tell the dogs apart: he waits there until the door opens by itself.
+      goal = w.rules.goal; this.treeSpot = null;
+      if (Math.hypot(goal.x - s.x, goal.y - s.y) < 30) return c;
     } else {
       goal = this.treeSpot ?? w.target;
       if (w.atTree && !s.on && rectDist(w.tree, s.x, s.y) < 38) return c;
@@ -140,7 +145,7 @@ export class Bot {
   private wary(w: World) {
     const T = trapsOf(w)?.here ?? [], H = herdersOf(w)?.here ?? [];
     return (tx: number, ty: number) => {
-      let c = 0;
+      let c = w.rules?.cost(tx, ty) ?? 0;
       for (const p of T) if (p.tx === tx && p.ty === ty && (p.kind !== 'toycars' || p.t < 0)) c += p.kind === 'hotknob' ? 900 : p.kind === 'toycars' ? 12 : p.kind === 'paintcan' ? 3 : 0;
       const x = centre(tx), y = centre(ty);
       for (const p of petsOf(w)?.puddles ?? []) if (p.storey === w.storey && Math.hypot(p.x - x, p.y - y) < 40) c += 8;

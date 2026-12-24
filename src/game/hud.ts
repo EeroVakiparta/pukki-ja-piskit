@@ -238,12 +238,12 @@ function drawArrows(ui: Ui, s: Screen, w: World, r: Renderer, top: number, botto
       chevrons(p.x, y);
     }
   }
-  const g = w.exitOpen ? w.hearth : w.tree, gx = (g.x0 + g.x1) / 2;
+  const own = w.rules?.goal, g = own ? { x0: own.x, x1: own.x, y0: own.y, y1: own.y } : w.exitOpen ? w.wayOut : w.tree, gx = (g.x0 + g.x1) / 2;
   const off = hop !== null || edge(gx, w.exitOpen ? g.y1 : (g.y0 + g.y1) / 2, -10, (x, y, a) => {
-    wedge(x, y, a, w.exitOpen ? GOLD : '#7cc47f', k);
-    if (w.exitOpen) ui.text('^', x, y + 5, 24, { stroke: null, color: INK }); else giftIcon(c, x, y + 10, 0.85);
+    wedge(x, y, a, w.exitOpen || own ? GOLD : '#7cc47f', k);
+    if (own) ui.text('?', x, y + 1, 22, { stroke: null, color: INK }); else if (w.exitOpen) ui.text('^', x, y + 5, 24, { stroke: null, color: INK }); else giftIcon(c, x, y + 10, 0.85);
   });
-  if (!off && w.exitOpen) {
+  if (!off && (w.exitOpen || own)) {
     const p = r.toScreen(gx, g.y1);
     const y = p.y - 116 * r.scale - 10 * k;
     c.fillStyle = GOLD; c.strokeStyle = INK; c.lineWidth = 3; c.lineJoin = 'round';

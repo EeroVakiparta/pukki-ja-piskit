@@ -95,8 +95,10 @@ function lettering(ctx: Ctx, text: string, cx: number, y: number, size: number, 
   ctx.restore();
 }
 
+/** Set per drawScene call: scenes draw a green Santa on Grinch night. */
+let grinchScene = false;
 export function pose(anim: SantaPose['anim'], t: number, wearing: Wearing, extra: Partial<SantaPose> = {}): SantaPose {
-  return { anim, animT: t, facing: 1, away: false, speed: 1, z: 0, wearing, sack: false, boosted: false, invulnerable: false, ...extra };
+  return { grinch: grinchScene || undefined, anim, animT: t, facing: 1, away: false, speed: 1, z: 0, wearing, sack: false, boosted: false, invulnerable: false, ...extra };
 }
 
 // -------------------------------------------------------------- sleigh ----
@@ -319,7 +321,7 @@ function win(ctx: Ctx, W: number, H: number, t: number) {
 
 export function drawScene(
   ctx: Ctx, scene: 'title' | 'rooftop' | 'gameover' | 'win' | 'worldmap', w: number, h: number, t: number,
-  opts?: { country?: CountryId; p?: number; wearing?: Record<ClothingId, boolean>; entry?: EntryStyle; from?: CountryId; to?: CountryId; visited?: CountryId[] },
+  opts?: { country?: CountryId; p?: number; wearing?: Record<ClothingId, boolean>; entry?: EntryStyle; from?: CountryId; to?: CountryId; visited?: CountryId[]; grinch?: boolean },
 ): void {
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -327,6 +329,7 @@ export function drawScene(
   const s = w / 400, W = 400, H = h / s;
   ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
   ctx.scale(s, s);
+  grinchScene = !!opts?.grinch;
   if (scene === 'title') title(ctx, W, H, t);
   else if (scene === 'rooftop') rooftop(ctx, W, H, t, opts?.country ?? 'usa', clamp(opts?.p ?? 0), opts?.wearing ?? ALL, opts?.entry ?? 'fireplace');
   else if (scene === 'gameover') gameover(ctx, W, H, t, opts?.wearing ?? NONE);

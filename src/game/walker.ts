@@ -10,6 +10,8 @@ export class Walker {
   path: Pt[] = [];
   /** Closed doors: opened on the way, or an obstacle. */
   opens = true;
+  /** Seconds he fumbles with a closed door first. */
+  fumble = 0; private doorT = 0;
   /** Places to keep away from (cost in tiles). */
   avoid: ((tx: number, ty: number) => number) | null = null;
   private pathT = 0; private rawT = 0; private stuckT = 0; private ox = 0; private oy = 0;
@@ -41,6 +43,8 @@ export class Walker {
     const n = this.path[0], tx = toTile(n.x), ty = toTile(n.y);
     if (this.opens && w.house.cell(tx, ty) === SHUT && rectDist(tileRect({ tx, ty }), this.x, this.y) < this.r + 14) {
       const o = w.house.doorAt(tx, ty)!;
+      if (!o.want && (this.doorT += dt) < this.fumble) { this.brake(dt); this.stuckT = 0; if (!w.away) o.shake = Math.max(o.shake, 0.35); return false; }
+      this.doorT = 0;
       setDoor(w, o, true, 'normal');
       // Doors only swing on the storey Santa is on.
       if (w.away) { o.open = 1; w.house.refresh(); }

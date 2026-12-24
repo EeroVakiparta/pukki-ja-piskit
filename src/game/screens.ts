@@ -1,5 +1,5 @@
 // Title, rooftop cards, country cards, pause and end screens (CSS pixels).
-import type { BreedId, ClothingId, CountryId, EntryStyle, LevelDef } from '../types';
+import type { BreedId, ClothingId, CountryId, CreaturePose, EntryStyle, LevelDef } from '../types';
 import { art } from '../art';
 import { ENTRY_INFO } from './entry';
 import { drawBadge, drawClothes, type Insets } from './hud';
@@ -49,14 +49,14 @@ export interface RoofView {
   placed: number;
   entry: EntryStyle;
   /** What was left at the tree, or taken from it, and an extra line. */
-  grinch?: boolean; note?: string | null;
+  grinch?: boolean; note?: string | null; guest?: CreaturePose | null;
   /** "House 4 / 15" */
   place: string;
 }
 
 export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Insets) {
   const { level: L } = v, c = ui.ctx;
-  art.drawScene(c, 'rooftop', s.w, s.h, time, { country: L.country, p: v.p, wearing: v.wearing, entry: v.entry });
+  art.drawScene(c, 'rooftop', s.w, s.h, time, { country: L.country, p: v.p, wearing: v.wearing, entry: v.entry, grinch: v.grinch });
   const w = Math.min(s.w - 32, 360), x = (s.w - w) / 2;
   const slide = (1 - smooth(v.t / 0.3)) * -60, y = ins.top + 22 + slide;
   if (v.stage === 'out') {
@@ -64,6 +64,12 @@ export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Inse
     ui.text('House done!', s.w / 2, y + 34, 28, { color: GREEN, stroke: null });
     ui.text(v.grinch ? `${gifts(v.placed)} in the sack` : `${gifts(v.placed)} under the tree`, s.w / 2, y + 68, 18, { color: INK, stroke: null });
     if (v.note) ui.text(v.note, s.w / 2, y + 98, 18, { color: '#b9772f', stroke: null, max: w - 30 });
+    if (v.guest) {
+      // Somebody out in the snow under the card.
+      const gy = y + (v.note ? 124 : 96) + 88;
+      c.save(); c.beginPath(); c.ellipse(s.w / 2, gy + 2, 92, 17, 0, 0, 7); c.fillStyle = '#eef4ff'; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke();
+      c.translate(s.w / 2, gy); c.scale(1.35, 1.35); art.drawCreature(c, { ...v.guest, animT: time }); c.restore();
+    }
     return;
   }
   const dogs = L.storeys.flatMap((d) => d.dogs), breeds = [...new Set(dogs.map((d) => d.breed))];

@@ -1,6 +1,6 @@
 // The flow: title -> rooftop -> house -> rooftop ... -> end screen.
-import { COUNTRY_ORDER, ENTRY, type BreedId, type ClothingId, type CountryId, type EntryStyle, type LevelDef, type MusicId } from '../types';
-import { audio } from '../audio';
+import { COUNTRY_ORDER, ENTRY, type BreedId, type ClothingId, type CountryId, type CreaturePose, type EntryStyle, type LevelDef, type MusicId } from '../types';
+import { audio, type BonusMusic } from '../audio';
 import { DEMO } from '../levels/demo';
 import { Bot } from './bot';
 import { barkSfx, MODE, STEP } from './config';
@@ -43,7 +43,7 @@ export class Game {
   private played = 0;
   private keepsake: ClothingId | null = null;
   /** Extra line on the rooftop afterwards; why the run ended, when it was not the clothes. */
-  private note: string | null = null; private why: string | null = null;
+  private note: string | null = null; private guest: CreaturePose | null = null; private why: string | null = null;
   private memory: RunMemory = { clever: false };
   private form = new NameForm();
   private board: Board | null = null;
@@ -87,7 +87,7 @@ export class Game {
 
   private get breeds(): BreedId[] { return [...new Set(this.level.storeys.flatMap((s) => s.dogs).map((d) => d.breed))]; }
 
-  private get place() { return this.demo ? 'Test' : this.level.special ? 'Bonus' : `${this.index + 1}/${this.run.length}`; }
+  private get place() { return this.demo ? 'Test' : this.level.bonus ? 'Bonus' : `${this.index + 1}/${this.run.length}`; }
 
   // ------------------------------------------------------------- Flow ----
 
@@ -145,7 +145,7 @@ export class Game {
   }
 
   /** Sounds of the film houses and Grinch night come in their own package. */
-  private loadBonus() { if (this.level.bonus || isGrinch(this.level)) void audio.preload('bonus'); }
+  private loadBonus() { if (this.level.bonus || isGrinch(this.level)) { const id = trackOf(this.level); void audio.preload(id.startsWith('bonus_') ? id as BonusMusic : 'bonus'); } }
 
   private play(id: MusicId) { if (this.track !== id) { this.track = id; audio.music(id); } }
 
@@ -284,7 +284,7 @@ export class Game {
     this.keepsake = w.mom?.keepsake ?? this.keepsake;
     const L = this.level, now = w.santa.wearing;
     if (w.grinch && over === 'roof-out') this.total += w.placed; // only what he got out with
-    this.why = w.lostWhy; this.note = w.rules?.note() ?? null;
+    this.why = w.lostWhy; this.note = w.rules?.note() ?? null; this.guest = w.rules?.guest() ?? null;
     if (over === 'roof-out') { this.wearing = clothesAfter(L, this.wearing, now); this.done.set(L.country, (this.done.get(L.country) ?? 0) + 1); } else this.wearing = now;
     this.go(over);
   }
@@ -298,7 +298,7 @@ export class Game {
     switch (this.mode) {
       case 'title': drawTitle(ui, s, this.time, ins, audio.isMuted()); if (this.board) drawBoard(ui, s, this.board, this.time, ins); break;
       case 'roof-out': case 'roof-in':
-        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry, grinch: isGrinch(this.level), note: this.note, place: this.demo ? 'Test house' : this.level.special ? 'Bonus house' : `House ${this.index + 1} / ${this.run.length}` }, this.time, ins);
+        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry, grinch: isGrinch(this.level), note: this.note, guest: this.guest, place: this.demo ? 'Test house' : this.level.bonus ? 'Bonus house' : `House ${this.index + 1} / ${this.run.length}` }, this.time, ins);
         if (this.roofP > 0.8 && this.mode === 'roof-in') ui.dim(s.w, s.h, (this.roofP - 0.8) * 5);
         break;
       case 'dogs': drawDogIntro(ui, s, this.intros[Math.min(this.introAt, this.intros.length - 1)], this.level.country, this.introAt, this.intros.length, this.t, ins); break;

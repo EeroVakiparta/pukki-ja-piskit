@@ -75,7 +75,7 @@ export class Pets extends Rules {
   get bodies() { return this.here.filter((c) => c.state !== 'latched'); }
   /** The music follows the biters, hunting or not. */
   get threats() { return this.here.filter((c) => c.form === 'biter').length; }
-  get winces() { return false; }
+  winces() { return false; }
   lampOn(z: Zone) { if (this.here.some((c) => c.form === 'biter' && this.lights.at(c.storey, c.x, c.y) === z)) this.w.quote('hit', 0.2); }
   get hanging() { return this.latched.length; }
   get grip() { const l = this.latched; return l.length ? { left: 1 - Math.max(...l.map((c) => c.hang)) / LATCH.tug, y: 122 } : null; }

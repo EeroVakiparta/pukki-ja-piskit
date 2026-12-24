@@ -1,9 +1,10 @@
 // What a house with rules of its own (LevelDef.special) can hook into. Each one is a module
 // with a subclass of this; special.ts lists them. The rest of the game only knows this class.
-import type { StoreyPos } from '../types';
-import type { Door, Pt } from './house';
+import type { ClothingId, CreaturePose, FurnitureDef, StoreyPos } from '../types';
+import { GIFT, LATCH } from './config';
+import type { Door, Pt, Rect } from './house';
 import type { Zone } from './lights';
-import type { World } from './world';
+import type { Pickup, World } from './world';
 
 /** The pill under the clothes. `clock` 0..1 adds a clock face (1 = midnight). */
 export interface Pill { big: string; small: string; hot: boolean; clock: number | null }
@@ -44,8 +45,6 @@ export abstract class Rules {
   get threats() { return this.bodies.filter((b) => b.hunting).length; }
   /** Somebody holds him: he cannot walk, only jump. */
   get held() { return false; }
-  /** The first piece lost gets the 'hit' line (false: the house uses that line itself). */
-  get winces() { return true; }
   /** How many hang on him (each slows him like a small dog). */
   get hanging() { return 0; }
   /** Ring over his head, 1..0: time left until a piece of clothing is gone. */
@@ -53,7 +52,32 @@ export abstract class Rules {
   /** Things for the USE button on this storey. */
   get things(): Thing[] { return []; }
 
+  /** 0..1, how much of his speed they take. */
+  get drag() { return this.hanging * LATCH.smallSlow; }
+  /** Seconds per gift. */
+  get giftTime() { return GIFT.time; }
+  /** Where he goes first, before the tree (arrow). */
+  get goal(): { storey: number; x: number; y: number } | null { return null; }
+  /** Another way out than the one he came in by, once it is open. */
+  get exit(): { storey: number; rect: Rect } | null { return null; }
+  /** Said after the last gift instead of "Back up the chimney!". */
+  get back(): string | null { return null; }
+  /** Furniture that looks different by now. */
+  readonly skins = new Map<FurnitureDef, FurnitureDef>();
+
+  // --- for the test bot ---------------------------------------------------
+  /** He should jump about now. */
+  get danger() { return false; }
+  /** Cost of a tile he would rather not step on. */
+  cost(_tx: number, _ty: number): number { return 0; }
+
   // --- what happens to Santa ----------------------------------------------
+  /** Does the first piece lost get the 'hit' line? */
+  winces(_lost: ClothingId): boolean { return true; }
+  /** He reached a cookie; true = the house does something else with it. */
+  cookie(_p: Pickup): boolean { return false; }
+  /** USE on a locked door. */
+  lockedLine(_o: Door): string { return 'Locked!'; }
   jumped() {}
   /** JUMP while somebody holds him. */
   breakFree() {}
@@ -74,6 +98,8 @@ export abstract class Rules {
   pill(): Pill | null { return null; }
   /** Extra line on the "House done!" card. */
   note(): string | null { return null; }
+  /** Somebody sitting on that card. */
+  guest(): CreaturePose | null { return null; }
 
   // --- pictures -----------------------------------------------------------
   drawFloor(_b: Brush) {}

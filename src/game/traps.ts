@@ -1,5 +1,5 @@
 // The Trap House: toy cars, swinging paint cans, a hot door knob and a tarantula.
-import { TILE, type TrapKind } from '../types';
+import { TILE, type ClothingId, type TrapKind } from '../types';
 import { art } from '../art';
 import { NEIGHBOURS, SANTA, TRAPS } from './config';
 import { centre, toTile, type Door, type Pt } from './house';
@@ -136,6 +136,8 @@ export class Traps extends Rules {
     if (Math.abs(dx) > 6) p.facing = dx > 0 ? 1 : -1;
   }
 
+  /** "Keep the coat" only when it is the coat. */
+  winces(lost: ClothingId) { return lost === 'coat'; }
   usesDoor(o: Door) {
     const hot = o.want ? null : this.hot(o);
     if (hot) this.burn(hot);

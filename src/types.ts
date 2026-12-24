@@ -530,6 +530,8 @@ export interface ArtApi {
       wearing?: Record<ClothingId, boolean>;
       /** 'rooftop': which way in the house has (roof and entry are drawn to match). */
       entry?: EntryStyle;
+      /** Grinch night: Santa is drawn green in the scene. */
+      grinch?: boolean;
       /** 'worldmap': the sleigh flies from `from` to `to`; p = 0..1 along the
        *  route. Countries already visited are marked. from === to: sleigh parked. */
       from?: CountryId;

@@ -3,10 +3,16 @@
 import type { LevelDef, MusicId, SpecialHouse } from '../types';
 import { MUSIC } from '../audio/manifest';
 import { MODE, PET } from './config';
+import { Cat } from './cat';
 import { Pets } from './critters';
+import { Ghosts } from './ghosts';
 import { Herders } from './herders';
+import { Hotel } from './hotel';
 import type { LightPlan } from './lights';
+import { Outpost } from './outpost';
+import { Puppies } from './puppies';
 import type { Rules } from './rules';
+import { Scissors } from './scissors';
 import { Traps } from './traps';
 import type { World } from './world';
 
@@ -21,6 +27,12 @@ export const SPECIAL: Partial<Record<SpecialHouse, Special>> = {
   traps: { card: ['No dogs. A kid with ideas instead!', 'Tiptoe past toys, time the paint cans.', 'Three crashes wake the neighbours.'], warn: 1, make: (w) => new Traps(w) },
   pet: { card: ['Bright light puts it to sleep.', 'Water makes one into two.', 'No food after midnight!'], warn: 0, make: (w) => new Pets(w), lights: { last: PET.lamp, hall: true } },
   herders: { card: ['No dogs. Three herders are waiting!', 'Keep out of their lantern light.', 'Caught? Jump to get loose.'], warn: 1, make: (w) => new Herders(w) },
+  outpost: { card: ['Six huskies. One is no dog: no breath!', 'Shut that one in the kennel.', 'A real dog in there? It howls.'], warn: 2, make: (w) => new Outpost(w), lights: { last: PET.lamp, hall: false } },
+  puppies: { card: ['Fifteen puppies who love you.', 'Five at your feet: you trip!', 'Cookies are for throwing.'], warn: 1, make: (w) => new Puppies(w) },
+  scissors: { card: ['No dogs. A shy man with scissors.', 'He wants to help. Snip!', 'Hedges and ice keep him busy.'], warn: 1, make: (w) => new Scissors(w) },
+  ghosts: { card: ['Four ghost dogs go through walls.', 'Shut doors and lamps stop them.', 'Two chills cost you your clothes.'], warn: 2, make: (w) => new Ghosts(w), lights: { last: PET.lamp, hall: false } },
+  hotel: { card: ['Something rides in the corridors.', 'Loud on wood, silent on carpet.', 'You may have to leave another way.'], warn: 2, make: (w) => new Hotel(w) },
+  cat: { card: ['No dogs. One cat.', 'It owns all the furniture.', 'Jump when it leaps at you!'], warn: 1, make: (w) => new Cat(w) },
 };
 export const specialOf = (L: LevelDef): Special | null => (L.special && SPECIAL[L.special]) || null;
 
