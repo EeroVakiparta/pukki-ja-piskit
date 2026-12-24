@@ -7,14 +7,14 @@ import type { World } from './world';
 
 const SEAT: Partial<Record<FurnitureKind, string>> = { sofa: 'sofa', armchair: 'armchair', table: 'table', bed: 'bed', bench: 'bench' };
 /** Learned once per visit to the page. */
-let climbed = false, warned = 0;
+let climbed = false, warned = 0, used = false, rode = false, hopped = false;
 
 export class Hints {
   private moved = 0;
   private lx = 0; private ly = 0;
   private quiet = 0;
   /** `basics` = walking, sneaking and gifts too (first house); otherwise only the furniture trick. */
-  constructor(private touch: () => boolean, private basics: boolean) {}
+  constructor(private touch: () => boolean, private basics: boolean, private seats: boolean) {}
 
   /** "Jump on to the sofa!", when a dog is after him and one is close. */
   private seat(w: World, dt: number): string | null {
@@ -29,9 +29,22 @@ export class Hints {
     return best && `Jump onto the ${best}!`;
   }
 
+  /** Doors, lift and stairs: each explained until it has been used once. */
+  private house(w: World): string | null {
+    const s = w.santa, u = w.usable, key = this.touch() ? 'Tap USE' : 'Press E';
+    if (w.trip) { if (w.trip.kind === 'lift') rode = true; else hopped = true; return null; }
+    if (w.liftPanel) return 'Pick a floor';
+    if (w.house.doors.some((d) => d.queue > 0 || (d.open > 0 && d.open < 1 && u?.kind === 'door' && u.door === d))) used = true;
+    if (!rode && u?.kind === 'lift') return `${key} to ride the lift`;
+    if (!used && u?.kind === 'door' && !u.door.want) return `${key} to open the door`;
+    const hop = !hopped && !w.hunters ? w.router.next(w.target) : null;
+    if (hop && Math.hypot(hop.x - s.x, hop.y - s.y) > 60) return w.exitOpen ? 'The way out is on another floor' : 'The tree is on another floor';
+    return null;
+  }
+
   update(w: World, dt: number): string | null {
     if (w.phase !== 'play') return null;
-    const seat = this.seat(w, dt);
+    const seat = (this.seats ? this.seat(w, dt) : null) ?? this.house(w);
     if (seat) return seat;
     if (!this.basics) return null;
     const s = w.santa;

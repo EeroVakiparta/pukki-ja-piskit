@@ -1,5 +1,5 @@
 // Dev-only art gallery: /art-gallery.html?s=santa|dogs|furn|floor|misc|scene-title|scene-rooftop|scene-gameover|scene-win&t=1.3&c=usa
-import { CLOTHING, COUNTRY_ORDER, TILE, type BreedId, type ClothingId, type CountryId, type DogAnim, type EntryStyle, type FurnitureKind, type LatchSpot, type LevelDef, type SantaAnim, type SantaPose } from '../types';
+import { CLOTHING, COUNTRY_ORDER, TILE, type BreedId, type ClothingId, type CountryId, type DogAnim, type EntryStyle, type FurnitureKind, type FurnitureDef, type LatchSpot, type LevelDef, type StoreyDef, type SantaAnim, type SantaPose } from '../types';
 import { art } from './index';
 
 const q = new URLSearchParams(location.search);
@@ -129,45 +129,103 @@ function platforms(t: number) {
     ctx.save(); ctx.translate(W - 10, D + 26); art.drawShadow(ctx, 12, 0); art.drawDog(ctx, { breed: 'yorkie', anim: 'idle', animT: t, facing: -1, away: false, z: 0 }); ctx.restore();
   });
 }
+function mkLevel(c: CountryId, id: string, storeys: Array<{ grid: string[]; floors: StoreyDef['floors']; furniture: FurnitureDef[] }>, links: LevelDef['links'] = [], elevators: LevelDef['elevators'] = []): LevelDef {
+  return { id: c + id, country: c, house: 1, name: 'Gallery', gifts: 1, links, elevators,
+    storeys: storeys.map((s2, i) => ({ name: String(i + 1), dogs: [], pickups: [], labels: [], ...s2 })) };
+}
+function doors(t: number) {
+  const cols = [0, 0.5, 1, 0], cw = 100, rh = 118;
+  size(40 + cols.length * 2 * cw + 20, 50 + COUNTRY_ORDER.length * rh);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = '#2a2440'; ctx.fillRect(0, 0, 2000, 2000);
+  ctx.fillStyle = '#fff'; ctx.font = '12px sans-serif';
+  ['h closed', 'h half', 'h open', 'h shake', 'v closed', 'v half', 'v open', 'v shake'].forEach((s2, i) => ctx.fillText(s2, 50 + i * cw, 18));
+  COUNTRY_ORDER.forEach((c, r) => {
+    for (let a = 0; a < 2; a++) cols.forEach((o, i) => {
+      const x = 44 + (a * 4 + i) * cw, y = 52 + r * rh;
+      ctx.save(); ctx.translate(x, y);
+      const P = '#8a7a66'; ctx.fillStyle = P; ctx.fillRect(-16, -8, TILE + 32, TILE + 16);
+      const nb = a === 0 ? { n: false, e: true, s: false, w: true } : { n: true, e: false, s: true, w: false };
+      if (a === 0) { ctx.save(); ctx.translate(-TILE, 0); ctx.beginPath(); ctx.rect(TILE - 16, -60, 16, 130); ctx.clip(); art.drawWall(ctx, c, 0, 0, nb); ctx.restore(); ctx.save(); ctx.translate(TILE, 0); ctx.beginPath(); ctx.rect(0, -60, 16, 130); ctx.clip(); art.drawWall(ctx, c, 0, 0, nb); ctx.restore(); }
+      else { ctx.save(); ctx.translate(0, -TILE); ctx.beginPath(); ctx.rect(-4, 0, 72, TILE + 2); ctx.clip(); art.drawWall(ctx, c, 0, 0, { ...nb, s: false }); ctx.restore(); }
+      art.drawDoor(ctx, c, a === 0 ? 'h' : 'v', o, i === 3 ? 0.9 : 0);
+      if (a === 1) { ctx.save(); ctx.translate(0, TILE); ctx.beginPath(); ctx.rect(-4, -52, 72, 62); ctx.clip(); art.drawWall(ctx, c, 0, 0, nb); ctx.restore(); }
+      void t;
+      ctx.restore();
+    });
+  });
+}
+function lifts() {
+  size(760, 330); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = '#8a7a66'; ctx.fillRect(0, 0, 760, 330);
+  [0, 0.5, 1].forEach((o, i) => { ctx.save(); ctx.translate(40 + i * 110, 90); art.drawElevator(ctx, 'vietnam', o, ['1', '3', 'Roof'][i]); ctx.restore(); });
+  ctx.save(); ctx.translate(400, 60); ctx.scale(2.6, 2.6); ctx.translate(0, 30); art.drawElevator(ctx, 'vietnam', 1, '2'); ctx.restore();
+  const icons = ['jump', 'use_door', 'use_elevator', 'use_generic'] as const;
+  icons.forEach((ic, i) => {
+    for (const [sz, y] of [[28, 200], [56, 250]] as Array<[number, number]>) {
+      const x = 40 + i * 90; ctx.beginPath(); ctx.arc(x + sz / 2, y + sz / 2, sz * 0.72, 0, 7); ctx.fillStyle = '#2a2038'; ctx.fill(); ctx.strokeStyle = '#6a5a8a'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.save(); ctx.translate(x, y); art.drawButtonIcon(ctx, ic, sz); ctx.restore();
+    }
+  });
+}
 function floor2Level(c: CountryId, v: number): LevelDef {
-  const base = { id: c + '-g' + v, country: c, house: 1, name: 'Gallery', dogs: [], pickups: [], gifts: 1 };
-  if (v === 1) return { ...base,
+  if (v === 1) return mkLevel(c, '-g1', [{
     grid: [
       '############     ',
       '#.....#,,,,#~~~~~',
       '#.....D,,,,D~~~~~',
       '#.....#,,,,#~~~~~',
-      '###S###,,,,#~~~~~',
+      '###d###,,,,#~~~~~',
       '#_____#,,,,#~~~~~',
-      '#_____S,,,,D~~~~~',
+      '#_____d,,,,D~~~~~',
       '#_____#,,,,#~~~~~',
       '############     ',
     ],
     floors: { '.': 'plank', ',': 'earth', '_': 'straw', '~': 'snow' },
     furniture: [{ kind: 'fireplace', tx: 2, ty: 1, w: 2, h: 1, variant: 1 }, { kind: 'stove', tx: 5, ty: 1, w: 1, h: 1 }, { kind: 'rug', tx: 1, ty: 2, w: 2, h: 1 }, { kind: 'cow', tx: 1, ty: 5, w: 2, h: 1 }, { kind: 'hay', tx: 4, ty: 7, w: 1, h: 1 }, { kind: 'bench', tx: 9, ty: 1, w: 2, h: 1 }, { kind: 'laundry', tx: 13, ty: 4, w: 2, h: 1 }],
-    labels: [],
-  };
-  return { ...base,
+  }]);
+  if (v === 3) { // round three sample house: doors, window walls, exterior faces, stairs both ways, ladder, elevator
+    const g0 = [
+      '  #W##W####W#  ',
+      '  #....#S#L.#  ',
+      '  W....D....W  ',
+      '  #....#.S..#  ',
+      '  ##D###.S###  ',
+      '  #_____#...#  ',
+      '  W__S__d.S.W  ',
+      '  #_____#...#  ',
+      '  #W#D#W##W##  ',
+      '  ~~~~~~~~~~~  ',
+    ];
+    const P0 = (tx: number, ty: number, storey = 0) => ({ storey, tx, ty });
+    return mkLevel(c, '-g3', [
+      { grid: ['#####', '#S.S#', '#...#', '#####'], floors: { '.': 'stone' }, furniture: [] },
+      { grid: g0, floors: { '.': c === 'japan' ? 'tatami' : 'wood', '_': c === 'switzerland' ? 'stone' : 'tile', '~': c === 'vietnam' ? 'terrace' : c === 'japan' ? 'garden' : 'snow' },
+        furniture: [{ kind: 'fireplace', tx: 4, ty: 1, w: 2, h: 1 }, { kind: 'plant', tx: 3, ty: 3, w: 1, h: 1 }, { kind: 'kitchen', tx: 4, ty: 5, w: 3, h: 1 }] },
+      { grid: ['######', '#S.SS#', '#...L#', '######'], floors: { '.': 'wood' }, furniture: [] },
+    ], [
+      { kind: 'stairs', a: P0(8, 1, 1), b: P0(1, 1, 2) }, { kind: 'stairs', a: P0(9, 4, 1), b: P0(3, 1, 2) },
+      { kind: 'stairs', a: P0(10, 6, 1), b: P0(1, 1, 0) }, { kind: 'ladder', a: P0(5, 6, 1), b: P0(4, 1, 2) },
+      { kind: 'ladder', a: P0(3, 1, 0), b: P0(9, 3, 1) },
+    ], [{ stops: [P0(10, 1, 1), P0(4, 2, 2)] }]);
+  }
+  return mkLevel(c, '-g2', [{
     grid: [
       '#############~~~~',
       '#.....#,,,,,#~~~~',
       '#.....D,,,,,D~~~~',
       '#.....#,,,,,#~~~~',
-      '##SS#####D###~~~~',
+      '##..#####D###~~~~',
       '#______#....#~~~~',
-      '#______S....#~~~~',
+      '#______.....#~~~~',
       '#______#....#~~~~',
       '       ######    ',
     ],
     floors: { '.': c === 'japan' ? 'tatami' : 'wood', ',': 'earth', '_': 'terrace', '~': 'garden' },
     furniture: [{ kind: 'fireplace', tx: 2, ty: 1, w: 2, h: 1, variant: c === 'japan' ? 2 : 5 }, { kind: 'altar', tx: 9, ty: 5, w: 2, h: 1 }, { kind: 'watertank', tx: 1, ty: 5, w: 2, h: 2 }, { kind: 'laundry', tx: 4, ty: 7, w: 2, h: 1 }, { kind: 'scooter', tx: 8, ty: 1, w: 2, h: 1 }, { kind: 'bench', tx: 13, ty: 1, w: 1, h: 2 }, { kind: 'plant', tx: 15, ty: 5, w: 1, h: 1 }],
-    labels: [],
-  };
+  }]);
 }
 function floorLevel(c: CountryId): LevelDef {
   if (q.has('v')) return floor2Level(c, Number(q.get('v')));
-  return {
-    id: c + '-g', country: c, house: 1, name: 'Gallery',
+  return mkLevel(c, '-g', [{
     grid: [
       '##############',
       '#......#,,,,,#',
@@ -175,7 +233,7 @@ function floorLevel(c: CountryId): LevelDef {
       '#......#,,,,,#',
       '#......###D###',
       '#......#_____#',
-      '#......D_____#',
+      '#......d_____#',
       '##############',
     ],
     floors: { '.': c === 'japan' ? 'tatami' : 'wood', ',': 'carpet', '_': c === 'switzerland' ? 'stone' : 'tile' },
@@ -184,23 +242,32 @@ function floorLevel(c: CountryId): LevelDef {
       { kind: 'sofa', tx: 1, ty: 5, w: 3, h: 1 }, { kind: 'lamp', tx: 5, ty: 1, w: 1, h: 1 }, { kind: 'bed', tx: 11, ty: 1, w: 2, h: 3 },
       { kind: 'kitchen', tx: 9, ty: 5, w: 3, h: 1 }, { kind: 'rug', tx: 8, ty: 2, w: 2, h: 1 }, { kind: 'dogbed', tx: 1, ty: 3, w: 1, h: 1 },
     ],
-    dogs: [], pickups: [], gifts: 2,
-  };
+  }]);
 }
 function floor(t: number) {
-  const lv = floorLevel(country), S = 2;
+  const full = floorLevel(country), S = 2, si = Math.min(full.storeys.length - 1, q.has('st') ? Number(q.get('st')) : full.storeys.length > 1 ? 1 : 0);
+  const lv = { ...full.storeys[si], country: full.country }, bare = q.has('v') && Number(q.get('v')) === 3;
   const cols = lv.grid[0].length, rows = lv.grid.length;
   const W = cols * TILE * S / 2 + 20, H = rows * TILE * S / 2 + 80; size(W, H);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = '#141028'; ctx.fillRect(0, 0, W, H);
-  const fl = art.renderFloor(lv, 2);
+  const fl = art.renderFloor(full, si, 2);
   ctx.translate(10, 70);
   ctx.drawImage(fl as HTMLCanvasElement, 0, 0, cols * TILE, rows * TILE);
   type Item = { y: number; f: () => void };
   const items: Item[] = [];
-  const wall = (x: number, y: number) => (lv.grid[y]?.[x] ?? ' ') === '#';
-  for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) if (wall(tx, ty)) items.push({ y: (ty + 1) * TILE, f: () => { ctx.save(); ctx.translate(tx * TILE, ty * TILE); art.drawWall(ctx, lv.country, tx, ty, { n: wall(tx, ty - 1), e: wall(tx + 1, ty), s: wall(tx, ty + 1), w: wall(tx - 1, ty) }); ctx.restore(); } });
+  const at = (x: number, y: number) => lv.grid[y]?.[x] ?? ' ';
+  const wall = (x: number, y: number) => at(x, y) === '#' || at(x, y) === 'W';
+  const outside = (x: number, y: number) => at(x, y) === ' ' || at(x, y) === '~';
+  const dOpen = q.has('o') ? Number(q.get('o')) : -1, dShake = Number(q.get('sh') ?? 0);
+  for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
+    const c2 = at(tx, ty);
+    if (wall(tx, ty)) items.push({ y: (ty + 1) * TILE, f: () => { ctx.save(); ctx.translate(tx * TILE, ty * TILE); art.drawWall(ctx, lv.country, tx, ty, { n: wall(tx, ty - 1), e: wall(tx + 1, ty), s: wall(tx, ty + 1), w: wall(tx - 1, ty), window: c2 === 'W', exterior: outside(tx, ty + 1) }); ctx.restore(); } });
+    if (c2 === 'D' || c2 === 'd') items.push({ y: (ty + 1) * TILE, f: () => { ctx.save(); ctx.translate(tx * TILE, ty * TILE); art.drawDoor(ctx, lv.country, wall(tx - 1, ty) || wall(tx + 1, ty) ? 'h' : 'v', dOpen >= 0 ? dOpen : c2 === 'd' ? 1 : 0, c2 === 'D' ? dShake : 0); ctx.restore(); } });
+    if (c2 === 'L') items.push({ y: (ty + 1) * TILE - 2, f: () => { ctx.save(); ctx.translate(tx * TILE, ty * TILE); art.drawElevator(ctx, lv.country, dOpen >= 0 ? dOpen : 0, full.storeys[si].name); ctx.restore(); } });
+  }
   for (const f of lv.furniture) items.push({ y: (f.ty + f.h) * TILE - 1, f: () => { ctx.save(); ctx.translate(f.tx * TILE, f.ty * TILE); art.drawFurniture(ctx, f, lv.country, t); ctx.restore(); } });
   const ch = (x: number, y: number, f: () => void) => items.push({ y, f: () => { ctx.save(); ctx.translate(x, y); f(); ctx.restore(); } });
+  if (!bare) {
   ch(300, 250, () => { art.drawShadow(ctx, 24, 0); art.drawSanta(ctx, sp({ anim: 'walk', animT: t, sack: true })); art.drawDog(ctx, { breed: 'yorkie', anim: 'latched', animT: t, facing: 1, away: false, z: 0, latchSpot: 'beard' }); });
   ch(200, 290, () => { art.drawShadow(ctx, 12, 0); art.drawDog(ctx, { breed: 'yorkie', anim: 'run', animT: t, facing: 1, away: false, z: 0 }); });
   ch(100, 235, () => { art.drawShadow(ctx, 22, 0); art.drawDog(ctx, { breed: 'bulldog', anim: 'sleep', animT: t, facing: 1, away: false, z: 0, bubble: 'sleep' }); });
@@ -210,6 +277,7 @@ function floor(t: number) {
   ch(400, 150, () => art.drawPickup(ctx, 'hat', t));
   ch(250, 440, () => art.drawGift(ctx, 0)); ch(275, 452, () => art.drawGift(ctx, 1)); ch(232, 456, () => art.drawGift(ctx, 2));
   ch(420, 330, () => art.drawClothing(ctx, 'beard', 0.5));
+  } else ch(5 * TILE, 3.5 * TILE, () => { art.drawShadow(ctx, 24, 0); art.drawSanta(ctx, sp({ anim: 'idle', animT: t, sack: true })); });
   items.sort((a, b) => a.y - b.y).forEach((i) => i.f());
   // night ambience preview
   const amb = art.ambience(lv.country);
@@ -244,6 +312,8 @@ function frame(t: number) {
   else if (section === 'entry') entries(t);
   else if (section === 'plat') platforms(t);
   else if (section === 'floor') floor(t);
+  else if (section === 'doors') doors(t);
+  else if (section === 'lifts') lifts();
   else if (section === 'misc') misc(t);
   else if (section.startsWith('scene-')) scene(section.slice(6) as 'title', t);
 }

@@ -49,6 +49,37 @@ export const LEAPERS: ReadonlySet<BreedId> = new Set<BreedId>(['ridgeback', 'shi
 /** Rest their paws on low seats and bite whoever stands near that edge. */
 export const PAWS: ReadonlySet<BreedId> = new Set<BreedId>(['bernese', 'stbernard']);
 
+/** Doors and the lift's sliding doors. */
+export const DOOR = {
+  /** Seconds to swing open or shut. */
+  time: 0.25,
+  /** USE reaches a door tile this far away (world units from Santa's middle). */
+  reach: 50,
+  /** A door told to shut waits this long for the doorway to clear. */
+  queue: 0.9,
+  /** How loud, on the scale where running is 1. */
+  noise: 0.95, quietNoise: 0.35,
+  /** Seconds a dog needs to get a closed door open. */
+  labrador: 1, large: 1.5, medium: 3, sliding: 1.5,
+  /** Small dogs scratch this long, then go home. */
+  giveUp: 4,
+  /** A closed door on the way costs a dog as much as this many tiles. */
+  cost: 5,
+  liftTime: 0.4, liftNear: 78,
+};
+export const TRAVEL = {
+  stairs: 0.6,
+  /** Lift: seconds per storey, plus the doors. */
+  perStorey: 1,
+  /** Bites miss for this long after arriving. */
+  grace: 0.6,
+  /** Dogs left behind bark at the foot of the stairs for about this long. */
+  foot: 3.2,
+};
+/** Storeys without Santa are simulated at this step; roused sleepers stay up this long. */
+export const FAR = { step: 1 / 15, roused: 12 };
+export const TILE_WAKE = 6 * TILE;
+
 export const TUMBLE = 1.5;
 export const TROPHY = 4;
 export const HITSTOP = 0.06;

@@ -1,112 +1,178 @@
 // Checks every house for mistakes. Runs in dev (console warnings), at
 // ?validate in the browser, and with `node src/levels/validate-cli.mjs`.
-import { CLOTHING, ENTRY, FURNITURE_HEIGHT, type LevelDef } from '../types';
+import { CLOTHING, ENTRY, FURNITURE_HEIGHT, type LevelDef, type StoreyPos } from '../types';
+import { isWallChar, stairExit } from '../game/house';
 import { ALT_FOOTPRINT, FOOTPRINT } from './helpers';
 
 export interface Problem { level: string; severity: 'error' | 'warning'; text: string }
+
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+const OUTDOOR: ReadonlySet<string> = new Set(['snow', 'terrace', 'garden']);
 
 export function validateLevel(L: LevelDef): Problem[] {
   const out: Problem[] = [];
   const err = (text: string) => out.push({ level: L.id, severity: 'error', text });
   const warn = (text: string) => out.push({ level: L.id, severity: 'warning', text });
-  const w = L.grid[0]?.length ?? 0, h = L.grid.length;
+  const errors = () => out.filter((p) => p.severity === 'error').length;
 
-  if (L.id !== `${L.country}-${L.house}`) err(`id should be "${L.country}-${L.house}"`);
+  if (L.id !== 'demo' && L.id !== `${L.country}-${L.house}`) err(`id should be "${L.country}-${L.house}"`);
   if (L.house < 1 || L.house > 5) err(`house ${L.house} is not 1..5`);
   if (L.gifts < 1 || L.gifts > 4) err(`gifts ${L.gifts} is not 1..4`);
-  L.grid.forEach((r, i) => { if (r.length !== w) err(`row ${i} is ${r.length} wide, expected ${w}`); });
-  if (out.some((p) => p.text.startsWith('row'))) return out;
-  if (w < 9) warn(`only ${w} tiles wide; the screen shows 9`);
+  if (!L.storeys.length) { err('no storeys'); return out; }
 
-  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? ' ' : L.grid[y][x]);
-  const floor = (x: number, y: number) => '.,_~DS'.includes(at(x, y)) && at(x, y) !== ' ';
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const c = at(x, y);
-    if (!'#.,_~DS '.includes(c)) err(`unknown tile "${c}" at ${x},${y}`);
-    if ((c === ',' || c === '_' || c === '~') && !L.floors[c]) err(`tile "${c}" used but floors["${c}"] is not set`);
-    if (floor(x, y)) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(x + dx, y + dy) === ' ') err(`house is open to the outside at ${x},${y}`);
-    if (c === 'D') {
-      const ew = at(x - 1, y) === '#' && at(x + 1, y) === '#', ns = at(x, y - 1) === '#' && at(x, y + 1) === '#';
-      if (ew === ns) err(`doorway at ${x},${y} needs walls on two opposite sides`);
+  // ------------------------------------------------ each storey on its own
+  const where = (s: number) => (L.storeys.length > 1 ? `storey "${L.storeys[s]?.name}": ` : '');
+  const at = (s: number, x: number, y: number) => L.storeys[s]?.grid[y]?.[x] ?? ' ';
+  const floor = (s: number, x: number, y: number) => '.,_~DdSL'.includes(at(s, x, y));
+  const used = L.storeys.map(() => new Map<string, string>()); // furniture that blocks walking
+  const free = (s: number, x: number, y: number) => floor(s, x, y) && !used[s].has(`${x},${y}`);
+
+  L.storeys.forEach((S, s) => S.grid.forEach((r, i) => { if (r.length !== S.grid[0].length) err(`${where(s)}row ${i} is ${r.length} wide, expected ${S.grid[0].length}`); }));
+  if (errors()) return out;
+  const names = new Set<string>();
+  L.storeys.forEach((S, s) => {
+    const w = S.grid[0].length, h = S.grid.length, W = where(s), a = (x: number, y: number) => at(s, x, y);
+    if (names.has(S.name)) err(`two storeys are called "${S.name}"`);
+    names.add(S.name);
+    if (S.name.length > 5) warn(`storey name "${S.name}" is too long for the lift buttons`);
+    if (w < 9) warn(`${W}only ${w} tiles wide; the screen shows 9`);
+    for (const f of S.furniture) {
+      const name = `${f.kind} at ${f.tx},${f.ty}`;
+      if (f.kind !== 'rug') {
+        const [fw, fh] = FOOTPRINT[f.kind];
+        if ((f.w !== fw || f.h !== fh) && !ALT_FOOTPRINT[f.kind]?.some(([aw, ah]) => aw === f.w && ah === f.h)) err(`${W}${name} is ${f.w}x${f.h}, expected ${fw}x${fh}`);
+      }
+      for (let y = f.ty; y < f.ty + f.h; y++) for (let x = f.tx; x < f.tx + f.w; x++) {
+        if (!floor(s, x, y)) { err(`${W}${name} is not on the floor at ${x},${y}`); continue; }
+        if (FURNITURE_HEIGHT[f.kind] === 'flat') continue;
+        if ('DdSL'.includes(a(x, y))) err(`${W}${name} blocks the ${a(x, y) === 'S' ? 'stairs' : a(x, y) === 'L' ? 'lift' : 'door'} at ${x},${y}`);
+        const k = `${x},${y}`, o = used[s].get(k);
+        if (o) err(`${W}${name} overlaps ${o}`);
+        used[s].set(k, name);
+      }
     }
-    if (c === 'S') {
-      const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => floor(x + dx, y + dy)).length;
-      if (n < 2) err(`stairs at ${x},${y} lead nowhere`);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const c = a(x, y);
+      if (!'#W.,_~DdSL '.includes(c)) err(`${W}unknown tile "${c}" at ${x},${y}`);
+      if ((c === ',' || c === '_' || c === '~') && !S.floors[c]) err(`${W}tile "${c}" used but floors["${c}"] is not set`);
+      const outdoor = '.,_~'.includes(c) && OUTDOOR.has(S.floors[c as '.'] ?? '');
+      if (floor(s, x, y) && !outdoor) for (const [dx, dy] of SIDES) if (a(x + dx, y + dy) === ' ') err(`${W}house is open to the outside at ${x},${y}`);
+      if (c === 'D' || c === 'd') {
+        const solid = (px: number, py: number) => isWallChar(a(px, py)) && a(px, py) !== ' ';
+        const ew = solid(x - 1, y) && solid(x + 1, y), ns = solid(x, y - 1) && solid(x, y + 1);
+        if (ew === ns) err(`${W}door at ${x},${y} needs walls on two opposite sides and floor on the other two`);
+        else for (const k of [-1, 1]) if (!free(s, ew ? x : x + k, ew ? y + k : y)) warn(`${W}door at ${x},${y} is blocked by furniture on one side`);
+      }
+      if (c === 'S') {
+        const n = SIDES.filter(([dx, dy]) => free(s, x + dx, y + dy) && a(x + dx, y + dy) !== 'S').length;
+        if (!n) err(`${W}stairs at ${x},${y} cannot be stepped on from anywhere`);
+        const ends = L.links.filter((l) => [l.a, l.b].some((p) => p.storey === s && p.tx === x && p.ty === y)).length;
+        if (ends !== 1) err(`${W}'S' at ${x},${y} is in ${ends} links, expected 1`);
+      }
+      if (c === 'L') {
+        if (!free(s, x, y + 1)) err(`${W}the lift at ${x},${y} opens to the south, but ${x},${y + 1} is not free floor`);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1]]) if (floor(s, x + dx, y + dy)) err(`${W}the lift at ${x},${y} needs a wall at ${x + dx},${y + dy}`);
+        const ends = (L.elevators ?? []).flatMap((e) => e.stops).filter((p) => p.storey === s && p.tx === x && p.ty === y).length;
+        if (ends !== 1) err(`${W}'L' at ${x},${y} is in ${ends} elevators, expected 1`);
+      }
+      // The cap of a wall covers three quarters of the tile north of it.
+      if (c === 'S' && isWallChar(a(x, y + 1)) && a(x, y + 1) !== ' ') warn(`${W}stairs at ${x},${y} are mostly hidden by the wall south of them`);
     }
+    for (const l of S.labels ?? []) {
+      if (!floor(s, l.tx, l.ty)) warn(`${W}label "${l.text}" at ${l.tx},${l.ty} is not on the floor`);
+      else if (isWallChar(a(l.tx, l.ty + 1))) warn(`${W}label "${l.text}" at ${l.tx},${l.ty} hides behind the wall below it`);
+    }
+  });
+
+  // -------------------------------------------------------- links and lifts
+  const pos = (p: StoreyPos) => `${L.storeys[p.storey]?.name ?? '?'} ${p.tx},${p.ty}`;
+  for (const l of L.links) {
+    for (const p of [l.a, l.b]) if (at(p.storey, p.tx, p.ty) !== 'S') err(`${l.kind} end at ${pos(p)} is not on an 'S' tile`);
+    if (l.a.storey === l.b.storey) err(`${l.kind} ${pos(l.a)} - ${pos(l.b)} stays on the same storey`);
+    else if (Math.abs(l.a.storey - l.b.storey) > 1) warn(`${l.kind} ${pos(l.a)} - ${pos(l.b)} skips a storey`);
+  }
+  for (const e of L.elevators ?? []) {
+    if (e.stops.length < 2) err('an elevator needs at least two stops');
+    if (new Set(e.stops.map((p) => p.storey)).size !== e.stops.length) err('an elevator stops twice on the same storey');
+    if (e.stops.length > 6) warn('more than 6 lift buttons do not fit on a small phone');
+    for (const p of e.stops) if (at(p.storey, p.tx, p.ty) !== 'L') err(`elevator stop at ${pos(p)} is not on an 'L' tile`);
   }
 
-  // Furniture
-  const used = new Map<string, string>(); // solid and low pieces
-  for (const f of L.furniture) {
-    const name = `${f.kind} at ${f.tx},${f.ty}`;
-    if (f.kind !== 'rug') {
-      const [fw, fh] = FOOTPRINT[f.kind];
-      if ((f.w !== fw || f.h !== fh) && !ALT_FOOTPRINT[f.kind]?.some(([aw, ah]) => aw === f.w && ah === f.h)) err(`${name} is ${f.w}x${f.h}, expected ${fw}x${fh}`);
-    }
-    for (let y = f.ty; y < f.ty + f.h; y++) for (let x = f.tx; x < f.tx + f.w; x++) {
-      if (!floor(x, y)) { err(`${name} is not on the floor at ${x},${y}`); continue; }
-      if (FURNITURE_HEIGHT[f.kind] === 'flat') continue;
-      if (at(x, y) === 'D' || at(x, y) === 'S') err(`${name} blocks the ${at(x, y) === 'D' ? 'doorway' : 'stairs'} ${x},${y}`);
-      const k = `${x},${y}`, o = used.get(k);
-      if (o) err(`${name} overlaps ${o}`);
-      used.set(k, name);
-    }
-  }
-  const trees = L.furniture.filter((f) => f.kind === 'tree'), fires = L.furniture.filter((f) => f.kind === 'fireplace');
+  // ---------------------------------------------------------- the way round
+  const find = (kind: 'tree' | 'fireplace') => L.storeys.flatMap((S, s) => S.furniture.filter((f) => f.kind === kind).map((f) => ({ s, f })));
+  const trees = find('tree'), fires = find('fireplace');
   if (trees.length !== 1) err(`needs exactly one tree, has ${trees.length}`);
   if (fires.length !== 1) err(`needs exactly one fireplace, has ${fires.length}`);
   if (trees.length !== 1 || fires.length !== 1) return out;
-
-  if (fires[0].variant !== undefined && !Object.values(ENTRY).some((v) => v === fires[0].variant)) err(`fireplace variant ${fires[0].variant} is not in ENTRY`);
-  for (const l of L.labels ?? []) {
-    if (!floor(l.tx, l.ty)) warn(`label "${l.text}" at ${l.tx},${l.ty} is not on the floor`);
-    else if (at(l.tx, l.ty + 1) === '#') warn(`label "${l.text}" at ${l.tx},${l.ty} hides behind the wall below it`);
-  }
-
-  // Walking from the fireplace (low furniture and platforms counts as blocked, no jump needed)
-  const free = (x: number, y: number) => floor(x, y) && !used.has(`${x},${y}`);
-  const F = fires[0], T = trees[0];
-  const fronts = [F.tx, F.tx + 1].filter((x) => free(x, F.ty + F.h));
-  if (fronts.length < 2) err('both tiles in front of (below) the fireplace must be free');
+  const { s: fs, f: F } = fires[0], { s: ts, f: T } = trees[0];
+  if (F.variant !== undefined && !Object.values(ENTRY).some((v) => v === F.variant)) err(`fireplace variant ${F.variant} is not in ENTRY`);
+  const fronts = [F.tx, F.tx + 1].filter((x) => free(fs, x, F.ty + F.h));
+  if (fronts.length < 2) err(`${where(fs)}both tiles in front of (below) the fireplace must be free`);
   if (!fronts.length) return out;
-  const reach = new Set<string>(), q: Array<[number, number]> = [[fronts[0], F.ty + F.h]];
-  reach.add(`${q[0][0]},${q[0][1]}`);
-  while (q.length) {
-    const [cx, cy] = q.pop()!;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const x = cx + dx, y = cy + dy, k = `${x},${y}`;
-      if (free(x, y) && !reach.has(k)) { reach.add(k); q.push([x, y]); }
-    }
-  }
-  const ok = (x: number, y: number) => reach.has(`${x},${y}`);
-  let treeSides = 0;
-  for (let y = T.ty; y < T.ty + T.h; y++) treeSides += +ok(T.tx - 1, y) + +ok(T.tx + T.w, y);
-  for (let x = T.tx; x < T.tx + T.w; x++) treeSides += +ok(x, T.ty - 1) + +ok(x, T.ty + T.h);
-  if (!treeSides) err('the tree cannot be reached from the fireplace');
-  else if (treeSides < 2) warn('only one tile next to the tree is reachable');
-  if (!ok(T.tx, T.ty + T.h) && !ok(T.tx + 1, T.ty + T.h)) warn('gifts are drawn below the tree, but that side is blocked');
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (free(x, y) && !ok(x, y)) warn(`floor tile ${x},${y} cannot be reached`);
 
-  // Dogs and pickups
-  const taken = new Map<string, string>();
-  const place = (what: string, x: number, y: number) => {
-    if (!free(x, y)) err(`${what} at ${x},${y} is not on a free floor tile`);
-    else if (!ok(x, y)) err(`${what} at ${x},${y} cannot be reached`);
-    const k = `${x},${y}`;
-    if (taken.has(k)) err(`${what} shares tile ${k} with ${taken.get(k)}`);
-    taken.set(k, what);
+  /** Everything he can walk to: doors count as open, stairs and lifts carry him over. */
+  const flood = (start: Array<[number, number, number]>) => {
+    const seen = new Set<string>(), q: Array<[number, number, number]> = [];
+    const visit = (s: number, x: number, y: number) => { const k = `${s}:${x},${y}`; if (!seen.has(k)) { seen.add(k); q.push([s, x, y]); } };
+    for (const [s, x, y] of start) if (free(s, x, y)) visit(s, x, y);
+    while (q.length) {
+      const [s, x, y] = q.pop()!, c = at(s, x, y);
+      if (c === 'S') {
+        // The tile whisks him away; he comes out on one side of the other end.
+        for (const l of L.links) for (const [p, o] of [[l.a, l.b], [l.b, l.a]]) if (p.storey === s && p.tx === x && p.ty === y && at(o.storey, o.tx, o.ty) === 'S') {
+          seen.add(`${o.storey}:${o.tx},${o.ty}`);
+          const [dx, dy] = stairExit((ax, ay) => free(o.storey, ax, ay) && at(o.storey, ax, ay) !== 'S', o.tx, o.ty);
+          if (free(o.storey, o.tx + dx, o.ty + dy)) visit(o.storey, o.tx + dx, o.ty + dy);
+        }
+        continue;
+      }
+      if (c === 'L') for (const e of L.elevators ?? []) if (e.stops.some((p) => p.storey === s && p.tx === x && p.ty === y)) for (const p of e.stops) if (at(p.storey, p.tx, p.ty) === 'L') visit(p.storey, p.tx, p.ty);
+      for (const [dx, dy] of SIDES) if (free(s, x + dx, y + dy)) visit(s, x + dx, y + dy);
+    }
+    return seen;
   };
-  for (const d of L.dogs) {
-    place(d.breed, d.tx, d.ty);
-    if (Math.hypot(d.tx - F.tx - 0.5, d.ty - F.ty - 1) < 3) warn(`${d.breed} starts very close to the fireplace`);
-    if (d.asleep && d.patrol?.length) warn(`${d.breed} at ${d.tx},${d.ty} sleeps, its patrol starts only after waking`);
-    for (const [x, y] of d.patrol ?? []) if (!ok(x, y)) err(`${d.breed} patrol point ${x},${y} cannot be reached`);
+  const reach = flood([[fs, fronts[0], F.ty + F.h]]);
+  const ok = (s: number, x: number, y: number) => reach.has(`${s}:${x},${y}`);
+  const around: Array<[number, number, number]> = [];
+  for (let y = T.ty; y < T.ty + T.h; y++) around.push([ts, T.tx - 1, y], [ts, T.tx + T.w, y]);
+  for (let x = T.tx; x < T.tx + T.w; x++) around.push([ts, x, T.ty - 1], [ts, x, T.ty + T.h]);
+  const sides = around.filter((p) => ok(...p));
+  if (!sides.length) err('the tree cannot be reached from the fireplace');
+  else {
+    if (sides.length < 2) warn('only one tile next to the tree is reachable');
+    if (!flood(sides).has(`${fs}:${fronts[0]},${F.ty + F.h}`)) err('there is no way back from the tree to the fireplace');
   }
-  for (const p of L.pickups) {
-    if (p.kind !== 'cookie' && !CLOTHING.includes(p.kind)) err(`unknown pickup ${p.kind}`);
-    place(p.kind, p.tx, p.ty);
-  }
-  if (!L.dogs.length) warn('no dogs');
+  if (!ok(ts, T.tx, T.ty + T.h) && !ok(ts, T.tx + 1, T.ty + T.h)) warn('gifts are drawn below the tree, but that side is blocked');
+
+  L.storeys.forEach((S, s) => {
+    const W = where(s);
+    for (let y = 0; y < S.grid.length; y++) for (let x = 0; x < S.grid[0].length; x++) if (free(s, x, y) && !ok(s, x, y)) warn(`${W}floor tile ${x},${y} cannot be reached`);
+    // Dogs and pickups
+    const taken = new Map<string, string>();
+    const place = (what: string, x: number, y: number) => {
+      if (!free(s, x, y) || 'DdSL'.includes(at(s, x, y))) err(`${W}${what} at ${x},${y} is not on a free floor tile`);
+      else if (!ok(s, x, y)) err(`${W}${what} at ${x},${y} cannot be reached`);
+      const k = `${x},${y}`;
+      if (taken.has(k)) err(`${W}${what} shares tile ${k} with ${taken.get(k)}`);
+      taken.set(k, what);
+    };
+    const arrivals = [...L.links.flatMap((l) => [l.a, l.b]), ...(L.elevators ?? []).flatMap((e) => e.stops)].filter((p) => p.storey === s);
+    for (const d of S.dogs) {
+      place(d.breed, d.tx, d.ty);
+      if (s === fs && Math.hypot(d.tx - F.tx - 0.5, d.ty - F.ty - 1) < 3) warn(`${W}${d.breed} starts very close to the fireplace`);
+      if (!d.asleep && arrivals.some((p) => Math.hypot(d.tx - p.tx, d.ty - p.ty) < 2)) warn(`${W}${d.breed} at ${d.tx},${d.ty} is awake right where Santa arrives`);
+      if (d.asleep && d.patrol?.length) warn(`${W}${d.breed} at ${d.tx},${d.ty} sleeps, its patrol starts only after waking`);
+      for (const [x, y] of d.patrol ?? []) {
+        if (!ok(s, x, y)) err(`${W}${d.breed} patrol point ${x},${y} cannot be reached`);
+        else if (at(s, x, y) === 'S' || at(s, x, y) === 'L') err(`${W}${d.breed} patrol point ${x},${y} is on the stairs or in the lift`);
+      }
+    }
+    for (const p of S.pickups) {
+      if (p.kind !== 'cookie' && !CLOTHING.includes(p.kind)) err(`${W}unknown pickup ${p.kind}`);
+      place(p.kind, p.tx, p.ty);
+    }
+  });
+  if (!L.storeys.some((S) => S.dogs.length)) warn('no dogs');
   return out;
 }
 

@@ -60,17 +60,22 @@ export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Inse
     ui.text(`${gifts(v.placed)} under the tree`, s.w / 2, y + 68, 18, { color: INK, stroke: null });
     return;
   }
-  const breeds = [...new Set(L.dogs.map((d) => d.breed))];
-  const h = v.newBreed ? 208 : 172;
+  const dogs = L.storeys.flatMap((d) => d.dogs), breeds = [...new Set(dogs.map((d) => d.breed))];
+  const more = L.real ? 40 : 0, h = (v.newBreed ? 208 : 172) + more;
   ui.card(x, y, w, h);
   drawBadge(ui, s, L.country, x + 16, y + 14, 48);
   ui.text(COUNTRY_NAME[L.country], x + 76, y + 28, 24, { color: RED, stroke: null, align: 'left' });
-  ui.text(`House ${houseNumber(L.country, L.house)} / ${TOTAL_HOUSES}`, x + 76, y + 52, 16, { color: '#7a5a48', stroke: null, align: 'left' });
+  ui.text(L.id === 'demo' ? 'Test house' : `House ${houseNumber(L.country, L.house)} / ${TOTAL_HOUSES}`, x + 76, y + 52, 16, { color: '#7a5a48', stroke: null, align: 'left' });
   ui.text(L.name, s.w / 2, y + 84, 22, { color: INK, stroke: null, max: w - 30 });
-  drawDogRow(ui, breeds, L.dogs.length, s.w / 2, y + 146, w - 40, time);
+  if (L.real) {
+    // A real house from a listing: where it is and what the listing says.
+    ui.text(L.real.place, s.w / 2, y + 108, 16, { color: '#7a5a48', stroke: null, max: w - 30 });
+    ui.text(L.real.facts, s.w / 2, y + 128, 15, { color: '#7a5a48', stroke: null, max: w - 30, weight: 600 });
+  }
+  drawDogRow(ui, breeds, dogs.length, s.w / 2, y + 146 + more, w - 40, time);
   if (v.newBreed) {
     const b = BREEDS[v.newBreed];
-    ui.text(`${b.label}: ${b.tip}`, s.w / 2, y + 184, 15, { color: '#8a3b2a', stroke: null, max: w - 26 });
+    ui.text(`${b.label}: ${b.tip}`, s.w / 2, y + 184 + more, 15, { color: '#8a3b2a', stroke: null, max: w - 26 });
   }
   ui.round(s.w / 2 - 121, y + h + 10, 242, 40, 20, 'rgba(255,246,227,0.85)', INK, 2.5);
   drawClothes(ui, s, v.wearing, s.w / 2, y + h + 13, 34);

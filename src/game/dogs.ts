@@ -1,17 +1,19 @@
 // Dog brains: senses, state machine, breed tricks.
-import { PLATFORM_Z, TILE, type LatchSpot } from '../types';
-import { AKITA_LEASH, BULLDOG, LABRADOR_COOKIE, LATCH, LEAPERS, MAX_ATTACKERS, PAWS, PERCH, SANTA, SPOT_CLOTHING, TROPHY, TUMBLE, barkSfx, growlSfx } from './config';
+import { PLATFORM_Z, TILE, type LatchSpot, type StoreyPos } from '../types';
+import { AKITA_LEASH, DOOR, FAR, TRAVEL, BULLDOG, LABRADOR_COOKIE, LATCH, LEAPERS, MAX_ATTACKERS, PAWS, PERCH, SANTA, SPOT_CLOTHING, TROPHY, TUMBLE, barkSfx, growlSfx } from './config';
 import type { Dog } from './dog';
-import { OVER_LOW, OVER_PLAT, centre, rectDist } from './house';
+import { openTime, setDoor, tileRect } from './doors';
+import { rouse } from './far';
+import { DOOR as SHUT, IN_LIFT, NO_STAIRS, OVER_LOW, OVER_PLAT, centre, rectDist, toTile } from './house';
 import { findPath, lineWalkable, smoothPath } from './pathfinding';
 import { biteSanta } from './santa';
 import { angDiff, clamp, damp, pick, rand, turnTo } from './util';
 import type { World } from './world';
 
 const jumpsLow = (d: Dog) => d.def.breed === 'ridgeback';
-const bodyR = (d: Dog) => Math.min(d.b.r, 22);
+export const bodyR = (d: Dog) => Math.min(d.b.r, 22);
 /** What this dog's body may pass over right now. */
-const over = (d: Dog) => (jumpsLow(d) ? OVER_LOW : 0) | (d.up || (d.state === 'tumble' && d.z > 6) ? OVER_PLAT | OVER_LOW : 0);
+export const over = (d: Dog) => NO_STAIRS | (d.inLift ? IN_LIFT : 0) | (jumpsLow(d) ? OVER_LOW : 0) | (d.up || (d.state === 'tumble' && d.z > 6) ? OVER_PLAT | OVER_LOW : 0);
 export const isHeavyLatcher = (d: Dog) => d.b.size !== 'small';
 
 export function updateDogs(w: World, dt: number) {
@@ -23,7 +25,7 @@ export function updateDogs(w: World, dt: number) {
 
 function updateDog(w: World, d: Dog, dt: number) {
   d.t += dt; d.animT += dt;
-  d.cd -= dt; d.barkT -= dt; d.calm -= dt;
+  d.cd -= dt; d.barkT -= dt; d.calm -= dt; d.roused -= dt;
   d.moving = false; d.speed = 0;
   sense(w, d, dt);
   const s = w.santa;
@@ -36,8 +38,13 @@ function updateDog(w: World, d: Dog, dt: number) {
       break;
     case 'idle': idle(w, d, dt); notice(w, d, dt, dist); break;
     case 'return':
-      if (move(w, d, d.home.x, d.home.y, d.b.walk * 1.5, dt)) { d.set(d.def.asleep ? 'sleep' : 'idle'); d.aware = 0; d.bursts = 0; d.howled = false; }
+      returnHome(w, d, dt);
       notice(w, d, dt, dist);
+      break;
+    case 'door': door(w, d, dt); break;
+    case 'foot':
+      foot(w, d, dt);
+      if (d.sees || d.hears) { d.set('chase'); d.lostT = 0; d.goal = null; }
       break;
     case 'alert': alert(w, d, dt); break;
     case 'chase': chase(w, d, dt, dist); break;
@@ -101,7 +108,8 @@ function sense(w: World, d: Dog, dt: number) {
   d.sees = d.state !== 'sleep' && d.los && dist < d.b.see * TILE * (hot ? 1.3 : 1) &&
     (hot || dist < 44 || Math.abs(angDiff(Math.atan2(dy, dx), d.dir)) < (d.b.fov * Math.PI) / 360);
   const same = d.los || w.house.sameRoom(d.x, d.y, s.x, s.y);
-  d.hears = dist < d.b.hear * TILE * w.noise * (same ? 1 : 0.5);
+  d.hears = dist < d.b.hear * TILE * w.noise * (same ? 1 : w.house.connected(d.x, d.y, s.x, s.y) ? 0.5 : 0.22);
+  if (w.hidden) { d.sees = d.hears = d.los = false; return; }
   if (w.phase !== 'play' || w.time < 1.2) d.sees = d.hears = false;
   if (d.sees || d.hears) { d.lastSeen.x = s.x; d.lastSeen.y = s.y; d.lostT = 0; } else d.lostT += dt;
 }
@@ -138,14 +146,19 @@ function wake(w: World, o: Dog, by: Dog, tiles: number) {
   const dist = Math.hypot(o.x - by.x, o.y - by.y);
   if (dist > tiles * TILE || !w.house.sameRoom(o.x, o.y, by.x, by.y)) return;
   o.lastSeen.x = by.lastSeen.x; o.lastSeen.y = by.lastSeen.y; o.calm = 0;
-  w.later(0.25 + dist / 900, () => { if (!o.hunting && o.state !== 'trophy') { startAlert(w, o); } });
+  w.later(0.25 + dist / 900, () => { if (o.storey === w.storey && !w.hidden && !o.hunting && o.state !== 'trophy') { startAlert(w, o); } });
 }
 
-function giveUp(d: Dog) { d.set('return'); d.aware = 0; d.goal = null; d.path = []; }
+export function giveUp(d: Dog) { d.set('return'); d.aware = 0; d.goal = null; d.path = []; }
 
 // ------------------------------------------------------------- States ----
 
-function idle(w: World, d: Dog, dt: number) {
+export function returnHome(w: World, d: Dog, dt: number) {
+  if (move(w, d, d.home.x, d.home.y, d.b.walk * 1.5, dt)) { d.set(d.def.asleep && d.roused <= 0 ? 'sleep' : 'idle'); d.aware = 0; d.bursts = 0; d.howled = false; }
+}
+
+export function idle(w: World, d: Dog, dt: number) {
+  if (d.def.asleep && d.roused < 0 && !d.patrol.length && d.aware <= 0) { d.goal = null; giveUp(d); return; }
   d.wait -= dt;
   if (d.patrol.length) {
     if (d.wait > 0) { brake(d, dt); d.dir += Math.sin(d.animT * 1.7 + d.phase) * 0.9 * dt; return; }
@@ -168,6 +181,61 @@ function idle(w: World, d: Dog, dt: number) {
   d.look = rand(0, 6.28); d.wait = rand(1.2, 2.8);
 }
 
+/** At a closed door: scratch, shove, shoulder it open, or give up. */
+function door(w: World, d: Dog, dt: number) {
+  const o = d.door;
+  brake(d, dt, 14);
+  if (!o || o.want || (d.sees && lineWalkable(w.house, d.x, d.y, w.santa.x, w.santa.y, bodyR(d)))) { d.set(d.before); d.lostT = 0; d.path = []; d.pathT = 0; return; }
+  const need = openTime(w, d), small = need === Infinity, r = tileRect(o), x = (r.x0 + r.x1) / 2, y = (r.y0 + r.y1) / 2;
+  d.dir = o.axis === 'h' ? (d.y < y ? Math.PI / 2 : -Math.PI / 2) : d.x < x ? 0 : Math.PI;
+  d.facing = x > d.x + 4 ? 1 : x < d.x - 4 ? -1 : d.facing;
+  if (small) { o.shake = Math.max(o.shake, 0.45); w.sfx('door_scratch', d.x, d.y, 0.7, 0.8); }
+  else if (d.hop <= 0) { d.hop = 0.42; o.shake = 1; w.sfx('door_locked_thud', d.x, d.y, 0.9, 0.2); }
+  if (d.barkT <= 0) { d.barkT = rand(0.9, 1.8); w.sfx(barkSfx(d.def.breed), d.x, d.y, 0.7, 0.2); }
+  if (small ? d.t > DOOR.giveUp : d.t >= need) {
+    if (small) { d.calm = 1.5; giveUp(d); }
+    else { setDoor(w, o, true, d.before === 'chase' ? 'bang' : 'quiet'); d.set(d.before); d.lostT = 0; d.path = []; d.pathT = 0; }
+  }
+}
+
+/** Santa took the stairs: bark at the foot of them for a while, then go home. */
+export function foot(w: World, d: Dog, dt: number) {
+  if (!d.goal) { giveUp(d); return; }
+  if (d.t < 5 && d.footT <= 0 && !move(w, d, d.goal.x, d.goal.y, d.b.run * 0.9, dt)) return;
+  brake(d, dt);
+  if (Math.hypot(d.goal.x - d.x, d.goal.y - d.y) > 2 * TILE) { giveUp(d); return; } // no way there
+  d.footT += dt;
+  d.dir = d.look;
+  if (d.barkT <= 0) { d.barkT = rand(0.5, 1.1); d.hop = 0.42; w.sfx(barkSfx(d.def.breed), d.x, d.y, 1); rouse(w, d); }
+  if (d.footT > TRAVEL.foot + (d.id % 3) * 0.4) { d.calm = 1; giveUp(d); }
+}
+
+/** Santa just left this storey through `p`. */
+export function leaveBehind(w: World, d: Dog, p: StoreyPos) {
+  const after = d.hunting || d.state === 'search' || (d.state === 'tumble' && d.t > 0.6);
+  d.carrying = undefined; d.up = false; d.z = 0; d.vx = d.vy = 0; d.hop = 0; d.leap = false; d.door = null; d.siege = null; d.path = []; d.pathT = 0;
+  if (d.state === 'sleep' || d.state === 'idle' || d.state === 'return') return;
+  if (!after) { giveUp(d); return; }
+  if (d.state === 'foot') return; // already on its way there
+  toFoot(w, d, p);
+}
+function toFoot(w: World, d: Dog, p: StoreyPos) {
+  const [ex, ey] = w.house.exitDir(p.tx, p.ty), side = ((d.id % 3) - 1) * 20;
+  d.set('foot'); d.footT = 0; d.barkT = 0; d.roused = FAR.roused;
+  // Just outside the stairs, not all on one spot.
+  d.goal = { x: centre(p.tx) + ex * TILE + ey * side, y: centre(p.ty) + ey * TILE + ex * side }; d.look = Math.atan2(centre(p.ty) - d.goal.y, centre(p.tx) - d.goal.x);
+}
+
+/** A noise at (x, y), e.g. the lift bell: dogs in earshot prick up their ears or stir. */
+export function listen(w: World, x: number, y: number, tiles: number, aware: number) {
+  for (const d of w.dogs) {
+    const dist = Math.hypot(d.x - x, d.y - y);
+    if ((d.state !== 'sleep' && d.state !== 'idle') || dist > tiles * TILE || !w.house.connected(d.x, d.y, x, y)) continue;
+    d.aware = Math.max(d.aware, aware * (d.state === 'sleep' ? 0.7 : 1));
+    d.look = Math.atan2(y - d.y, x - d.x); d.wait = 1.5;
+  }
+}
+
 function alert(w: World, d: Dog, dt: number) {
   brake(d, dt);
   d.dir = turnTo(d.dir, Math.atan2(d.lastSeen.y - d.y, d.lastSeen.x - d.x), 9 * dt);
@@ -185,6 +253,7 @@ function chase(w: World, d: Dog, dt: number, dist: number) {
   const s = w.santa, br = d.def.breed;
   if (d.barkT <= 0) { d.barkT = rand(1.4, 3); w.sfx(barkSfx(br), d.x, d.y, 0.8, 0.25); }
 
+  if (w.hidden) { toFoot(w, d, w.trip!.from); return; }
   if (d.lostT > d.b.lose) { d.set('search'); return; }
   if (br === 'akita' && Math.hypot(d.lastSeen.x - d.home.x, d.lastSeen.y - d.home.y) > AKITA_LEASH) { d.calm = 1.2; giveUp(d); return; }
   if (br === 'labrador') {
@@ -355,7 +424,7 @@ function lunge(w: World, d: Dog, dt: number) {
   const top = d.up ? PLATFORM_Z : 0;
   d.z = d.z0 + (top - d.z0) * clamp(k * 1.6, 0, 1) + Math.sin(clamp(k, 0, 1) * Math.PI) * (d.b.size === 'large' ? 14 : 20);
   const blocked = w.house.collide(d, bodyR(d), over(d));
-  if (!d.hit && s.inv <= 0 && s.z - top < SANTA.dodgeZ && s.z - top > -14 && w.phase === 'play' &&
+  if (!d.hit && !w.hidden && s.inv <= 0 && s.z - top < SANTA.dodgeZ && s.z - top > -14 && w.phase === 'play' &&
       Math.hypot(s.x - d.x, s.y - d.y) < d.b.r + SANTA.r + d.b.pad) { d.hit = true; connect(w, d); return; }
   if (k >= 1 || (blocked && Math.hypot(d.x - bx, d.y - by) > d.b.lungeV * dt * 0.7)) {
     d.up = d.up && !!w.house.platAt(d.x, d.y); d.leap = false;
@@ -400,6 +469,7 @@ function escapeSpot(w: World, d: Dog) {
   for (let i = 0; i < 14; i++) {
     const [tx, ty] = pick(w.house.reachable);
     const x = centre(tx), y = centre(ty);
+    if (!w.house.connected(d.x, d.y, x, y)) continue; // behind a closed door
     const ds = Math.hypot(x - w.santa.x, y - w.santa.y), dd = Math.hypot(x - d.x, y - d.y);
     const sc = Math.min(ds, 7 * TILE) - dd * 0.25;
     if (sc > bs) { bs = sc; best = { x, y }; }
@@ -410,7 +480,7 @@ function escapeSpot(w: World, d: Dog) {
 function hang(w: World, d: Dog, dt: number) {
   const s = w.santa;
   // Nobody rips during Santa's invulnerable moment.
-  if (s.inv <= 0) d.hang += dt;
+  if (s.inv <= 0 && (!w.trip || w.trip.kind === 'lift')) d.hang += dt;
   if (isHeavyLatcher(d)) {
     d.x = s.x - s.facing * 40; d.y = s.y + 3; d.dir = s.facing > 0 ? 0 : Math.PI;
     w.house.collide(d, 14, OVER_LOW | OVER_PLAT);
@@ -427,6 +497,7 @@ function hang(w: World, d: Dog, dt: number) {
 
 export function tumbleDog(w: World, d: Dog, ang: number) {
   const v = d.b.size === 'small' ? 330 : 170;
+  d.inLift = w.trip?.kind === 'lift';
   d.set('tumble'); d.piece = undefined; d.spot = undefined;
   d.vx = Math.cos(ang) * v; d.vy = Math.sin(ang) * v; d.dir = ang;
   d.facing = Math.cos(ang) > 0 ? 1 : -1;
@@ -457,7 +528,7 @@ function brake(d: Dog, dt: number, rate = 9) {
 }
 
 /** Walks towards a point around walls and furniture. True on arrival. */
-function move(w: World, d: Dog, tx: number, ty: number, speed: number, dt: number): boolean {
+export function move(w: World, d: Dog, tx: number, ty: number, speed: number, dt: number): boolean {
   const dist = Math.hypot(tx - d.x, ty - d.y);
   if (dist < (d.rawT > 0 ? 50 : 14)) { brake(d, dt); d.path = []; return true; }
   const r = bodyR(d), low = jumpsLow(d);
@@ -466,13 +537,22 @@ function move(w: World, d: Dog, tx: number, ty: number, speed: number, dt: numbe
     d.pathT = 0.22 + Math.random() * 0.1;
     if (d.rawT <= 0 && lineWalkable(w.house, d.x, d.y, tx, ty, r, low)) d.path = [{ x: tx, y: ty }];
     else {
-      const p = findPath(w.house, d.x, d.y, tx, ty, low);
+      // Closed doors: worth a detour, but a dog that can open them goes through. A
+      // hunter that cannot still runs up to the door and scratches at it.
+      const can = d.state !== 'idle' && d.state !== 'trophy' && d.state !== 'foot' && openTime(w, d) < Infinity;
+      let p = findPath(w.house, d.x, d.y, tx, ty, { low, door: can ? DOOR.cost : undefined });
+      if (!p && d.state === 'chase') p = findPath(w.house, d.x, d.y, tx, ty, { low, door: DOOR.cost });
       if (!p) { brake(d, dt); return true; }
       if (p.length > 1 && !d.up) p.shift();
       d.path = d.up ? [p[0]] : d.rawT > 0 ? p : smoothPath(w.house, d.x, d.y, p, r, low);
     }
   }
   while (d.path.length > 1 && Math.hypot(d.path[0].x - d.x, d.path[0].y - d.y) < 16) d.path.shift();
+  const next = d.path[0], ntx = toTile(next.x), nty = toTile(next.y);
+  if (w.house.cell(ntx, nty) === SHUT && rectDist(tileRect({ tx: ntx, ty: nty }), d.x, d.y) < r + 7) {
+    d.door = w.house.doorAt(ntx, nty); d.before = d.state; d.set('door'); d.path = [];
+    return false;
+  }
   const p = d.path[0], dx = p.x - d.x, dy = p.y - d.y, pd = Math.hypot(dx, dy);
   if (pd < 14) { d.path = []; brake(d, dt); return true; }
   steer(d, dx / pd, dy / pd, speed, dt);
@@ -504,7 +584,7 @@ function separate(w: World) {
       if (fa) w.house.collide(a, bodyR(a), over(a));
       if (fb) w.house.collide(b, bodyR(b), over(b));
     }
-    if (s.airT < 0 && a.state !== 'lunge' && a.state !== 'tumble' && a.state !== 'sleep' && a.state !== 'trophy' && a.up === !!s.on) {
+    if (!w.trip && s.airT < 0 && a.state !== 'lunge' && a.state !== 'tumble' && a.state !== 'sleep' && a.state !== 'trophy' && a.up === !!s.on) {
       const dx = a.x - s.x, dy = a.y - s.y, min = a.b.r + SANTA.r - 4, d = Math.hypot(dx, dy) || 0.01;
       if (d < min) { const k = (min - d) * 0.35; a.x += (dx / d) * k; a.y += (dy / d) * k; w.house.collide(a, bodyR(a), over(a)); }
     }

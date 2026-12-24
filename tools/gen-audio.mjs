@@ -85,6 +85,7 @@ function generate(e) {
   return post('/v1/sound-generation?output_format=mp3_44100_128', {
     text: e.prompt,
     duration_seconds: e.duration,
+    ...(e.loop ? { loop: true } : {}),
     prompt_influence: e.influence,
     model_id: settings.sfxModel,
   });

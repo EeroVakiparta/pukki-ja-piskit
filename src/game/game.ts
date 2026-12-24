@@ -2,6 +2,7 @@
 import { COUNTRY_ORDER, ENTRY, type BreedId, type ClothingId, type CountryId, type EntryStyle, type LevelDef, type MusicId } from '../types';
 import { audio } from '../audio';
 import { LEVELS } from '../levels';
+import { DEMO } from '../levels/demo';
 import { Bot } from './bot';
 import { STEP } from './config';
 import { drawHud, type Insets } from './hud';
@@ -12,6 +13,7 @@ import { fullWardrobe } from './santa';
 import { drawCountryDone, drawEnd, drawMap, drawPause, drawRoof, drawTitle } from './screens';
 import type { Ui } from './ui';
 import { clamp, damp, smooth } from './util';
+import { rideTo, liftStops } from './travel';
 import { CLIMB_TIME, DROP_TIME, LOST_TIME, World } from './world';
 
 type Mode = 'title' | 'roof-out' | 'roof-in' | 'country' | 'map' | 'house' | 'gameover' | 'win';
@@ -35,6 +37,7 @@ export class Game {
   private acc = 0;
   /** A tap that arrived in a frame without a simulation step must not get lost. */
   private jumpPending = false;
+  private usePending = false;
   private roofP = 0;
   private leaving = false;
   private from: CountryId = 'usa';
@@ -48,22 +51,25 @@ export class Game {
   constructor(private ctx: CanvasRenderingContext2D, private ui: Ui, private input: Input, private screen: Screen, private ins: Insets, private flags: Flags, private lowerDpr: () => void) {
     input.hitUi = (x, y) => ui.hit(x, y) !== null;
     input.onTap = (x, y) => this.tap(ui.hit(x, y));
+    input.onPress = (x, y) => this.press(ui.hit(x, y));
     input.onKey = (k) => this.key(k);
     void audio.preload('core');
-    const i = LEVEL_LIST.findIndex((l) => l.id === flags.level);
+    const i = this.demo ? 0 : LEVEL_LIST.findIndex((l) => l.id === flags.level);
     if (i >= 0) { this.index = i; this.startHouse(); } else this.go('title');
   }
 
-  get level(): LevelDef { return LEVEL_LIST[this.index]; }
+  /** ?level=demo plays the feature test house, over and over. */
+  private get demo() { return this.flags.level === DEMO.id; }
+  get level(): LevelDef { return this.demo ? DEMO : LEVEL_LIST[this.index]; }
   private get entry(): EntryStyle {
-    const v = this.level.furniture.find((f) => f.kind === 'fireplace')?.variant ?? 0;
+    const v = this.level.storeys.flatMap((s) => s.furniture).find((f) => f.kind === 'fireplace')?.variant ?? 0;
     return (Object.keys(ENTRY) as EntryStyle[]).find((k) => ENTRY[k] === v) ?? 'fireplace';
   }
 
   // ------------------------------------------------------------- Flow ----
 
   private go(m: Mode) {
-    this.mode = m; this.t = 0; this.paused = false; this.leaving = false; this.acc = 0; this.jumpPending = false;
+    this.mode = m; this.t = 0; this.paused = false; this.leaving = false; this.acc = 0; this.jumpPending = this.usePending = false;
     this.input.playing = m === 'house';
     this.input.release();
     if (m !== 'house') audio.setIntensity(0);
@@ -72,8 +78,9 @@ export class Game {
     if (m === 'roof-in') {
       this.roofP = 0; this.world = null; this.play('rooftop');
       void audio.preload(this.level.country);
-      this.newBreed = this.level.dogs.map((d) => d.breed).find((b) => !this.seen.has(b)) ?? null;
-      for (const d of this.level.dogs) this.seen.add(d.breed);
+      const dogs = this.level.storeys.flatMap((s) => s.dogs);
+      this.newBreed = dogs.map((d) => d.breed).find((b) => !this.seen.has(b)) ?? null;
+      for (const d of dogs) this.seen.add(d.breed);
       audio.play('sleigh_bells', { volume: 0.7 });
     }
     if (m === 'map') { this.world = null; this.whooshed = false; this.play('rooftop'); audio.play('sleigh_bells'); void audio.preload(this.level.country); }
@@ -88,7 +95,7 @@ export class Game {
     this.total = 0; this.index = 0; this.wearing = fullWardrobe(); this.seen.clear();
     const i = LEVEL_LIST.findIndex((l) => l.id === this.flags.level);
     if (i > 0) this.index = i;
-    this.fly(this.level.country);
+    if (this.demo) this.go('roof-in'); else this.fly(this.level.country);
   }
 
   /** World map on the way to the current level's country. */
@@ -100,7 +107,7 @@ export class Game {
     void audio.preload(L.country);
     this.world = new World(L, { wearing: this.wearing, god: this.flags.god, onGift: () => { this.total++; } });
     this.view = new Renderer(this.world, this.ctx, this.screen);
-    this.hints = L.country === 'usa' ? new Hints(() => this.input.touched || matchMedia('(pointer: coarse)').matches, L.house === 1) : null;
+    this.hints = new Hints(() => this.input.touched || matchMedia('(pointer: coarse)').matches, L.id === 'usa-1', L.country === 'usa' || this.demo);
     this.bot = this.flags.bot ? new Bot(this.flags.skill) : null;
     this.hint = null;
     this.go('house');
@@ -108,6 +115,7 @@ export class Game {
   }
 
   private afterRoofOut() {
+    if (this.demo) { this.wearing = fullWardrobe(); this.go('roof-in'); return; }
     const next = LEVEL_LIST[this.index + 1];
     if (!next || next.country !== this.level.country) this.go('country');
     else { this.index++; this.go('roof-in'); }
@@ -115,7 +123,10 @@ export class Game {
 
   private tap(id: string | null) {
     const m = this.mode;
-    if (m === 'house' && !this.paused) { if (id === 'pause') this.pause(); return; }
+    if (m === 'house' && !this.paused) { 
+      if (id === 'pause') this.pause();
+      return;
+    }
     if (id) audio.play('ui_tap');
     if (id === 'mute') { audio.setMuted(!audio.isMuted()); return; }
     if (this.paused) {
@@ -131,7 +142,21 @@ export class Game {
     else if (m === 'roof-out' && this.t > 0.35) this.t = Math.max(this.t, 1.9);
   }
 
-  private key(k: 'pause' | 'ok') {
+  /** The lift's buttons work on touch-down, whatever the other thumb is doing. */
+  private press(id: string | null): boolean {
+    if (!id?.startsWith('lift-')) return false;
+    if (id === 'lift-close') this.world!.liftPanel = false;
+    else if (id !== 'lift-bg') this.ride(Number(id.slice(5)));
+    return true;
+  }
+  private ride(storey: number) { audio.play('ui_tap'); rideTo(this.world!, storey); }
+
+  private key(k: 'pause' | 'ok' | number) {
+    if (typeof k === 'number') {
+      const w = this.world, stop = w?.liftPanel ? liftStops(w)[k - 1] : undefined;
+      if (stop && !this.paused) this.ride(stop.storey);
+      return;
+    }
     if (k === 'pause') { if (this.mode === 'house') { if (this.paused) this.resume(); else this.pause(); } return; }
     if (this.paused) { this.tap('resume'); return; }
     if (this.mode === 'title') this.tap('play');
@@ -180,11 +205,12 @@ export class Game {
     this.acc += dt;
     let c: Controls = this.input.controls;
     if (this.bot) c = this.bot.think(w, dt);
-    this.jumpPending ||= c.jumpPressed;
+    this.jumpPending ||= c.jumpPressed; this.usePending ||= c.usePressed;
     while (this.acc >= STEP) {
       this.acc -= STEP;
       c.jumpPressed = this.jumpPending;
-      this.jumpPending = false;
+      c.usePressed = this.usePending;
+      this.jumpPending = this.usePending = false;
       w.update(c, STEP);
     }
     this.hint = this.hints?.update(w, dt) ?? null;
@@ -228,9 +254,10 @@ export class Game {
     if (!this.paused) v.updateCamera(s, dt);
     v.draw(s, this.flags.debug);
     css();
+    if (w.dark > 0) ui.dim(s.w, s.h, w.dark);
     drawHud(ui, s, w, v, this.input, this.total, this.ins, this.hint, this.time);
     // Iris in from the chimney, iris out when climbing or caught.
-    const f = w.house.fireplace, full = Math.hypot(s.w, s.h);
+    const f = w.hearth, full = Math.hypot(s.w, s.h);
     let k = 1, p = v.toScreen((f.x0 + f.x1) / 2, f.y1 - 30);
     if (w.phase === 'drop') k = smooth(w.phaseT / DROP_TIME);
     else if (w.phase === 'climb') k = 1 - smooth((w.phaseT - CLIMB_TIME * 0.45) / (CLIMB_TIME * 0.55));

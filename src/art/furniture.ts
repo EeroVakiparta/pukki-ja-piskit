@@ -272,10 +272,14 @@ function ctxArc(g: Ctx, x: number, y: number, r: number) { g.beginPath(); g.arc(
 // ------------------------------------------------------------------ bed ----
 function bed(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, variant: number) {
   const futon = c === 'japan';
-  const H = futon ? 11 : PLATFORM_Z - 2, x0 = 6, x1 = W - 6, y0 = 10, y1 = D - 6;
+  const H = PLATFORM_Z - 2, x0 = 6, x1 = W - 6, y0 = 10, y1 = D - 6;
   floorShadow(g, 3, D - 14, W - 6, 14);
   if (!futon) { wob(g, x0 - 2, y0 - H - 34, x1 - x0 + 4, 40, 6, 3, 1); fs(g, P.furn); line(g, [x0 + 8, y0 - H - 24, x1 - 8, y0 - H - 24], P.furnL, 2); }
-  box(g, x0, y0, x1 - x0, y1 - y0, H, '#f6f1e6', futon ? '#ddd6c6' : P.furnD, 6, 1);
+  box(g, x0, y0, x1 - x0, y1 - y0, H, '#f6f1e6', futon ? '#a07c50' : P.furnD, 6, 1);
+  if (futon) { // thick futon on a low slatted base, so the top sits at platform height
+    g.fillStyle = '#f6f1e6'; g.fillRect(x0 + 1.5, y1 - H, x1 - x0 - 3, 9); line(g, [x0 + 1, y1 - H + 9, x1 - 1, y1 - H + 9], OUT, 1.8);
+    for (let x = x0 + 12; x < x1 - 4; x += 14) line(g, [x, y1 - H + 11, x, y1 - 2], '#7d5a38', 1.6);
+  }
   // pillow
   wob(g, W / 2 - 34, y0 - H + 5, 68, 30, 9, 4, 1.4); fs(g, '#fffdf6', 2.2);
   // sleeping child
@@ -396,9 +400,8 @@ function plant(g: Ctx, c: CountryId, _P: CountryPal, W: number, D: number) {
       limb(g, cx - 2, ty, cx + 4, ty - 18, 5, '#6a4a30', 6); limb(g, cx + 3, ty - 14, cx - 12, ty - 26, 3.5, '#6a4a30', -3);
       for (const [x, y, r] of [[-14, -30, 12], [8, -26, 13], [0, -42, 11]]) { wob(g, cx + x - r, ty + y - r * 0.6, r * 2, r * 1.2, 7, x + 40, 1.6); fs(g, '#2f7a55', 2.2); }
       break;
-    case 'vietnam': // peach blossom branch
-      limb(g, cx, ty, cx - 4, ty - 30, 3.5, '#5a3a26', 4); limb(g, cx - 3, ty - 18, cx + 14, ty - 38, 2.6, '#5a3a26', -3); limb(g, cx - 4, ty - 26, cx - 16, ty - 44, 2.4, '#5a3a26', 3);
-      for (const [x, y] of [[-4, -32], [14, -39], [-16, -45], [6, -28], [-10, -36], [10, -46], [-2, -48], [-18, -30]]) { dot(g, cx + x, ty + y, 4, '#f6a6c0'); dot(g, cx + x, ty + y, 1.4, '#e0506a'); }
+    case 'vietnam': // areca palm, an everyday house plant
+      for (let i = 0; i < 7; i++) { const an = -Math.PI * 0.95 + (i / 6) * Math.PI * 0.9; limb(g, cx, ty, cx + Math.cos(an) * 22, ty + Math.sin(an) * 40, 5, i % 2 ? '#3f8a4a' : '#2f7a45', i < 3 ? 7 : -7, OUT, 1.8); }
       break;
     case 'usa': // poinsettia
       for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; limb(g, cx, ty - 8, cx + Math.cos(a) * 17, ty - 8 + Math.sin(a) * 11, 7, '#2f7a45', 0, OUT, 2); }

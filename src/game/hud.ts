@@ -5,6 +5,7 @@ import { TOTAL_HOUSES } from './config';
 import { STICK_R, type Input } from './input';
 import type { Renderer, Screen } from './render';
 import { CREAM, GOLD, INK, type Ui } from './ui';
+import { liftStops } from './travel';
 import { clamp } from './util';
 import type { World } from './world';
 
@@ -44,7 +45,7 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
   // Row 1: country + house, gifts, pause
   ui.round(10, top, 92, 40, 20, 'rgba(255,246,227,0.92)');
   drawBadge(ui, s, L.country, 15, top + 5, 30);
-  ui.text(`${houseNumber(L.country, L.house)}/${TOTAL_HOUSES}`, 72, top + 21, 16, { color: INK, stroke: null });
+  ui.text(L.id === 'demo' ? 'Test' : `${houseNumber(L.country, L.house)}/${TOTAL_HOUSES}`, 72, top + 21, 16, { color: INK, stroke: null });
 
   const gx = s.w / 2 - 66;
   ui.round(gx, top, 132, 40, 20, 'rgba(255,246,227,0.92)');
@@ -61,6 +62,8 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
   const lost = w.lastLost && w.time - w.lastLost.t < 0.5 ? { id: w.lastLost.id, k: 1 - (w.time - w.lastLost.t) / 0.5 } : undefined;
   ui.round(s.w / 2 - 121, top + 46, 242, 40, 20, 'rgba(255,246,227,0.8)', INK, 2.5);
   drawClothes(ui, s, w.santa.wearing, s.w / 2, top + 49, 34, lost);
+
+  if (L.storeys.length > 1) drawStoreys(ui, w, 10, top + 150, t);
 
   const hang = w.santa.latched.length > 0;
   const msg = hang ? null : w.message ? w.message.text : hint;
@@ -88,6 +91,9 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
   c.globalAlpha = 1;
   ui.text('JUMP', jx, jy + 1, 21);
 
+  drawUse(ui, s, w, input, ins, t);
+  if (w.liftPanel) drawLiftPanel(ui, s, w, ins);
+
   if (hang) {
     const p = r.toScreen(w.santa.x, w.santa.y);
     ui.text('JUMP!', clamp(p.x, 70, s.w - 70), Math.max(top + 120, p.y - 118 * r.scale - 24 - pulse * 6), 32 + pulse * 7, { color: GOLD });
@@ -100,6 +106,52 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
     ui.round((s.w - wd) / 2, y - 20, wd, h, 18, 'rgba(255,246,227,0.95)');
     lines.forEach((l, i) => ui.text(l, s.w / 2, y + i * 24, 18, { color: INK, stroke: null, max: wd - 24 }));
   }
+}
+
+/** The house as a stack of storeys: where he is, where the tree and the way out are. */
+function drawStoreys(ui: Ui, w: World, x: number, y: number, t: number) {
+  const c = ui.ctx, n = w.level.storeys.length, h = 25, wd = 58, goal = w.target.storey;
+  ui.round(x, y, wd, n * h + 30, 12, 'rgba(255,246,227,0.9)', INK, 2.5);
+  ui.text(`${w.storey + 1} / ${n}`, x + wd / 2, y + 14, 14, { color: INK, stroke: null });
+  for (let i = 0; i < n; i++) {
+    const yy = y + 25 + (n - 1 - i) * h, here = i === w.storey;
+    if (here) ui.round(x + 4, yy + 1, wd - 8, h - 2, 7, '#c9352f', null);
+    ui.text(w.level.storeys[i].name, x + 21, yy + h / 2 + 1, 13, { color: here ? CREAM : INK, stroke: null, max: 32 });
+    if (i !== goal) continue;
+    const k = here ? 1 : 0.85 + 0.15 * Math.sin(t * 6);
+    if (w.exitOpen) { c.fillStyle = GOLD; c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.arc(x + wd - 13, yy + h / 2, 6.5 * k, 0, 7); c.fill(); c.stroke(); }
+    else giftIcon(c, x + wd - 13, yy + h / 2 + 7, 0.5 * k);
+  }
+}
+
+/** Second thumb button, above-left of JUMP: lit only when it would do something. */
+function drawUse(ui: Ui, s: Screen, w: World, input: Input, ins: Insets, t: number) {
+  const c = ui.ctx, u = w.usable, r = 34, x = s.w - 142, y = s.h - ins.bottom - 156;
+  Object.assign(input.useAt, { x, y, r });
+  const k = u ? 0.5 + 0.5 * Math.sin(t * 6) : 0, dy = input.useHeld ? 4 : 0;
+  c.globalAlpha = u ? 1 : 0.42;
+  c.fillStyle = INK; c.beginPath(); c.arc(x, y + 5, r, 0, 7); c.fill();
+  c.fillStyle = u ? '#3f7d46' : '#6d6a78'; c.strokeStyle = u ? `rgba(255,${Math.round(214 + 30 * k)},${Math.round(110 + 80 * k)},1)` : INK; c.lineWidth = u ? 4 : 3;
+  c.beginPath(); c.arc(x, y + dy, r, 0, 7); c.fill(); c.stroke();
+  if (u) {
+    const id = u.kind === 'door' ? 'use_door' : 'use_elevator';
+    c.drawImage(icon(id, 36, s.dpr, (g) => art.drawButtonIcon(g, id, 36)), x - 18, y + dy - 26, 36, 36);
+    ui.text('USE', x, y + dy + 19, 14);
+  } else ui.text('USE', x, y + dy + 1, 16);
+  c.globalAlpha = 1;
+}
+
+/** Storey buttons, top storey first, over the thumb. Keys 1..9 count from the bottom. */
+function drawLiftPanel(ui: Ui, s: Screen, w: World, ins: Insets) {
+  const stops = liftStops(w).reverse(), wd = 128, h = 54, x = s.w - wd - 10, total = stops.length * (h + 6) + 14, y = s.h - ins.bottom - 204 - total;
+  ui.area('lift-bg', x, y, wd, total);
+  ui.card(x, y, wd, total);
+  stops.forEach((p, i) => {
+    const yy = y + 10 + i * (h + 6), here = p.storey === w.storey, id = here ? 'lift-close' : `lift-${p.storey}`;
+    const down = ui.area(id, x + 6, yy - 3, wd - 12, h + 6);
+    ui.round(x + 10, yy + (down ? 3 : 0), wd - 20, h, 14, here ? '#d9c3a3' : '#c9352f');
+    ui.text(w.level.storeys[p.storey].name, x + wd / 2, yy + h / 2 + 1 + (down ? 3 : 0), 23, here ? { color: INK, stroke: null } : {});
+  });
 }
 
 function drawArrows(ui: Ui, s: Screen, w: World, r: Renderer, top: number, bottom: number, t: number) {
@@ -120,8 +172,24 @@ function drawArrows(ui: Ui, s: Screen, w: World, r: Renderer, top: number, botto
   };
   const k = 0.5 + 0.5 * Math.sin(t * 8);
   // The goal: the tree, then the fireplace.
-  const g = w.exitOpen ? w.house.fireplace : w.house.tree, gx = (g.x0 + g.x1) / 2;
-  const off = edge(gx, w.exitOpen ? g.y1 : (g.y0 + g.y1) / 2, -10, (x, y, a) => {
+  const hop = w.trip ? null : w.router.next(w.target);
+  if (w.trip) return;
+  if (hop) {
+    // It is on another storey: show the stairs or the lift that lead there.
+    const up = hop.to.storey > w.storey, col = w.exitOpen ? GOLD : '#7cc47f';
+    const chevrons = (x: number, y: number) => {
+      c.strokeStyle = INK; c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = 4;
+      for (const o of [-4, 4]) { const d = up ? -4 : 4; c.beginPath(); c.moveTo(x - 7, y + o - d / 2); c.lineTo(x, y + o + d / 2); c.lineTo(x + 7, y + o - d / 2); c.stroke(); }
+    };
+    if (edge(hop.x, hop.y, -10, (x, y, a) => { wedge(x, y, a, col, k); chevrons(x, y); })) { /* drawn at the edge */ }
+    else {
+      const p = r.toScreen(hop.x, hop.y), y = p.y - (hop.kind === 'lift' ? 150 : 78) * r.scale - 8 * k;
+      c.fillStyle = col; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.arc(p.x, y, 17, 0, 7); c.fill(); c.stroke();
+      chevrons(p.x, y);
+    }
+  }
+  const g = w.exitOpen ? w.hearth : w.tree, gx = (g.x0 + g.x1) / 2;
+  const off = hop !== null || edge(gx, w.exitOpen ? g.y1 : (g.y0 + g.y1) / 2, -10, (x, y, a) => {
     wedge(x, y, a, w.exitOpen ? GOLD : '#7cc47f', k);
     if (w.exitOpen) ui.text('^', x, y + 5, 24, { stroke: null, color: INK }); else giftIcon(c, x, y + 10, 0.85);
   });

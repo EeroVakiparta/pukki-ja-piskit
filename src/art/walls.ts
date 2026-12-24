@@ -134,8 +134,83 @@ function face(g: Ctx, country: CountryId, P: CountryPal, variant: number) {
   g.restore();
 }
 
-function wallSprite(country: CountryId, mask: number, variant: number) {
-  const key = `wall_${country}_${mask}_${variant}`;
+/** Outside wall face (seen from the yard / street), optionally with a window lit from inside. */
+function exteriorFace(g: Ctx, country: CountryId, P: CountryPal, win: boolean) {
+  const fy = T - WALL_H, fh = WALL_H;
+  g.save();
+  g.beginPath(); g.rect(0, fy, T, fh); g.clip();
+  switch (country) {
+    case 'usa': // white clapboard on a brick footing
+      g.fillStyle = '#e9eef2'; g.fillRect(0, fy, T, fh);
+      for (let y = fy + 7; y < fy + fh - 8; y += 7) { g.fillStyle = '#b9c4d0'; g.fillRect(0, y, T, 1.5); g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(0, y + 1.5, T, 1.2); }
+      g.fillStyle = '#9a4a3a'; g.fillRect(0, fy + fh - 9, T, 9);
+      g.strokeStyle = '#6e3026'; g.lineWidth = 1; for (let x = 0; x <= T; x += 16) { g.beginPath(); g.moveTo(x, fy + fh - 9); g.lineTo(x, fy + fh - 4.5); g.moveTo(x + 8, fy + fh - 4.5); g.lineTo(x + 8, fy + fh); g.stroke(); }
+      g.fillStyle = '#6e3026'; g.fillRect(0, fy + fh - 5, T, 1);
+      break;
+    case 'finland': // vertical board-and-batten, yellow, on a grey plinth
+      g.fillStyle = '#e2c05a'; g.fillRect(0, fy, T, fh);
+      for (let x = 0; x < T; x += 8) { g.fillStyle = '#b8963a'; g.fillRect(x + 6.4, fy, 1.6, fh); g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(x, fy, 1.4, fh); }
+      g.fillStyle = '#8e8f96'; g.fillRect(0, fy + fh - 8, T, 8); g.fillStyle = '#f4f8ff'; g.fillRect(0, fy + fh - 9.5, T, 2.2);
+      break;
+    case 'switzerland': // dark stacked timber above a whitewashed stone base
+      g.fillStyle = '#6a4028'; g.fillRect(0, fy, T, fh);
+      for (let y = fy + 8; y < fy + fh - 14; y += 8) { g.fillStyle = '#48291a'; g.fillRect(0, y, T, 1.8); g.fillStyle = 'rgba(255,220,170,0.14)'; g.fillRect(0, y + 1.8, T, 1.4); }
+      g.fillStyle = '#e6e0d4'; g.fillRect(0, fy + fh - 15, T, 15);
+      g.strokeStyle = '#a8a294'; g.lineWidth = 1.2;
+      for (const [x, y, w, h] of [[3, 3, 14, 5], [21, 2, 11, 6], [37, 3, 15, 5], [10, 9, 13, 4.5], [30, 9, 16, 4.5], [50, 9, 11, 4.5]]) { rr(g, x, fy + fh - 15 + y, w, h, 2); g.stroke(); }
+      g.fillStyle = '#48291a'; g.fillRect(0, fy + fh - 16.5, T, 2.4);
+      break;
+    case 'japan': // white plaster over charred cedar boards
+      g.fillStyle = '#efe9da'; g.fillRect(0, fy, T, fh);
+      g.fillStyle = '#3a2c28'; g.fillRect(0, fy + 22, T, fh - 22);
+      for (let x = 0; x < T; x += 8) { g.fillStyle = '#231a18'; g.fillRect(x + 6.6, fy + 22, 1.4, fh - 22); g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x, fy + 22, 1.2, fh - 22); }
+      g.fillStyle = '#5a3a28'; g.fillRect(0, fy + 20, T, 3); g.fillRect(0, fy, T, 3.5);
+      break;
+    default: { // vietnam: painted render with a darker dado, stains and a tiled foot
+      g.fillStyle = '#f0d48a'; g.fillRect(0, fy, T, fh);
+      g.fillStyle = '#d9b566'; g.fillRect(0, fy + fh - 16, T, 16);
+      g.fillStyle = 'rgba(120,90,50,0.16)'; for (const [x, w, h] of [[8, 5, 14], [30, 3, 9], [47, 6, 18]]) g.fillRect(x, fy + 3, w, h);
+      g.fillStyle = '#3f8f8a'; g.fillRect(0, fy + fh - 6, T, 6); g.fillStyle = '#ffffff'; g.fillRect(0, fy + fh - 17.5, T, 1.8);
+      line(g, [18, fy + 30, 22, fy + 36, 20, fy + 41], '#b8964e', 1);
+    }
+  }
+  if (win) {
+    // window lit from inside, warm, with curtains / blinds
+    const jp = country === 'japan';
+    const x = 14, y = fy + (jp ? 5 : 6), w = 36, h = jp ? 14 : 24;
+    const frame = country === 'usa' ? '#ffffff' : country === 'finland' ? '#fbf6ea' : country === 'switzerland' ? '#3a2014' : jp ? '#5a3a28' : '#7a4a30';
+    if (country === 'switzerland' || country === 'usa' || country === 'vietnam') { // shutters
+      const sc = country === 'usa' ? '#2f4a3a' : country === 'vietnam' ? '#3f8f8a' : '#3f7a4a';
+      for (const sx of [x - 11, x + w + 3]) { rr(g, sx, y - 1, 8, h + 2, 1.5); fs(g, sc, 1.8); for (let yy = y + 3; yy < y + h; yy += 4) line(g, [sx + 1.5, yy, sx + 6.5, yy], dark(sc, 0.3), 1); }
+    }
+    rr(g, x - 3, y - 3, w + 6, h + 6, 2.5); fs(g, frame, 2.4);
+    const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#ffe08a'); gr.addColorStop(1, '#ffb85a');
+    g.fillStyle = gr; g.fillRect(x, y, w, h);
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+    if (jp) { g.strokeStyle = '#8a6a48'; g.lineWidth = 1.2; for (let xx = x + 6; xx < x + w; xx += 6) { g.beginPath(); g.moveTo(xx, y); g.lineTo(xx, y + h); g.stroke(); } }
+    else if (country === 'vietnam') { g.strokeStyle = '#3a3038'; g.lineWidth = 1.6; for (let xx = x + 6; xx < x + w; xx += 6) { g.beginPath(); g.moveTo(xx, y); g.lineTo(xx, y + h); g.stroke(); } }
+    else {
+      const cc = country === 'finland' ? '#ffffff' : country === 'usa' ? '#c8473d' : '#c23a32';
+      smooth(g, [x - 2, y - 2, x + 12, y - 2, x + 8, y + 12, x - 2, y + h + 2]); fs(g, cc, 1.4);
+      smooth(g, [x + w + 2, y - 2, x + w - 12, y - 2, x + w - 8, y + 12, x + w + 2, y + h + 2]); fs(g, cc, 1.4);
+      if (country === 'finland') { dot(g, x + w / 2, y + 9, 3.4, '#fff6c8'); line(g, [x + w / 2, y, x + w / 2, y + 6], '#8a6a48', 1); } // paper star
+    }
+    g.restore();
+    g.strokeStyle = OUT; g.lineWidth = 1.6; g.strokeRect(x, y, w, h);
+    if (!jp) { line(g, [x + w / 2, y, x + w / 2, y + h], frame, 2.2); line(g, [x, y + h / 2, x + w, y + h / 2], frame, 2.2); }
+    rr(g, x - 5, y + h + 2, w + 10, 4.5, 2); fs(g, P.snow ? '#f4f8ff' : frame, 1.8);
+    // light spilling on the wall
+    const gl = g.createRadialGradient(x + w / 2, y + h / 2, 6, x + w / 2, y + h / 2, 34); gl.addColorStop(0, 'rgba(255,214,120,0.28)'); gl.addColorStop(1, 'rgba(255,214,120,0)');
+    g.fillStyle = gl; g.fillRect(0, fy, T, fh);
+  }
+  const sh = g.createLinearGradient(0, fy, 0, fy + 9);
+  sh.addColorStop(0, 'rgba(30,12,10,0.3)'); sh.addColorStop(1, 'rgba(30,12,10,0)');
+  g.fillStyle = sh; g.fillRect(0, fy, T, 9);
+  g.restore();
+}
+
+function wallSprite(country: CountryId, mask: number, variant: number, ext = false) {
+  const key = `wall_${country}_${mask}_${variant}_${ext ? 1 : 0}`;
   return sprite(key, -3, -WALL_H - 3, T + 6, T + WALL_H + 6, (g) => {
     const P = COUNTRY[country];
     const n = !!(mask & 1), e = !!(mask & 2), s = !!(mask & 4), w = !!(mask & 8);
@@ -146,7 +221,9 @@ function wallSprite(country: CountryId, mask: number, variant: number) {
     const ix0 = w ? 0 : 5, ix1 = e ? T : T - 5, iy0 = n ? top : top + 5, iy1 = s ? bot : bot - 5;
     g.fillRect(ix0, iy0, ix1 - ix0, iy1 - iy0);
     g.fillStyle = 'rgba(255,240,210,0.1)'; g.fillRect(ix0, iy0, ix1 - ix0, 2);
-    if (!s) face(g, country, P, variant);
+    if (!s) { if (ext) exteriorFace(g, country, P, variant === 1); else face(g, country, P, variant); }
+    // a window wall seen from above: glazing strip on the cap, so side and north windows read too
+    if (variant === 1 && s) { const vert = n; g.fillStyle = OUT; if (vert) g.fillRect(T / 2 - 6, top + 8, 12, T - 16); else g.fillRect(8, top + T / 2 - 6, T - 16, 12); g.fillStyle = '#9fd0e6'; if (vert) g.fillRect(T / 2 - 3.5, top + 10.5, 7, T - 21); else g.fillRect(10.5, top + T / 2 - 3.5, T - 21, 7); g.fillStyle = 'rgba(255,255,255,0.6)'; if (vert) g.fillRect(T / 2 - 2, top + 13, 2, T - 26); else g.fillRect(13, top + T / 2 - 2, T - 26, 2); }
     g.strokeStyle = OUT; g.lineWidth = 2.6; g.lineCap = 'round';
     const L = (x1: number, y1: number, x2: number, y2: number) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
     if (!n) L(0, top, T, top);
@@ -156,14 +233,16 @@ function wallSprite(country: CountryId, mask: number, variant: number) {
   });
 }
 
-export function drawWall(ctx: Ctx, country: CountryId, tx: number, ty: number, nb: { n: boolean; e: boolean; s: boolean; w: boolean }): void {
+export function drawWall(ctx: Ctx, country: CountryId, tx: number, ty: number, nb: { n: boolean; e: boolean; s: boolean; w: boolean; window?: boolean; exterior?: boolean }): void {
   const mask = (nb.n ? 1 : 0) | (nb.e ? 2 : 0) | (nb.s ? 4 : 0) | (nb.w ? 8 : 0);
   let variant = 0;
-  if (!nb.s && nb.e && nb.w) {
+  const ext = !!nb.exterior && !nb.s;
+  if (nb.window) variant = 1;
+  else if (!nb.s && !ext && nb.e && nb.w) {
+    // windows come only from 'W' tiles now; plain faces get the odd picture, and in Japan paper panels
     const m = ((tx % 4) + 4) % 4;
-    variant = m === 1 ? 1 : m === 3 && (tx + ty) % 2 === 0 ? 2 : 0;
-    // Japan: paper partitions, shoji lattice alternating with fusuma panels; few round windows
-    if (country === 'japan') variant = m === 1 && ty % 3 === 0 ? 1 : m === 3 && (tx + ty) % 2 === 0 ? 2 : (Math.floor(tx / 2) + ty) % 2 === 0 ? 3 : 0;
+    variant = m === 3 && (tx + ty) % 2 === 0 ? 2 : 0;
+    if (country === 'japan' && variant === 0 && (Math.floor(tx / 2) + ty) % 2 === 0) variant = 3;
   }
-  blit(ctx, wallSprite(country, mask, variant), -3, -WALL_H - 3);
+  blit(ctx, wallSprite(country, mask, variant, ext), -3, -WALL_H - 3);
 }

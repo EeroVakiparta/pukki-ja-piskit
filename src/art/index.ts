@@ -10,6 +10,7 @@ import { drawFurniture } from './furniture';
 import { drawScene } from './scenes';
 import { drawClothingIcon, drawCountryBadge } from './icons';
 import { COUNTRY } from './palette';
+import { drawButtonIcon, drawDoor, drawElevator } from './doors';
 
 const AMBIENCE: Record<CountryId, { darkness: string; lightWarm: string; accent: string }> = {
   usa: { darkness: 'rgba(14,18,54,0.50)', lightWarm: 'rgba(255,196,120,0.9)', accent: COUNTRY.usa.accent },
@@ -24,6 +25,9 @@ export const art: ArtApi = {
   drawDog,
   drawShadow,
   renderFloor,
+  drawDoor,
+  drawElevator,
+  drawButtonIcon,
   drawFurniture,
   drawWall,
   drawPickup,

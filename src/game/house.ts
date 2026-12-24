@@ -1,13 +1,35 @@
-// Static geometry of a house: tiles, colliders, rooms, line of sight.
-import { ENTRY, FURNITURE_HEIGHT, TILE, type EntryStyle, type FurnitureDef, type LevelDef } from '../types';
+// Geometry of one storey: tiles, colliders, doors, rooms, line of sight.
+import { ENTRY, FURNITURE_HEIGHT, TILE, type EntryStyle, type FurnitureDef, type LevelDef, type StoreyDef } from '../types';
 
-export const FREE = 0, WALL = 1, SOLID = 2, LOW = 3, PLAT = 4;
+/** Tile kinds. DOOR and LIFT are only there while shut: open ones are FREE. */
+export const FREE = 0, WALL = 1, SOLID = 2, LOW = 3, PLAT = 4, STAIR = 5, DOOR = 6, LIFT = 7;
 /** Bits for collide(): what the body passes over. */
 export const OVER_LOW = 1, OVER_PLAT = 2;
+/** ...what it may not enter (dogs: stairs), and riding inside a shut lift. */
+export const NO_STAIRS = 4, IN_LIFT = 8;
 
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 export interface Collider extends Rect { height: 'low' | 'platform' | 'tall'; f: FurnitureDef; /** Whole footprint (the collider itself is a little smaller). */ full: Rect }
 export interface Pt { x: number; y: number }
+export interface Door {
+  tx: number; ty: number;
+  /** 'h' = the wall runs left-right, you walk through north-south. */
+  axis: 'h' | 'v';
+  /** 0..1, follows `want`. */
+  open: number; want: boolean; rate: number;
+  shake: number;
+  /** Seconds left to swing shut as soon as the doorway is clear. */
+  queue: number;
+}
+export interface Lift { tx: number; ty: number; open: number; want: boolean }
+
+/** 'W' is a wall for every rule. */
+export const isWallChar = (c: string | undefined) => c === undefined || c === '#' || c === 'W' || c === ' ';
+/** Which way somebody leaves a stair tile: the same side the art lets him step on from. */
+export function stairExit(free: (tx: number, ty: number) => boolean, tx: number, ty: number): [number, number] {
+  for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]] as Array<[number, number]>) if (free(tx + dx, ty + dy)) return [dx, dy];
+  return [0, 1];
+}
 
 export const isDecor = (f: FurnitureDef) => FURNITURE_HEIGHT[f.kind] === 'flat';
 export const isLow = (f: FurnitureDef) => FURNITURE_HEIGHT[f.kind] === 'low';
@@ -27,29 +49,41 @@ export class House {
   readonly h: number;
   readonly cells: Uint8Array;
   readonly opaque: Uint8Array;
-  /** Room index per tile; doorways and walls are -1. */
+  /** Room index per tile; doorways, stairs, lifts and walls are -1. */
   readonly room: Int16Array;
   readonly colliders: Collider[] = [];
-  readonly tree: Rect;
-  readonly fireplace: Rect;
-  readonly spawn: Pt;
+  readonly plan: StoreyDef;
+  readonly doors: Door[] = [];
+  readonly lifts: Lift[] = [];
+  readonly tree: Rect | null = null;
+  readonly fireplace: Rect | null = null;
+  /** Where he lands in front of the entry piece (only on that storey). */
+  readonly spawn: Pt | null = null;
   readonly entry: EntryStyle;
-  /** Tiles that can be walked to from the spawn. */
+  /** Plain floor tiles that can be walked to from the entry, the stairs or the lift. */
   readonly reachable: Array<[number, number]> = [];
+  /** Rooms joined by open doors share a number (sound travels). */
+  private joined: number[] = [];
+  private rooms = 0;
 
-  constructor(readonly level: LevelDef) {
-    this.h = level.grid.length;
-    this.w = level.grid[0].length;
+  constructor(level: LevelDef, storey: number) {
+    this.plan = level.storeys[storey];
+    const grid = this.plan.grid;
+    this.h = grid.length;
+    this.w = grid[0].length;
     this.cells = new Uint8Array(this.w * this.h);
     this.opaque = new Uint8Array(this.w * this.h);
     this.room = new Int16Array(this.w * this.h).fill(-1);
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
-      const c = level.grid[y][x];
-      if (c === '#' || c === ' ') this.cells[y * this.w + x] = this.opaque[y * this.w + x] = WALL;
+      const c = grid[y][x], i = y * this.w + x;
+      if (isWallChar(c)) this.cells[i] = this.opaque[i] = WALL;
+      else if (c === 'S') this.cells[i] = STAIR;
+      else if (c === 'D' || c === 'd') this.doors.push({ tx: x, ty: y, axis: isWallChar(grid[y][x - 1]) && isWallChar(grid[y][x + 1]) ? 'h' : 'v', open: c === 'd' ? 1 : 0, want: c === 'd', rate: 4, shake: 0, queue: 0 });
+      else if (c === 'L') this.lifts.push({ tx: x, ty: y, open: 0, want: false });
     }
     let tree: Rect | null = null, fire: Rect | null = null;
     let fireDef: FurnitureDef | null = null;
-    for (const f of level.furniture) {
+    for (const f of this.plan.furniture) {
       const full = { x0: f.tx * TILE, y0: f.ty * TILE, x1: (f.tx + f.w) * TILE, y1: (f.ty + f.h) * TILE };
       if (f.kind === 'tree') tree = full;
       if (f.kind === 'fireplace') { fire = full; fireDef = f; }
@@ -63,11 +97,11 @@ export class House {
       const i = f.kind === 'fireplace' ? 0 : 6;
       this.colliders.push({ x0: full.x0 + i, y0: full.y0 + i, x1: full.x1 - i, y1: full.y1 - i, height, f, full });
     }
-    this.tree = tree ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
-    this.fireplace = fire ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
+    this.tree = tree; this.fireplace = fire;
     this.entry = (Object.keys(ENTRY) as EntryStyle[]).find((k) => ENTRY[k] === (fireDef?.variant ?? 0)) ?? 'fireplace';
-    this.spawn = this.findSpawn(fireDef);
     this.floodRooms();
+    this.refresh();
+    if (fireDef) this.spawn = this.findSpawn(fireDef);
     this.floodReachable();
   }
 
@@ -76,8 +110,22 @@ export class House {
   }
   isFree(tx: number, ty: number): boolean { return this.cell(tx, ty) === FREE; }
 
-  private findSpawn(f: FurnitureDef | null): Pt {
-    if (!f) return { x: TILE * 1.5, y: TILE * 1.5 };
+  /** Call when a door or lift has opened or shut. */
+  refresh() {
+    for (const d of this.doors) { const i = d.ty * this.w + d.tx, shut = d.open < 0.5; this.cells[i] = shut ? DOOR : FREE; this.opaque[i] = shut ? 1 : 0; }
+    for (const l of this.lifts) { const i = l.ty * this.w + l.tx, shut = l.open < 0.35; this.cells[i] = shut ? LIFT : FREE; this.opaque[i] = shut ? 1 : 0; }
+    const j = this.joined = Array.from({ length: this.rooms }, (_, i) => i);
+    for (const d of this.doors) if (d.open >= 0.5) {
+      const [dx, dy] = d.axis === 'h' ? [0, 1] : [1, 0];
+      const a = this.room[(d.ty - dy) * this.w + d.tx - dx], b = this.room[(d.ty + dy) * this.w + d.tx + dx];
+      if (a >= 0 && b >= 0 && j[a] !== j[b]) { const from = j[b], to = j[a]; for (let i = 0; i < j.length; i++) if (j[i] === from) j[i] = to; }
+    }
+  }
+  doorAt(tx: number, ty: number): Door | null { return this.doors.find((d) => d.tx === tx && d.ty === ty) ?? null; }
+  liftAt(tx: number, ty: number): Lift | null { return this.lifts.find((l) => l.tx === tx && l.ty === ty) ?? null; }
+  exitDir(tx: number, ty: number): [number, number] { return stairExit((x, y) => this.isFree(x, y) || this.cell(x, y) === DOOR, tx, ty); }
+
+  private findSpawn(f: FurnitureDef): Pt {
     const free = [f.tx, f.tx + 1].filter((x) => this.isFree(x, f.ty + f.h));
     const y = (f.ty + f.h) * TILE + 30;
     if (free.length === 2) return { x: (f.tx + f.w / 2) * TILE, y };
@@ -90,8 +138,8 @@ export class House {
     let id = 0;
     const { w, h, room } = this;
     const open = (x: number, y: number) => {
-      const c = this.level.grid[y]?.[x];
-      return c !== undefined && c !== '#' && c !== ' ' && c !== 'D' && c !== 'S';
+      const c = this.plan.grid[y]?.[x];
+      return !isWallChar(c) && !'DdSL'.includes(c);
     };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (!open(x, y) || room[y * w + x] >= 0) continue;
@@ -106,18 +154,20 @@ export class House {
       }
       id++;
     }
+    this.rooms = id;
   }
 
   private floodReachable() {
     const seen = new Uint8Array(this.w * this.h);
-    const q: Array<[number, number]> = [[toTile(this.spawn.x), toTile(this.spawn.y)]];
-    seen[q[0][1] * this.w + q[0][0]] = 1;
+    const q: Array<[number, number]> = this.spawn ? [[toTile(this.spawn.x), toTile(this.spawn.y)]] : [];
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if ('SL'.includes(this.plan.grid[y][x])) q.push([x, y]);
+    for (const [x, y] of q) seen[y * this.w + x] = 1;
     while (q.length) {
       const c = q.pop()!;
-      this.reachable.push(c);
+      if ('.,_~'.includes(this.plan.grid[c[1]][c[0]])) this.reachable.push(c);
       for (const [dx, dy] of DIRS4) {
-        const nx = c[0] + dx, ny = c[1] + dy;
-        if (this.isFree(nx, ny) && !seen[ny * this.w + nx]) { seen[ny * this.w + nx] = 1; q.push([nx, ny]); }
+        const nx = c[0] + dx, ny = c[1] + dy, k = this.cell(nx, ny);
+        if ((k === FREE || k >= STAIR) && !seen[ny * this.w + nx]) { seen[ny * this.w + nx] = 1; q.push([nx, ny]); }
       }
     }
   }
@@ -132,10 +182,16 @@ export class House {
     return a === b || a < 0 || b < 0;
   }
 
+  /** Is there an open way for sound between two points? */
+  connected(ax: number, ay: number, bx: number, by: number): boolean {
+    const a = this.roomAt(ax, ay), b = this.roomAt(bx, by);
+    return a < 0 || b < 0 || this.joined[a] === this.joined[b];
+  }
+
   /** Closest free tile, spreading over furniture but never through a wall. */
   nearestFree(tx: number, ty: number): [number, number] {
-    if (this.cell(tx, ty) === WALL) {
-      for (const [dx, dy] of DIRS4) if (this.isFree(tx + dx, ty + dy)) return [tx + dx, ty + dy];
+    if (this.cell(tx, ty) === WALL || this.cell(tx, ty) >= STAIR) {
+      for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) if (this.isFree(tx + dx, ty + dy)) return [tx + dx, ty + dy];
     }
     const seen = new Set<number>([ty * this.w + tx]), q: Array<[number, number]> = [[tx, ty]];
     for (let i = 0; i < q.length; i++) {
@@ -143,7 +199,8 @@ export class House {
       if (this.isFree(x, y)) return [x, y];
       for (const [dx, dy] of DIRS4) {
         const nx = x + dx, ny = y + dy, k = ny * this.w + nx;
-        if (this.cell(nx, ny) !== WALL && !seen.has(k)) { seen.add(k); q.push([nx, ny]); }
+        const c = this.cell(nx, ny);
+        if (c !== WALL && c < STAIR && !seen.has(k)) { seen.add(k); q.push([nx, ny]); }
       }
     }
     return [tx, ty];
@@ -169,6 +226,11 @@ export class House {
     return d < 1 || this.raycast(ax, ay, Math.atan2(by - ay, bx - ax), d) >= d - 0.01;
   }
 
+  private shut(tx: number, ty: number, over: number): boolean {
+    const c = this.cell(tx, ty);
+    return c === WALL || c === DOOR || (c === LIFT && !(over & IN_LIFT)) || (c === STAIR && (over & NO_STAIRS) !== 0);
+  }
+
   /** Pushes a circle out of everything solid. Returns true when it touched. */
   collide(p: Pt, r: number, over = 0): boolean {
     let hit = false;
@@ -181,7 +243,7 @@ export class House {
       }
       const x0 = toTile(p.x - r), x1 = toTile(p.x + r), y0 = toTile(p.y - r), y1 = toTile(p.y + r);
       for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-        if (this.cell(tx, ty) !== WALL) continue;
+        if (!this.shut(tx, ty, over)) continue;
         tmp.x0 = tx * TILE; tmp.y0 = ty * TILE; tmp.x1 = tmp.x0 + TILE; tmp.y1 = tmp.y0 + TILE;
         if (push(p, r, tmp, 1e9)) any = true;
       }
@@ -194,7 +256,7 @@ export class House {
   circleFree(x: number, y: number, r: number, over = 0): boolean {
     for (const c of this.colliders) if (!skip(c, over) && rectDist(c, x, y) < r) return false;
     for (let ty = toTile(y - r); ty <= toTile(y + r); ty++) for (let tx = toTile(x - r); tx <= toTile(x + r); tx++) {
-      if (this.cell(tx, ty) !== WALL) continue;
+      if (!this.shut(tx, ty, over)) continue;
       tmp.x0 = tx * TILE; tmp.y0 = ty * TILE; tmp.x1 = tmp.x0 + TILE; tmp.y1 = tmp.y0 + TILE;
       if (rectDist(tmp, x, y) < r) return false;
     }
@@ -215,7 +277,7 @@ export class House {
   platAhead(x: number, y: number, nx: number, ny: number, max: number, not: Collider | null): { c: Collider; d: number } | null {
     for (let d = 4; d <= max; d += 4) {
       const px = x + nx * d, py = y + ny * d, cell = this.cell(toTile(px), toTile(py));
-      if (cell === WALL || cell === SOLID) return null;
+      if (cell === WALL || cell === SOLID || cell >= STAIR) return null;
       const c = this.platAt(px, py);
       if (c && c !== not) return { c, d };
     }
@@ -225,7 +287,7 @@ export class House {
   freeSpot(x: number, y: number, r: number): Pt | null {
     for (let q = 6; q <= 110; q += 8) for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2, px = x + Math.cos(a) * q, py = y + Math.sin(a) * q;
-      if (this.circleFree(px, py, r) && this.lineOfSight(x, y, px, py)) return { x: px, y: py };
+      if (this.circleFree(px, py, r, NO_STAIRS) && this.lineOfSight(x, y, px, py)) return { x: px, y: py };
     }
     return null;
   }

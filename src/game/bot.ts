@@ -2,12 +2,13 @@
 import type { Controls } from './input';
 import { TILE } from '../types';
 import { PERCH } from './config';
-import { centre, rectDist } from './house';
+import { centre, rectDist, toTile, type Door } from './house';
 import { findPath, smoothPath } from './pathfinding';
+import { rideTo } from './travel';
 import type { World } from './world';
 
 export class Bot {
-  private c: Controls = { x: 0, y: 0, jumpPressed: false };
+  private c: Controls = { x: 0, y: 0, jumpPressed: false, usePressed: false };
   private react = 0;
   private wasDanger = false;
   private dodges = true;
@@ -15,6 +16,9 @@ export class Bot {
   /** Seconds he still wants to stay on a piece of furniture. */
   private rest = 0;
   private seatCd = 2;
+  private useCd = 0;
+  /** Doors he has already decided about: shut it behind him or not. */
+  private passed = new Set<Door>();
   private treeSpot: { x: number; y: number } | null = null;
 
   /** skill 1 = never misses a jump; 0.4 = a casual first-time player. */
@@ -22,7 +26,7 @@ export class Bot {
 
   think(w: World, dt: number): Controls {
     const c = this.c, s = w.santa, H = w.house;
-    c.x = c.y = 0; c.jumpPressed = false;
+    c.x = c.y = 0; c.jumpPressed = c.usePressed = false;
     if (w.phase !== 'play') return c;
     // Jump 0.3 s after a dog latches on, or shortly after a close dog leaps.
     const danger = s.latched.length > 0 || w.dogs.some((d) => (d.state === 'lunge' || (d.state === 'windup' && d.t > d.b.windup - 0.12)) && Math.hypot(d.x - s.x, d.y - s.y) < 3 * TILE);
@@ -30,18 +34,18 @@ export class Bot {
     this.wasDanger = danger;
     this.react = danger ? this.react + dt : 0;
     if (s.latched.length ? this.react > 1.1 - 0.8 * this.skill : this.dodges && this.react > 0.13) { c.jumpPressed = true; this.react = 0; }
+    if (w.trip) return c;
     // Casual players stop and look around now and then.
-    this.dawdle -= dt;
+    this.dawdle -= dt; this.useCd -= dt;
     if (this.dawdle < -2.2) this.dawdle = Math.random() * 1.6 * (1 - this.skill);
     if (this.dawdle > 0 && !w.hunters) return c;
 
-    if (!this.treeSpot) {
-      const t = H.tree;
+    if (!this.treeSpot && H.tree) {
       let best = 1e9;
       for (const [tx, ty] of H.reachable) {
         const x = centre(tx), y = centre(ty);
-        if (rectDist(t, x, y) > 36) continue;
-        const p = findPath(H, H.spawn.x, H.spawn.y, x, y), len = p ? p.length : 1e8;
+        if (rectDist(H.tree, x, y) > 36) continue;
+        const p = findPath(H, s.x, s.y, x, y, { door: 2 }), len = p ? p.length : 1e8;
         if (len < best) { best = len; this.treeSpot = { x, y }; }
       }
     }
@@ -64,16 +68,27 @@ export class Bot {
       const a = Math.atan2(s.y - cr.y, s.x - cr.x);
       for (const o of [0, 0.8, -0.8, 1.5, -1.5]) if (H.circleFree(s.x + Math.cos(a + o) * 34, s.y + Math.sin(a + o) * 34, 17)) { c.x = Math.cos(a + o); c.y = Math.sin(a + o); return c; }
     }
-    let goal = this.treeSpot ?? H.spawn;
-    if (w.exitOpen) {
-      if (Math.hypot(H.spawn.x - s.x, H.spawn.y - s.y) < 26) { c.y = -1; return c; }
-      goal = H.spawn;
+    // The tree or the way out, or the stairs or lift that lead there.
+    const hop = w.router.next(w.target);
+    let goal: { x: number; y: number };
+    if (hop) {
+      goal = hop;
+      if (hop.kind === 'lift' && w.usable?.kind === 'lift') {
+        if (w.liftPanel) { if (this.useCd <= 0) rideTo(w, hop.to.storey); } else if (this.useCd <= 0) { c.usePressed = true; this.useCd = 0.5 * (1.6 - this.skill); }
+        if (rectDist({ x0: goal.x, x1: goal.x, y0: goal.y, y1: goal.y }, s.x, s.y) < 10) return c;
+      }
+    } else if (w.exitOpen) {
+      goal = w.spawn;
+      if (Math.hypot(goal.x - s.x, goal.y - s.y) < 26) { c.y = -1; return c; }
+    } else {
+      goal = this.treeSpot ?? w.target;
+      if (w.atTree && !s.on && rectDist(w.tree, s.x, s.y) < 38) return c;
     }
-    else if (w.atTree && !s.on && rectDist(H.tree, s.x, s.y) < 38) return c;
     // Pick up things that are close by.
     for (const p of w.pickups) if (!p.taken && Math.hypot(p.x - s.x, p.y - s.y) < 3 * TILE && H.lineOfSight(s.x, s.y, p.x, p.y) &&
       (p.kind === 'cookie' || Object.values(s.wearing).some((v) => !v))) goal = p;
-    const path = findPath(H, s.x, s.y, goal.x, goal.y) ?? [];
+    const path = findPath(H, s.x, s.y, goal.x, goal.y, { door: 2 }) ?? [];
+    this.doors(w, path);
     if (path.length > 1 && !s.on) path.shift();
     path.push({ x: goal.x, y: goal.y });
     const n = s.on ? path[0] : smoothPath(H, s.x, s.y, path, 18)[0] ?? goal;
@@ -81,5 +96,18 @@ export class Bot {
     const sneak = !w.hunters && w.dogs.some((o) => o.state === 'sleep' && Math.hypot(o.x - s.x, o.y - s.y) < 3.5 * TILE);
     c.x = (dx / d) * (sneak ? 0.42 : 1); c.y = (dy / d) * (sneak ? 0.42 : 1);
     return c;
+  }
+
+  /** Opens the closed door in the way; better players shut the one behind them when chased. */
+  private doors(w: World, path: Array<{ x: number; y: number }>) {
+    const u = w.usable, s = w.santa;
+    if (u?.kind !== 'door' || this.useCd > 0) return;
+    const o = u.door, i = path.findIndex((p) => toTile(p.x) === o.tx && toTile(p.y) === o.ty);
+    if (!o.want) { if (i >= 0 && i < 3) { this.c.usePressed = true; this.useCd = 0.45; } return; }
+    if (i > 0 || o.queue > 0 || this.passed.has(o)) return;
+    const chased = w.dogs.some((d) => d.state === 'chase' && Math.hypot(d.x - s.x, d.y - s.y) < 5 * TILE);
+    if (!chased) return;
+    this.passed.add(o);
+    if (Math.random() < this.skill * 0.9) { this.c.usePressed = true; this.useCd = 0.45; }
   }
 }

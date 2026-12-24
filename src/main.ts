@@ -6,6 +6,7 @@ import { Input } from './game/input';
 import type { Screen } from './game/render';
 import { Ui } from './game/ui';
 import { LEVELS } from './levels';
+import { DEMO } from './levels/demo';
 import { validateAll } from './levels/validate';
 
 const q = new URLSearchParams(location.search);
@@ -14,13 +15,13 @@ const probe = document.getElementById('insets')!;
 const ctx = canvas.getContext('2d', { alpha: false })!;
 
 if (q.has('validate') || import.meta.env.DEV) {
-  const bad = validateAll(LEVELS);
+  const bad = validateAll([...LEVELS, DEMO]);
   for (const p of bad) console.warn(`[levels] ${p.level}: ${p.severity}: ${p.text}`);
-  if (q.has('validate')) report(`${LEVELS.length} houses checked, ${bad.length} problems\n\n` + bad.map((p) => `${p.severity.toUpperCase()}  ${p.level}  ${p.text}`).join('\n'));
+  if (q.has('validate')) report(`${LEVELS.length} houses and the demo checked, ${bad.length} problems\n\n` + bad.map((p) => `${p.severity.toUpperCase()}  ${p.level}  ${p.text}`).join('\n'));
 }
 if (q.has('sim')) void import('./game/sim').then((m) => {
   const only = q.get('level');
-  report(m.simReport(LEVELS.filter((l) => !only || l.id === only), Number(q.get('sim')) || 20, Number(q.get('skill') ?? 0.4)));
+  report(m.simReport([...LEVELS, DEMO].filter((l) => !only || l.id === only), Number(q.get('sim')) || 20, Number(q.get('skill') ?? 0.4)));
 });
 
 function report(text: string) {

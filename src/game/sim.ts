@@ -14,7 +14,7 @@ export function simulate(L: LevelDef, runs: number, skill: number): SimRow {
     const still = new Map<object, { x: number; y: number; t: number }>();
     while (w.phase !== 'done' && w.phase !== 'lost' && w.time < 240) {
       const c = bot.think(w, 1 / 60);
-      w.update(c, 1 / 120); c.jumpPressed = false; w.update(c, 1 / 120);
+      w.update(c, 1 / 120); c.jumpPressed = c.usePressed = false; w.update(c, 1 / 120);
       for (const d of w.dogs) {
         const p = still.get(d) ?? { x: d.x, y: d.y, t: 0 };
         // A dog that wants to run but has not moved for 1.5 s.

@@ -2,7 +2,8 @@ import { TILE, type CountryId, type FloorKind, type FurnitureDef, type LevelDef 
 import { COUNTRY, type CountryPal, OUT } from './palette';
 import { type Ctx, dark, dot, ell, fs, hash, light, line, mix, mk, rng, rr, strSeed, wob } from './helpers';
 
-import { OUTDOOR, outdoorEdge, stairTile, stepEdge, tileFloor2 } from './floor2';
+import { OUTDOOR, outdoorEdge, stepEdge, tileFloor2 } from './floor2';
+import { doorSill, elevatorFloor, linkedStair, type StairLook } from './doors';
 
 const T = TILE;
 
@@ -145,16 +146,20 @@ function rug(g: Ctx, f: FurnitureDef, country: CountryId, P: CountryPal) {
   g.restore();
 }
 
-export function renderFloor(level: LevelDef, scale: number): HTMLCanvasElement {
-  const rows = level.grid.length, cols = level.grid[0]?.length ?? 0;
+/** 'W' is a wall for every rule; an open door is still a door tile. */
+const NORM: Record<string, string> = { W: '#', d: 'D' };
+
+export function renderFloor(level: LevelDef, storey: number, scale: number): HTMLCanvasElement {
+  const st = level.storeys[storey] ?? level.storeys[0];
+  const rows = st.grid.length, cols = st.grid[0]?.length ?? 0;
   const c = mk(cols * T * scale, rows * T * scale);
   const g = c.getContext('2d')!;
   g.scale(scale, scale);
   g.lineJoin = 'round'; g.lineCap = 'round';
   const P = COUNTRY[level.country];
-  const at = (tx: number, ty: number) => (ty < 0 || ty >= rows || tx < 0 || tx >= cols ? ' ' : level.grid[ty][tx] ?? ' ');
+  const at = (tx: number, ty: number) => (ty < 0 || ty >= rows || tx < 0 || tx >= cols ? ' ' : NORM[st.grid[ty][tx]] ?? st.grid[ty][tx] ?? ' ');
   const isWall = (tx: number, ty: number) => at(tx, ty) === '#';
-  const kindOf = (ch: string): FloorKind => (ch === ',' || ch === '_' || ch === '~' ? level.floors[ch] ?? level.floors['.'] : level.floors['.']);
+  const kindOf = (ch: string): FloorKind => (ch === ',' || ch === '_' || ch === '~' ? st.floors[ch] ?? st.floors['.'] : st.floors['.']);
   const isFloorCh = (q: string) => q === '.' || q === ',' || q === '_' || q === '~';
   const open = (tx: number, ty: number) => { const q = at(tx, ty); return q !== '#' && q !== ' '; };
   /** Floor kind under any walkable tile (doors and stairs borrow a neighbour's). */
@@ -165,7 +170,7 @@ export function renderFloor(level: LevelDef, scale: number): HTMLCanvasElement {
     const n = [at(tx, ty + 1), at(tx + 1, ty), at(tx, ty - 1), at(tx - 1, ty)].find(isFloorCh);
     return kindOf(n ?? '.');
   };
-  const stairs: Array<[number, number, boolean]> = [];
+  const stairs: Array<[number, number, StairLook]> = [];
 
   for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
     const ch = at(tx, ty);
@@ -173,11 +178,13 @@ export function renderFloor(level: LevelDef, scale: number): HTMLCanvasElement {
     if (ch === '#') { g.fillStyle = P.cap; g.fillRect(tx * T, ty * T, T, T); continue; }
     const k = kindAt(tx, ty)!;
     if (ch === 'S') {
-      // run direction: towards the rooms it joins (ignoring neighbouring stair tiles)
+      // which way it leads and what it is comes from the link; the far end is opposite the side you step on from
+      const here = (q: { storey: number; tx: number; ty: number }) => q.storey === storey && q.tx === tx && q.ty === ty;
+      const link = level.links.find((l) => here(l.a) || here(l.b));
+      const other = link ? (here(link.a) ? link.b : link.a) : null;
       const room = (x: number, y: number) => open(x, y) && at(x, y) !== 'S';
-      const ns = +room(tx, ty - 1) + +room(tx, ty + 1), ew = +room(tx - 1, ty) + +room(tx + 1, ty);
-      const sideS = at(tx - 1, ty) === 'S' || at(tx + 1, ty) === 'S', vertS = at(tx, ty - 1) === 'S' || at(tx, ty + 1) === 'S';
-      stairs.push([tx, ty, ns > ew ? true : ew > ns ? false : vertS ? true : sideS ? !ew : true]);
+      const dir = room(tx, ty + 1) ? 0 : room(tx - 1, ty) ? 1 : room(tx + 1, ty) ? 3 : room(tx, ty - 1) ? 2 : 0;
+      stairs.push([tx, ty, { up: other ? other.storey > storey : true, ladder: link?.kind === 'ladder', dir }]);
     }
     g.save();
     g.beginPath(); g.rect(tx * T, ty * T, T, T); g.clip();
@@ -189,14 +196,15 @@ export function renderFloor(level: LevelDef, scale: number): HTMLCanvasElement {
   g.strokeStyle = dark(P.woodD, 0.45); g.lineWidth = 2;
   for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
     const a = at(tx, ty);
-    if (a === '#' || a === ' ' || a === 'D' || a === 'S') continue;
+    if (!isFloorCh(a)) continue;
     const r = at(tx + 1, ty), d = at(tx, ty + 1);
-    if (r !== a && r !== '#' && r !== ' ' && r !== 'D' && r !== 'S') { g.beginPath(); g.moveTo((tx + 1) * T, ty * T); g.lineTo((tx + 1) * T, (ty + 1) * T); g.stroke(); }
-    if (d !== a && d !== '#' && d !== ' ' && d !== 'D' && d !== 'S') { g.beginPath(); g.moveTo(tx * T, (ty + 1) * T); g.lineTo((tx + 1) * T, (ty + 1) * T); g.stroke(); }
+    if (r !== a && isFloorCh(r)) { g.beginPath(); g.moveTo((tx + 1) * T, ty * T); g.lineTo((tx + 1) * T, (ty + 1) * T); g.stroke(); }
+    if (d !== a && isFloorCh(d)) { g.beginPath(); g.moveTo(tx * T, (ty + 1) * T); g.lineTo((tx + 1) * T, (ty + 1) * T); g.stroke(); }
   }
 
   // stairs, raised-floor step edges, edges of outdoor floors
-  for (const [tx, ty, v] of stairs) stairTile(g, P, tx, ty, v, level.country);
+  for (const [tx, ty, look] of stairs) linkedStair(g, P, tx, ty, look, level.country);
+  for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) if (at(tx, ty) === 'L') elevatorFloor(g, tx, ty);
   const RAISED: Partial<Record<FloorKind, boolean>> = { wood: true, tatami: true, plank: true, carpet: true };
   const SIDES: Array<['n' | 'e' | 's' | 'w', number, number]> = [['n', 0, -1], ['e', 1, 0], ['s', 0, 1], ['w', -1, 0]];
   for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
@@ -210,25 +218,11 @@ export function renderFloor(level: LevelDef, scale: number): HTMLCanvasElement {
   }
 
   // rugs
-  for (const f of level.furniture) if (f.kind === 'rug') rug(g, f, level.country, P);
+  for (const f of st.furniture) if (f.kind === 'rug') rug(g, f, level.country, P);
 
-  // doors: threshold + jambs
+  // doors: threshold only (the leaf and posts are drawDoor's)
   for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
-    if (at(tx, ty) !== 'D') continue;
-    const x = tx * T, y = ty * T;
-    const horizWall = isWall(tx - 1, ty) || isWall(tx + 1, ty);
-    g.fillStyle = P.furn;
-    if (horizWall) {
-      rr(g, x + 1, y + 22, T - 2, 20, 3); fs(g, P.furn, 2.2);
-      line(g, [x + 5, y + 28, x + T - 5, y + 28], P.furnL, 1.6);
-      line(g, [x + 5, y + 36, x + T - 5, y + 36], P.furnD, 1.4);
-      rr(g, x - 3, y + 16, 9, 32, 2.5); fs(g, P.furnD, 2.2); rr(g, x + T - 6, y + 16, 9, 32, 2.5); fs(g, P.furnD, 2.2);
-    } else {
-      rr(g, x + 22, y + 1, 20, T - 2, 3); fs(g, P.furn, 2.2);
-      line(g, [x + 28, y + 5, x + 28, y + T - 5], P.furnL, 1.6);
-      line(g, [x + 36, y + 5, x + 36, y + T - 5], P.furnD, 1.4);
-      rr(g, x + 16, y - 3, 32, 9, 2.5); fs(g, P.furnD, 2.2); rr(g, x + 16, y + T - 6, 32, 9, 2.5); fs(g, P.furnD, 2.2);
-    }
+    if (at(tx, ty) === 'D') doorSill(g, P, tx, ty, isWall(tx - 1, ty) || isWall(tx + 1, ty));
   }
 
   // contact shadows where walls meet the floor + skirting line
@@ -258,7 +252,7 @@ export function renderFloor(level: LevelDef, scale: number): HTMLCanvasElement {
   }
 
   // paper grain over everything
-  const R = rng(strSeed(level.id) + 99);
+  const R = rng(strSeed(level.id) + 99 + storey * 7);
   const n = Math.min(9000, Math.floor(cols * rows * 14));
   for (let i = 0; i < n; i++) {
     const x = R() * cols * T, y = R() * rows * T;

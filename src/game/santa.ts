@@ -6,7 +6,7 @@ import { isHeavyLatcher, tumbleDog } from './dogs';
 import type { Controls } from './input';
 import { clamp, pick, rand } from './util';
 import type { World } from './world';
-import { OVER_LOW, OVER_PLAT, rectDist, type Collider, type Pt } from './house';
+import { IN_LIFT, NO_STAIRS, OVER_LOW, OVER_PLAT, rectDist, type Collider, type Pt } from './house';
 
 export interface Santa {
   x: number; y: number; vx: number; vy: number; z: number;
@@ -25,6 +25,8 @@ export interface Santa {
   inv: number; boost: number; hurtT: number; cheerT: number;
   latched: Dog[];
   stepD: number;
+  /** Unit vector he last walked in: what he is facing for the USE button. */
+  lx: number; ly: number;
   /** Squash and stretch, 0 = neutral. */
   squash: number;
   puff: number;
@@ -39,7 +41,7 @@ export function makeSanta(x: number, y: number, wearing: Record<ClothingId, bool
   return {
     x, y, vx: 0, vy: 0, z: 0, facing: 1, away: false, anim: 'idle', animT: 0, wearing,
     airT: -1, base: 0, arc: 0, arcT: 1, target: null, targetOn: null, on: null, aimed: null, jumpCd: 0, jumpBuf: 0, inv: 0, boost: 0, hurtT: 0, cheerT: 0, latched: [],
-    stepD: 0, squash: 0, puff: 0, sneaking: false,
+    stepD: 0, lx: 0, ly: 1, squash: 0, puff: 0, sneaking: false,
   };
 }
 
@@ -111,7 +113,8 @@ export function updateSanta(w: World, c: Controls, dt: number) {
   // --- move, slide and squeeze round corners ----------------------------
   const px = s.x, py = s.y;
   s.x += s.vx * dt; s.y += s.vy * dt;
-  const passLow = s.airT >= 0 || s.on ? OVER_LOW | OVER_PLAT : 0;
+  if (mag > 0.12) { s.lx = nx; s.ly = ny; }
+  const passLow = (s.airT >= 0 || s.on ? OVER_LOW | OVER_PLAT : 0) | cabin(w);
   if (w.house.collide(s, SANTA.r, passLow) && want > 0) {
     const moved = ((s.x - px) * nx + (s.y - py) * ny) / dt;
     if (moved < want * 0.35) {
@@ -163,6 +166,8 @@ function clampOn(w: World, p: Pt, c: Collider) {
   p.x = clamp(p.x, f.x0 + m, f.x1 - m); p.y = clamp(p.y, f.y0 + m, f.y1 - m);
   w.house.collide(p, SANTA.r, OVER_LOW | OVER_PLAT);
 }
+/** Riding, he stands inside the shut lift. */
+const cabin = (w: World) => (w.trip?.kind === 'lift' ? IN_LIFT : 0);
 
 /** On furniture: walk on, on to a touching piece, or hop down when there is floor below. */
 function stayOrStep(w: World, px: number, py: number) {
@@ -172,7 +177,7 @@ function stayOrStep(w: World, px: number, py: number) {
   const d = Math.hypot(s.x - cx, s.y - cy) || 1, ox = (s.x - cx) / d, oy = (s.y - cy) / d;
   for (const k of [22, 34]) for (const side of [0, 14, -14, 28, -28]) {
     const x = cx + ox * k - oy * side, y = cy + oy * k + ox * side;
-    if (!w.house.circleFree(x, y, SANTA.r - 1)) continue;
+    if (!w.house.circleFree(x, y, SANTA.r - 1, NO_STAIRS)) continue;
     takeOff(s, PERCH.hopHeight, PERCH.hopTime); s.target = { x, y };
     w.fx.dust(s.x, s.y - PLATFORM_Z, 2, 30);
     return;
@@ -217,7 +222,7 @@ function land(w: World, on: Collider | null) {
     s.vx *= 0.45; s.vy *= 0.45;
     w.fx.dust(s.x, s.y - PLATFORM_Z, 6, 70);
     w.fx.ring(s.x, s.y - PLATFORM_Z, 34, '#fff3c4');
-  } else if (!w.house.circleFree(s.x, s.y, SANTA.r - 4)) {
+  } else if (!w.house.circleFree(s.x, s.y, SANTA.r - 4, cabin(w))) {
     // Came down on a toy box or a table edge: bounce to the nearest free floor.
     const p = w.house.freeSpot(s.x, s.y, SANTA.r);
     if (p) { takeOff(s, 12, 0.2); s.target = p; return; }
@@ -257,7 +262,7 @@ export function updateGifts(w: World, dt: number) {
   const s = w.santa, left = w.level.gifts - w.placed;
   w.placing = false;
   if (left <= 0) return;
-  const near = rectDist(w.house.tree, s.x, s.y) < GIFT.reach;
+  const near = !!w.house.tree && rectDist(w.house.tree, s.x, s.y) < GIFT.reach;
   w.atTree = near && !s.on;
   if (near && s.airT < 0 && !s.on && s.hurtT <= 0 && Math.hypot(s.vx, s.vy) < GIFT.maxSpeed) {
     w.placing = true;

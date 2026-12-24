@@ -1,6 +1,6 @@
 // Short helpers that keep the house files readable. All positions are tiles,
 // counted from 0 at the top-left corner of the grid.
-import { ENTRY, type BreedId, type DogDef, type EntryStyle, type FurnitureDef, type FurnitureKind, type PickupDef, type PickupKind } from '../types';
+import { ENTRY, type BreedId, type DogDef, type EntryStyle, type FurnitureDef, type FurnitureKind, type LevelDef, type PickupDef, type PickupKind, type StoreyDef, type StoreyPos } from '../types';
 
 /** Standard footprints (w x h). A rug has no standard size. */
 export const FOOTPRINT: Record<Exclude<FurnitureKind, 'rug'>, readonly [number, number]> = {
@@ -32,3 +32,23 @@ export const asleep = (breed: BreedId, tx: number, ty: number): DogDef => ({ bre
 export const patrol = (breed: BreedId, tx: number, ty: number, ...way: Array<[number, number]>): DogDef => ({ breed, tx, ty, patrol: way });
 
 export const item = (kind: PickupKind, tx: number, ty: number): PickupDef => ({ kind, tx, ty });
+
+// ------------------------------------------------- storeys, stairs, lifts ----
+
+/** One storey. Dogs, pickups, furniture and labels may be left out. */
+export const storey = (name: string, s: Pick<StoreyDef, 'grid' | 'floors'> & Partial<StoreyDef>): StoreyDef =>
+  ({ furniture: [], dogs: [], pickups: [], ...s, name });
+/** A house with a single storey: `...oneStorey({ grid, floors, furniture, dogs, pickups })`. */
+export const oneStorey = (s: Omit<StoreyDef, 'name'>): Pick<LevelDef, 'storeys' | 'links'> => ({ storeys: [{ name: '1', ...s }], links: [] });
+
+type Link = LevelDef['links'][number];
+const link = (kind: Link['kind']) => (aStorey: number, ax: number, ay: number, bStorey: number, bx: number, by: number): Link =>
+  ({ kind, a: { storey: aStorey, tx: ax, ty: ay }, b: { storey: bStorey, tx: bx, ty: by } });
+/** Stairs between two 'S' tiles: stairs(storeyIndex, tx, ty, otherStoreyIndex, tx, ty). Works both ways. */
+export const stairs = link('stairs');
+/** Same for a ladder. */
+export const ladder = link('ladder');
+/** Elevator with its 'L' tile in the same place on every storey it serves. The cabin opens to the south. */
+export const elevator = (tx: number, ty: number, ...storeys: number[]): { stops: StoreyPos[] } => ({ stops: storeys.map((storey) => ({ storey, tx, ty })) });
+/** Elevator whose tile sits elsewhere on some storeys: elevatorAt([0, 6, 5], [1, 6, 7]). */
+export const elevatorAt = (...stops: Array<[storey: number, tx: number, ty: number]>): { stops: StoreyPos[] } => ({ stops: stops.map(([storey, tx, ty]) => ({ storey, tx, ty })) });

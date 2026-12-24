@@ -1,6 +1,6 @@
 // A* on the tile grid plus string-pulling, so dogs run in natural lines.
 import { TILE } from '../types';
-import { FREE, LOW, centre, toTile, type House, type Pt } from './house';
+import { DOOR, FREE, LIFT, LOW, STAIR, centre, toTile, type House, type Pt } from './house';
 
 const DIRS: Array<[number, number, number]> = [
   [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
@@ -9,10 +9,21 @@ const DIRS: Array<[number, number, number]> = [
 
 let g = new Float32Array(0), f = new Float32Array(0), from = new Int32Array(0), closed = new Uint8Array(0);
 
-/** World-space waypoints from a to b, or null when there is no way. */
-export function findPath(h: House, ax: number, ay: number, bx: number, by: number, jumpLow = false): Pt[] | null {
-  const pass = (x: number, y: number) => { const c = h.cell(x, y); return c === FREE || (jumpLow && c === LOW); };
+export interface PathOpts {
+  /** May cross low furniture. */
+  low?: boolean;
+  /** Closed doors count as passable, at this cost in tiles. Left out: they block. */
+  door?: number;
+}
+/** World-space waypoints from a to b, or null when there is no way. Stairs and
+ *  lifts are never walked through, but b may be one. */
+export function findPath(h: House, ax: number, ay: number, bx: number, by: number, o: PathOpts = {}): Pt[] | null {
   let sx = toTile(ax), sy = toTile(ay), ex = toTile(bx), ey = toTile(by);
+  const goal = h.cell(ex, ey), gx = ex, gy = ey;
+  const pass = (x: number, y: number) => {
+    const c = h.cell(x, y);
+    return c === FREE || (o.low && c === LOW) || (o.door !== undefined && c === DOOR) || ((goal === STAIR || goal === LIFT) && x === gx && y === gy);
+  };
   if (!pass(sx, sy)) [sx, sy] = h.nearestFree(sx, sy);
   if (!pass(ex, ey)) [ex, ey] = h.nearestFree(ex, ey);
   const n = h.w * h.h;
@@ -39,7 +50,7 @@ export function findPath(h: House, ax: number, ay: number, bx: number, by: numbe
       if (!pass(nx, ny)) continue;
       if (dx && dy && (!pass(cx + dx, cy) || !pass(cx, cy + dy))) continue; // no corner cutting
       const ni = ny * h.w + nx;
-      const ng = g[cur] + c + (h.cell(nx, ny) === LOW ? 0.6 : 0);
+      const ng = g[cur] + c + (h.cell(nx, ny) === LOW ? 0.6 : h.cell(nx, ny) === DOOR ? o.door ?? 0 : 0);
       if (closed[ni] || ng >= g[ni]) continue;
       g[ni] = ng; f[ni] = ng + heur(nx, ny); from[ni] = cur;
       open.push(ni);

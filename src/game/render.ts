@@ -2,59 +2,70 @@
 import { PLATFORM_Z, TILE, VIEW_W, type FurnitureDef, type SantaPose } from '../types';
 import { art } from '../art';
 import type { Dog } from './dog';
-import { centre, isDecor, isLow, type Rect } from './house';
+import { tileRect } from './doors';
+import { liftLabel } from './travel';
+import { centre, isDecor, isLow, isWallChar, toTile, type Lift, type Rect } from './house';
 import { GIFT, PERCH } from './config';
 import { clamp, damp } from './util';
 import type { World } from './world';
 
 export interface Screen { w: number; h: number; dpr: number }
 interface Item { y: number; draw: () => void; /** Area where a character would be hidden behind this piece. */ hide?: Rect; on?: FurnitureDef; alpha?: number; x0: number; x1: number; y0: number; y1: number }
+interface View { floor: HTMLCanvasElement | OffscreenCanvas; floorScale: number; statics: Item[]; decor: Array<() => void>; lights: Light[] }
 interface Light { x: number; y: number; r: number; a: number; warm: number; flicker: number }
 
-const MAX_FLOOR_PIXELS = 14e6;
+/** All storeys together. */
+const MAX_FLOOR_PIXELS = 18e6;
+const OUTDOOR: ReadonlySet<string> = new Set(['snow', 'terrace', 'garden']);
 
 export class Renderer {
   cx = 0; cy = 0; scale = 1;
-  private floor: HTMLCanvasElement | OffscreenCanvas;
-  private floorScale: number;
-  private statics: Item[] = [];
-  private decor: Array<() => void> = [];
-  private lights: Light[] = [];
+  /** One prepared picture per storey. */
+  private views: View[];
+  private shown = -1;
   private night: HTMLCanvasElement;
   private hole: HTMLCanvasElement;
   private warm: HTMLCanvasElement;
   private first = true;
 
   constructor(private w: World, private ctx: CanvasRenderingContext2D, s: Screen) {
-    const L = w.level, H = w.house;
     const px = (s.w / VIEW_W) * s.dpr;
-    this.floorScale = Math.min(px, Math.sqrt(MAX_FLOOR_PIXELS / (H.w * H.h * TILE * TILE)));
-    this.floor = art.renderFloor(L, this.floorScale);
-    for (const f of L.furniture) {
+    const area = w.floors.reduce((a, f) => a + f.house.w * f.house.h, 0) * TILE * TILE;
+    const scale = Math.min(px, Math.sqrt(MAX_FLOOR_PIXELS / area));
+    this.views = w.floors.map((_, i) => this.prepare(i, scale));
+    const amb = art.ambience(w.level.country);
+    this.hole = radial('#fff');
+    this.warm = radial(amb.lightWarm);
+    this.night = document.createElement('canvas');
+  }
+  private get v(): View { return this.views[this.w.storey]; }
+
+  private prepare(storey: number, floorScale: number): View {
+    const { w, ctx } = this, L = w.level, S = L.storeys[storey], H = w.floors[storey].house;
+    const v: View = { floor: art.renderFloor(L, storey, floorScale), floorScale, statics: [], decor: [], lights: [] };
+    for (const f of S.furniture) {
       if (f.kind === 'rug') continue; // part of the floor picture
       const x = f.tx * TILE, y = f.ty * TILE, fw = f.w * TILE, fh = f.h * TILE;
       const draw = () => { ctx.save(); ctx.translate(x, y); art.drawFurniture(ctx, f, L.country, w.time); ctx.restore(); };
-      if (isDecor(f)) this.decor.push(draw);
-      else this.statics.push({ y: y + fh - (isLow(f) ? 10 : 6), draw, x0: x - 70, x1: x + fw + 70, y0: y - 200, y1: y + fh + 40, on: f, hide: isLow(f) || f.kind === 'fireplace' ? undefined : { x0: x - 8, x1: x + fw + 8, y0: y - 60, y1: y + 4 } });
+      if (isDecor(f)) v.decor.push(draw);
+      else v.statics.push({ y: y + fh - (isLow(f) ? 10 : 6), draw, x0: x - 70, x1: x + fw + 70, y0: y - 200, y1: y + fh + 40, on: f, hide: isLow(f) || f.kind === 'fireplace' ? undefined : { x0: x - 8, x1: x + fw + 8, y0: y - 60, y1: y + 4 } });
       const mx = x + fw / 2, my = y + fh / 2;
-      if (f.kind === 'fireplace') this.lights.push({ x: mx, y: y + fh + 10, r: 270, a: 1, warm: 0.26, flicker: 1 });
-      if (f.kind === 'tree') this.lights.push({ x: mx, y: my, r: 250, a: 0.95, warm: 0.2, flicker: 0.3 });
-      if (f.kind === 'lamp') this.lights.push({ x: mx, y: my - 20, r: 210, a: 0.9, warm: 0.2, flicker: 0.05 });
+      if (f.kind === 'fireplace') v.lights.push({ x: mx, y: y + fh + 10, r: 270, a: 1, warm: 0.26, flicker: 1 });
+      if (f.kind === 'tree') v.lights.push({ x: mx, y: my, r: 250, a: 0.95, warm: 0.2, flicker: 0.3 });
+      if (f.kind === 'lamp') v.lights.push({ x: mx, y: my - 20, r: 210, a: 0.9, warm: 0.2, flicker: 0.05 });
     }
-    const wall = (x: number, y: number) => L.grid[y]?.[x] === '#';
+    const at = (x: number, y: number) => S.grid[y]?.[x] ?? ' ', wall = (x: number, y: number) => at(x, y) === '#' || at(x, y) === 'W';
+    const outside = (x: number, y: number) => { const c = at(x, y); return c === ' ' || (isWallChar(c) ? false : OUTDOOR.has(S.floors[c as '.'] ?? '')); };
     for (let ty = 0; ty < H.h; ty++) for (let tx = 0; tx < H.w; tx++) {
       if (!wall(tx, ty)) continue;
-      const n = { n: wall(tx, ty - 1), e: wall(tx + 1, ty), s: wall(tx, ty + 1), w: wall(tx - 1, ty) };
+      const n = { n: wall(tx, ty - 1), e: wall(tx + 1, ty), s: wall(tx, ty + 1), w: wall(tx - 1, ty), window: at(tx, ty) === 'W', exterior: outside(tx, ty + 1) };
       const x = tx * TILE, y = ty * TILE;
-      this.statics.push({
+      v.statics.push({
         y: y + TILE - 1, hide: { x0: x - 14, x1: x + TILE + 14, y0: y - 46, y1: y + 2 }, x0: x - 10, x1: x + TILE + 10, y0: y - TILE * 1.5, y1: y + TILE + 10,
         draw: () => { ctx.save(); ctx.translate(x, y); art.drawWall(ctx, L.country, tx, ty, n); ctx.restore(); },
       });
     }
-    const amb = art.ambience(L.country);
-    this.hole = radial('#fff');
-    this.warm = radial(amb.lightWarm);
-    this.night = document.createElement('canvas');
+    return v;
   }
 
   updateCamera(s: Screen, dt: number) {
@@ -64,8 +75,8 @@ export class Renderer {
     const lead = w.phase === 'play' ? 0.34 : 0;
     const tx = sa.x + clamp(sa.vx, -240, 240) * lead - VIEW_W / 2;
     const ty = sa.y - 20 + clamp(sa.vy, -240, 240) * lead * 1.15 - vh * 0.48;
-    const k = this.first ? 1 : damp(4.5, dt);
-    this.first = false;
+    const k = this.first || this.shown !== w.storey ? 1 : damp(4.5, dt);
+    this.first = false; this.shown = w.storey;
     this.cx += (tx - this.cx) * k; this.cy += (ty - this.cy) * k;
     // Room for the HUD above the house and for the thumbs below it.
     const top = -130 / this.scale, bottom = 150 / this.scale;
@@ -88,21 +99,33 @@ export class Renderer {
     ctx.setTransform(z, 0, 0, z, ox, oy);
     const vx0 = this.cx - 20, vx1 = this.cx + VIEW_W + 20, vy0 = this.cy - 20, vy1 = this.cy + s.h / this.scale + 20;
 
-    const fs = this.floorScale;
-    ctx.drawImage(this.floor as CanvasImageSource, 0, 0, this.floor.width / fs, this.floor.height / fs);
+    const V = this.v, fs = V.floorScale;
+    ctx.drawImage(V.floor as CanvasImageSource, 0, 0, V.floor.width / fs, V.floor.height / fs);
     this.drawLabels();
-    for (const d of this.decor) d();
+    for (const d of V.decor) d();
     for (const d of w.dogs) this.drawCone(d);
-    if (w.exitOpen) this.drawExitGlow();
+    if (w.exitOpen && w.storey === w.entryStorey) this.drawExitGlow();
+    if (w.usable && w.phase === 'play') this.drawUsable();
     w.fx.drawGround(ctx);
     for (const d of w.dogs) if (d.state === 'windup') this.drawAim(d);
 
     const items: Item[] = [];
-    for (const i of this.statics) if (i.x1 > vx0 && i.x0 < vx1 && i.y1 > vy0 && i.y0 < vy1) items.push(i);
+    for (const i of V.statics) if (i.x1 > vx0 && i.x0 < vx1 && i.y1 > vy0 && i.y0 < vy1) items.push(i);
     const add = (y: number, draw: () => void) => items.push({ y, draw, x0: 0, x1: 0, y0: 0, y1: 0 });
     const seen = (o: { x: number; y: number }) => o.x > vx0 - 70 && o.x < vx1 + 70 && o.y > vy0 - 30 && o.y < vy1 + 110;
     for (const p of w.pickups) if (!p.taken && seen(p)) add(p.y, () => { ctx.save(); ctx.translate(p.x, p.y); art.drawPickup(ctx, p.kind, w.time); ctx.restore(); });
-    for (const g of w.gifts) {
+    for (const o of w.house.doors) {
+      const r = tileRect(o);
+      if (r.x1 < vx0 - 70 || r.x0 > vx1 + 70 || r.y1 < vy0 || r.y0 > vy1 + 60) continue;
+      // An open leaf stands along the far edge of a 'v' doorway, so people pass in front of it.
+      add(o.axis === 'v' && o.open > 0.5 ? r.y0 + 10 : r.y1 - 1, () => { ctx.save(); ctx.translate(r.x0, r.y0); art.drawDoor(ctx, w.level.country, o.axis, o.open, o.shake); ctx.restore(); });
+    }
+    for (const l of w.house.lifts) {
+      const r = tileRect(l);
+      add(r.y0 + 1, () => this.drawLift(l, r, false));
+      if (l.open < 0.98) add(r.y1 - 1, () => this.drawLift(l, r, true));
+    }
+    if (w.storey === w.treeStorey) for (const g of w.gifts) {
       const k = Math.min(1, g.t / 0.28);
       add(g.y + 4, () => {
         ctx.save();
@@ -118,9 +141,14 @@ export class Renderer {
     const heavy = sa.latched.filter((d) => d.b.size !== 'small'), small = sa.latched.filter((d) => d.b.size === 'small');
     const table = sa.on ?? (sa.z > 0 ? w.house.platAt(sa.x, sa.y, sa.z > 14 ? 10 : 0) ?? w.house.lowAt(sa.x, sa.y, 24) : null);
     if (w.phase !== 'done') add(table ? Math.max(sa.y, table.full.y1 + 1 + sa.y / 1e4) : sa.y, () => {
+      const l = w.trip?.kind === 'lift' ? w.house.lifts.find((q) => q.tx === toTile(sa.x) && q.ty === toTile(sa.y)) : null;
+      ctx.save();
+      // Behind the sliding doors nothing of him sticks out over the cabin.
+      if (l) { ctx.beginPath(); ctx.rect(l.tx * TILE + 4, l.ty * TILE - 50, TILE - 8, TILE + 60); ctx.clip(); }
       for (const d of heavy) this.drawDog(d);
       this.drawSanta();
       for (const d of small) this.drawDog(d);
+      ctx.restore();
     });
     // Whatever hides Santa or an awake dog turns see-through.
     const bodies: Array<{ x: number; y: number }> = [...(sa.on ? [] : [sa]), ...w.dogs.filter((d) => d.state !== 'latched' && !d.up)];
@@ -142,12 +170,31 @@ export class Renderer {
     if (debug) this.drawDebug();
   }
 
-  /** Storey names, painted faintly on the floor. */
+  /** The cabin stands behind Santa, its sliding doors in front of him. */
+  private drawLift(l: Lift, r: Rect, doors: boolean) {
+    const { ctx, w } = this;
+    ctx.save(); ctx.translate(r.x0, r.y0);
+    if (doors) {
+      const half = (TILE - 12) / 2, slide = l.open * (half - 5);
+      ctx.beginPath(); ctx.rect(4, -50, 2 + half - slide, TILE + 50); ctx.rect(TILE / 2 + slide, -50, TILE / 2 - slide - 4, TILE + 50); ctx.clip();
+    }
+    art.drawElevator(ctx, w.level.country, l.open, liftLabel(w));
+    ctx.restore();
+  }
+
+  /** Quiet glow on the floor under whatever USE would act on. */
+  private drawUsable() {
+    const { ctx, w } = this, u = w.usable!, r = tileRect(u.kind === 'door' ? u.door : u.lift), k = 0.5 + 0.5 * Math.sin(w.time * 6);
+    ctx.save(); ctx.strokeStyle = `rgba(255,236,150,${0.4 + 0.3 * k})`; ctx.fillStyle = `rgba(255,236,150,${0.1 + 0.08 * k})`; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(r.x0 + 3, r.y0 + 3, TILE - 6, TILE - 6, 10); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+
+  /** Room names, painted faintly on the floor. */
   private drawLabels() {
     const { ctx } = this;
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '800 25px "Baloo 2","Chalkboard SE","Comic Sans MS",system-ui,sans-serif';
-    for (const l of this.w.level.labels ?? []) {
+    for (const l of this.w.plan.labels ?? []) {
       ctx.fillStyle = 'rgba(45,25,20,0.28)'; ctx.fillText(l.text, centre(l.tx) + 1, centre(l.ty) + 2);
       ctx.fillStyle = 'rgba(255,246,227,0.42)'; ctx.fillText(l.text, centre(l.tx), centre(l.ty));
     }
@@ -177,7 +224,7 @@ export class Renderer {
     ctx.beginPath();
     if (w.phase === 'climb' || w.phase === 'drop') {
       // Inside the flue only the part below the mantelpiece is visible.
-      const f = w.house.fireplace;
+      const f = w.hearth;
       const mv = w.entry.move, top = mv === 'flue' ? 4 : 74;
       if (mv === 'walk') ctx.globalAlpha = w.phase === 'drop' ? clamp(w.phaseT * 5, 0, 1) : clamp(1.6 - w.phaseT * 1.5, 0, 1);
       if (s.anim === 'climb' && mv !== 'rope') { ctx.rect(-90, f.y0 - top - s.y, 180, f.y1 - f.y0 + top + 20); ctx.clip(); }
@@ -191,6 +238,7 @@ export class Renderer {
   private drawDog(d: Dog) {
     const { ctx, w } = this;
     ctx.save(); ctx.translate(d.x, d.y);
+    if (d.state === 'door' && d.def.breed !== 'labrador') ctx.translate(Math.cos(d.dir) * 5 * Math.abs(Math.sin(w.time * 14)), Math.sin(d.dir) * 4 * Math.abs(Math.sin(w.time * 14)));
     if (d.state !== 'latched') this.shadow(d.x, d.y, d.b.r * 1.15, d.z, d.up && d.state !== 'lunge' && d.state !== 'mount');
     if (d.state === 'windup') {
       // Crouch and tremble: the tell before the leap.
@@ -234,7 +282,7 @@ export class Renderer {
   }
 
   private drawExitGlow() {
-    const { ctx, w } = this, f = w.house.fireplace, k = 0.5 + 0.5 * Math.sin(w.time * 5);
+    const { ctx, w } = this, f = w.hearth, k = 0.5 + 0.5 * Math.sin(w.time * 5);
     const x = (f.x0 + f.x1) / 2;
     ctx.save(); ctx.globalAlpha = 0.35 + 0.35 * k; ctx.strokeStyle = '#ffd97a'; ctx.lineWidth = 6;
     ctx.beginPath(); ctx.ellipse(x, f.y1 + 26, 50 + 8 * k, 22 + 4 * k, 0, 0, Math.PI * 2); ctx.stroke();
@@ -255,7 +303,7 @@ export class Renderer {
       c.globalAlpha = a; c.drawImage(img, px - pr, py - pr, pr * 2, pr * 2);
     };
     const fl = (l: Light) => 1 + (Math.sin(w.time * 9.3) * 0.04 + Math.sin(w.time * 23) * 0.025) * l.flicker;
-    for (const l of this.lights) spot(n, this.hole, l.x, l.y, l.r * fl(l), l.a, q);
+    for (const l of this.v.lights) spot(n, this.hole, l.x, l.y, l.r * fl(l), l.a, q);
     // Santa and hunting dogs always stay readable.
     spot(n, this.hole, w.santa.x, w.santa.y - 30, 185, 0.75, q);
     for (const d of w.dogs) spot(n, this.hole, d.x, d.y - 10, d.hunting ? 95 : 70, d.hunting ? 0.6 : 0.35, q);
@@ -266,7 +314,7 @@ export class Renderer {
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.night, 0, 0, s.w * s.dpr, s.h * s.dpr);
     ctx.globalCompositeOperation = 'lighter';
-    for (const l of this.lights) spot(ctx, this.warm, l.x, l.y, l.r * 0.85 * fl(l), l.warm * (l.flicker === 1 && w.exitOpen ? 1.5 : 1), 1);
+    for (const l of this.v.lights) spot(ctx, this.warm, l.x, l.y, l.r * 0.85 * fl(l), l.warm * (l.flicker === 1 && w.exitOpen ? 1.5 : 1), 1);
     ctx.restore();
   }
 
@@ -308,7 +356,8 @@ export class Renderer {
     ctx.save(); ctx.lineWidth = 2; ctx.font = '14px monospace'; ctx.textAlign = 'center';
     for (const c of H.colliders) { ctx.strokeStyle = c.height === 'low' ? '#4fc3f7' : c.height === 'platform' ? '#69f0ae' : '#ff5252'; ctx.strokeRect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0); }
     ctx.strokeStyle = '#69f0ae'; ctx.beginPath(); ctx.arc(s.x, s.y, 17, 0, 7); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(H.tree.x0 - GIFT.reach, H.tree.y0 - GIFT.reach, H.tree.x1 - H.tree.x0 + GIFT.reach * 2, H.tree.y1 - H.tree.y0 + GIFT.reach * 2, GIFT.reach); ctx.stroke();
+    const T = H.tree;
+    if (T) { ctx.beginPath(); ctx.roundRect(T.x0 - GIFT.reach, T.y0 - GIFT.reach, T.x1 - T.x0 + GIFT.reach * 2, T.y1 - T.y0 + GIFT.reach * 2, GIFT.reach); ctx.stroke(); }
     for (const d of w.dogs) {
       ctx.strokeStyle = '#ffeb3b'; ctx.beginPath(); ctx.arc(d.x, d.y, d.b.r, 0, 7); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(d.x, d.y); for (const p of d.path) ctx.lineTo(p.x, p.y); ctx.stroke();

@@ -4,9 +4,13 @@ import { audio } from '../audio';
 import { SANTA } from './config';
 import { Dog } from './dog';
 import { updateDogs } from './dogs';
+import { updateFar } from './far';
+import { Router } from './route';
+import { checkStairs, updateTrip, type Trip } from './travel';
+import { findUsable, updateDoors, use, type Usable } from './doors';
 import { ENTRY_INFO, type EntryInfo } from './entry';
 import { Fx } from './fx';
-import { House, centre, rectDist } from './house';
+import { House, centre, rectDist, type Pt, type Rect } from './house';
 import type { Controls } from './input';
 import { fullWardrobe, makeSanta, setAnim, shakeOff, updateGifts, updateSanta, wornList, type Santa } from './santa';
 import { clamp, lerp, smooth } from './util';
@@ -16,14 +20,34 @@ export type Phase = 'drop' | 'play' | 'climb' | 'lost' | 'done';
 export const DROP_TIME = 0.95, CLIMB_TIME = 1.35, LOST_TIME = 2.3;
 
 export interface Pickup { kind: PickupKind; x: number; y: number; taken: boolean }
+/** Everything that lives on one storey. */
+export interface Floor { house: House; dogs: Dog[]; pickups: Pickup[] }
 export interface PlacedGift { x: number; y: number; variant: number; t: number; x0: number; y0: number }
 export interface WorldOpts { wearing?: Record<ClothingId, boolean>; god?: boolean; onGift?: () => void }
 
+const NOWHERE: Rect = { x0: 0, y0: 0, x1: 0, y1: 0 };
+const FAR_VOLUME = 0.22;
+
 export class World {
-  readonly house: House;
+  readonly floors: Floor[];
+  /** The storey Santa is on. */
+  storey: number;
+  readonly entryStorey: number;
+  readonly treeStorey: number;
   readonly santa: Santa;
-  readonly dogs: Dog[];
-  readonly pickups: Pickup[];
+  readonly router: Router;
+  /** Under way on stairs, a ladder or in the lift. */
+  trip: Trip | null = null;
+  /** Stairs do not work until the stick lets go of the direction he took them in. */
+  stairLock = false; stairDir: Pt = { x: 0, y: 0 };
+  /** 0..1 fade to black while changing storeys. */
+  dark = 0;
+  usable: Usable | null = null;
+  /** The lift's storey buttons are showing. */
+  liftPanel = false;
+  farT = 0;
+  /** Set while a storey without Santa is being simulated. */
+  private away = false;
   readonly gifts: PlacedGift[] = [];
   readonly fx = new Fx();
   readonly god: boolean;
@@ -44,14 +68,44 @@ export class World {
   private onGift: () => void;
 
   constructor(readonly level: LevelDef, o: WorldOpts = {}) {
-    this.house = new House(level);
+    this.floors = level.storeys.map((st, i) => ({
+      house: new House(level, i),
+      dogs: st.dogs.map((d, k) => new Dog(d, i * 100 + k, i)),
+      pickups: st.pickups.map((p) => ({ kind: p.kind, x: centre(p.tx), y: centre(p.ty), taken: false })),
+    }));
+    this.entryStorey = Math.max(0, this.floors.findIndex((f) => f.house.fireplace));
+    this.treeStorey = Math.max(0, this.floors.findIndex((f) => f.house.tree));
+    this.storey = this.entryStorey;
     this.god = !!o.god;
     this.entry = ENTRY_INFO[this.house.entry];
     this.onGift = o.onGift ?? (() => {});
-    this.santa = makeSanta(this.house.spawn.x, this.house.spawn.y, o.wearing ?? fullWardrobe());
-    this.dogs = level.dogs.map((d, i) => new Dog(d, i));
-    this.pickups = level.pickups.map((p) => ({ kind: p.kind, x: centre(p.tx), y: centre(p.ty), taken: false }));
+    this.santa = makeSanta(this.spawn.x, this.spawn.y, o.wearing ?? fullWardrobe());
+    this.router = new Router(this);
     this.jingle(this.entry.inSfx);
+  }
+
+  // The current storey, under the names everything else uses.
+  get house(): House { return this.floors[this.storey].house; }
+  get dogs(): Dog[] { return this.floors[this.storey].dogs; }
+  get pickups(): Pickup[] { return this.floors[this.storey].pickups; }
+  get plan() { return this.level.storeys[this.storey]; }
+  get spawn(): Pt { return this.floors[this.entryStorey].house.spawn ?? { x: TILE * 1.5, y: TILE * 1.5 }; }
+  /** The entry piece and the tree, wherever they are. */
+  get hearth(): Rect { return this.floors[this.entryStorey].house.fireplace ?? NOWHERE; }
+  get tree(): Rect { return this.floors[this.treeStorey].house.tree ?? NOWHERE; }
+  /** Where he should go next: the tree, then the way out. */
+  get target() {
+    const r = this.exitOpen ? this.hearth : this.tree;
+    return { storey: this.exitOpen ? this.entryStorey : this.treeStorey, x: (r.x0 + r.x1) / 2, y: this.exitOpen ? r.y1 + 30 : (r.y0 + r.y1) / 2 };
+  }
+  /** No dog can see or hear him: on the stairs or in the shut lift. */
+  get hidden() { return !!this.trip && (this.trip.kind !== 'lift' || this.trip.phase === 'move'); }
+  /** Runs something on another storey as if it were the current one. */
+  elsewhere(storey: number, fn: () => void) {
+    const here = this.storey;
+    this.storey = storey; this.away = true;
+    fn();
+    this.storey = here; this.away = false;
   }
 
   get giftsLeft() { return this.level.gifts - this.placed; }
@@ -70,6 +124,8 @@ export class World {
       if ((this.gaps.get(id) ?? -99) > this.time - gap) return;
       this.gaps.set(id, this.time);
     }
+    // From another storey: faint, from everywhere and nowhere.
+    if (this.away) { audio.play(id, { volume: volume * FAR_VOLUME }); return; }
     const dx = x - this.santa.x, d = Math.hypot(dx, y - this.santa.y);
     const v = volume * clamp(1.15 - d / (9 * TILE), 0, 1);
     if (v > 0.02) audio.play(id, { volume: v, pan: clamp(dx / 330, -0.8, 0.8) });
@@ -89,7 +145,7 @@ export class World {
     switch (this.phase) {
       case 'drop': {
         s.animT += dt;
-        const k = clamp(this.phaseT / DROP_TIME, 0, 1), f = this.house.fireplace, sp = this.house.spawn;
+        const k = clamp(this.phaseT / DROP_TIME, 0, 1), f = this.hearth, sp = this.spawn;
         const cx = (f.x0 + f.x1) / 2;
         if (this.entry.move === 'walk') {
           setAnim(s, 'walk'); s.away = false; s.vy = 90;
@@ -108,7 +164,14 @@ export class World {
         break;
       }
       case 'play':
+        updateFar(this, dt);
+        updateDoors(this, dt);
+        if (this.trip) { this.usable = null; updateTrip(this, c, dt); break; }
         updateSanta(this, c, dt);
+        this.usable = findUsable(this);
+        if (this.usable?.kind !== 'lift') this.liftPanel = false;
+        if (c.usePressed) use(this);
+        checkStairs(this, c);
         updateGifts(this, dt);
         this.updatePickups();
         updateDogs(this, dt);
@@ -116,7 +179,7 @@ export class World {
         break;
       case 'climb': {
         s.animT += dt;
-        const f = this.house.fireplace, k = clamp(this.phaseT / CLIMB_TIME, 0, 1);
+        const f = this.hearth, k = clamp(this.phaseT / CLIMB_TIME, 0, 1);
         s.x = lerp(s.x, (f.x0 + f.x1) / 2, 1 - Math.exp(-12 * dt));
         s.y = lerp(s.y, f.y1 + 1, 1 - Math.exp(-12 * dt));
         if (this.entry.move === 'walk') { setAnim(s, 'walk'); s.vy = -120; s.y = f.y1 + 1 - 40 * k; }
@@ -155,7 +218,7 @@ export class World {
   }
 
   placeGift() {
-    const t = this.house.tree, n = this.level.gifts, i = this.placed, s = this.santa;
+    const t = this.tree, n = this.level.gifts, i = this.placed, s = this.santa;
     const spread = Math.min(34, (t.x1 - t.x0) / n);
     this.gifts.push({ x: (t.x0 + t.x1) / 2 + (i - (n - 1) / 2) * spread, y: t.y1 - 2 + (i % 2) * 7, variant: i, t: 0, x0: s.x, y0: s.y - 34 });
     this.placed++;
@@ -171,10 +234,10 @@ export class World {
   }
 
   private checkExit() {
-    const s = this.santa;
-    if (s.airT >= 0 || s.on || rectDist(this.house.fireplace, s.x, s.y) > SANTA.r + 7) return;
+    const s = this.santa, f = this.house.fireplace;
+    if (!f || this.trip || s.airT >= 0 || s.on || rectDist(f, s.x, s.y) > SANTA.r + 7) return;
     // Only from the front, the side the fire is on.
-    if (s.y < this.house.fireplace.y1) return;
+    if (s.y < f.y1) return;
     if (!this.exitOpen) { if (this.time > 5 && !this.message) this.say('Gifts first!'); return; }
     if (s.latched.length) shakeOff(this);
     s.vx = s.vy = 0; s.facing = 1; s.away = true;
@@ -186,7 +249,7 @@ export class World {
   lose() {
     const s = this.santa;
     if (s.latched.length) shakeOff(this);
-    s.airT = -1; s.away = false;
+    s.airT = -1; s.away = false; this.trip = null; this.dark = 0; this.liftPanel = false; this.usable = null;
     setAnim(s, 'shame');
     this.enter('lost');
     audio.play('santa_gameover'); audio.play('lose_jingle', { volume: 0.8 });
@@ -195,11 +258,14 @@ export class World {
   snapshot() {
     const s = this.santa;
     return {
-      level: this.level.id, phase: this.phase, time: +this.time.toFixed(2),
+      level: this.level.id, storey: this.storey, storeyName: this.plan.name, trip: this.trip ? this.trip.kind + ':' + this.trip.phase : null, liftPanel: this.liftPanel,
+      usable: this.usable?.kind === 'door' ? `door ${this.usable.door.tx},${this.usable.door.ty}` : this.usable?.kind ?? null, phase: this.phase, time: +this.time.toFixed(2),
       x: Math.round(s.x), y: Math.round(s.y), tx: Math.floor(s.x / TILE), ty: Math.floor(s.y / TILE), z: Math.round(s.z),
       wearing: wornList(s.wearing), latched: s.latched.length, on: s.on ? s.on.f.kind : null, perchT: +this.perchT.toFixed(2), mounts: this.mounts, boost: +s.boost.toFixed(1), inv: +s.inv.toFixed(2),
       giftsPlaced: this.placed, giftsLeft: this.giftsLeft, exitOpen: this.exitOpen,
       bites: this.bites, latches: this.latches, shakes: this.shakes,
+      doors: this.house.doors.map((d) => ({ tx: d.tx, ty: d.ty, open: +d.open.toFixed(2), shake: +d.shake.toFixed(2) })),
+      otherDogs: this.floors.flatMap((f, i) => (i === this.storey ? [] : f.dogs.map((d) => ({ storey: i, breed: d.def.breed, state: d.state, x: Math.round(d.x), y: Math.round(d.y) })))),
       dogs: this.dogs.map((d) => ({ breed: d.def.breed, state: d.state, up: d.up, x: Math.round(d.x), y: Math.round(d.y), aware: +d.aware.toFixed(2) })),
     };
   }

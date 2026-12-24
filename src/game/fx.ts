@@ -33,6 +33,12 @@ export class Fx {
   }
   word(text: string, x: number, y: number, color = '#fff6dd', size = 30) { this.words.push({ text, x, y, t: 0, life: 1.1, color, size }); }
 
+  /** Santa went to another storey: finish what flies to a dog, drop the rest. */
+  clear() {
+    for (const c of this.flying) if (c.to) c.done?.();
+    this.parts = []; this.flying = []; this.words = [];
+  }
+
   /** A ripped piece flies in an arc; with `to` it homes in on the dog's mouth. */
   cloth(id: ClothingId, x: number, y: number, z: number, to: Flying['to'], done?: () => void) {
     const a = rand(0, Math.PI * 2);
