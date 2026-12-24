@@ -357,7 +357,9 @@ export type SfxId =
   | 'mom_spot' | 'mom_grab' | 'mom_lost' | 'mom_hum'
   | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle';
 
-export type MusicId = 'menu' | CountryId | 'rooftop' | 'win';
+export type MusicId = 'menu' | CountryId | 'rooftop' | 'win'
+  // Bonus houses: own tracks in the mood of their film genre (never the films' themes).
+  | 'bonus_tower' | 'bonus_traps' | 'bonus_pet' | 'bonus_herders' | 'bonus_grinch';
 
 export interface AudioApi {
   /** Call on the first user gesture (iOS needs this). Safe to call again. */
