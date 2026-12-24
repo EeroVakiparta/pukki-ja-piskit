@@ -1,7 +1,7 @@
 // Title, rooftop cards, country cards, pause and end screens (CSS pixels).
 import type { BreedId, ClothingId, CountryId, EntryStyle, LevelDef } from '../types';
 import { art } from '../art';
-import { BREEDS, TOTAL_HOUSES } from './config';
+import { TOTAL_HOUSES } from './config';
 import { ENTRY_INFO } from './entry';
 import { drawBadge, drawClothes, houseNumber, type Insets } from './hud';
 import type { Screen } from './render';
@@ -43,7 +43,6 @@ export interface RoofView {
   /** Santa's progress into the chimney, 0..1. */
   p: number;
   t: number;
-  newBreed: BreedId | null;
   wearing: Record<ClothingId, boolean>;
   placed: number;
   entry: EntryStyle;
@@ -61,7 +60,7 @@ export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Inse
     return;
   }
   const dogs = L.storeys.flatMap((d) => d.dogs), breeds = [...new Set(dogs.map((d) => d.breed))];
-  const more = L.real ? 40 : 0, h = (v.newBreed ? 208 : 172) + more;
+  const more = L.real ? 40 : 0, h = 198 + more;
   ui.card(x, y, w, h);
   drawBadge(ui, s, L.country, x + 16, y + 14, 48);
   ui.text(COUNTRY_NAME[L.country], x + 76, y + 28, 24, { color: RED, stroke: null, align: 'left' });
@@ -72,14 +71,21 @@ export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Inse
     ui.text(L.real.place, s.w / 2, y + 108, 16, { color: '#7a5a48', stroke: null, max: w - 30 });
     ui.text(L.real.facts, s.w / 2, y + 128, 15, { color: '#7a5a48', stroke: null, max: w - 30, weight: 600 });
   }
-  drawDogRow(ui, breeds, dogs.length, s.w / 2, y + 146 + more, w - 40, time);
-  if (v.newBreed) {
-    const b = BREEDS[v.newBreed];
-    ui.text(`${b.label}: ${b.tip}`, s.w / 2, y + 184 + more, 15, { color: '#8a3b2a', stroke: null, max: w - 26 });
+  const floors = L.storeys.length;
+  ui.text(`${gifts(L.gifts)} to deliver  ·  ${floors} ${floors === 1 ? 'floor' : 'floors'}${L.elevators?.length ? ' + lift' : ''}`, s.w / 2, y + 112 + more, 17, { color: GREEN, stroke: null, max: w - 30 });
+  drawDogRow(ui, breeds, dogs.length, s.w / 2, y + 174 + more, w - 40, time);
+  // Low, over the button: on a short phone it would cover his hat under the card.
+  const cy = s.h - ins.bottom - 172;
+  ui.round(s.w / 2 - 121, cy, 242, 40, 20, 'rgba(255,246,227,0.85)', INK, 2.5);
+  drawClothes(ui, s, v.wearing, s.w / 2, cy + 3, 34);
+  if (v.t > 0.4 && v.p <= 0) {
+    // Nothing happens until he says so.
+    const k = 1 + 0.045 * Math.sin(time * 5), bw = 270 * k, bh = 74 * k, by = s.h - ins.bottom - 76;
+    ui.round((s.w - bw) / 2, by - bh / 2 + 6, bw, bh, 26, INK, null);
+    ui.round((s.w - bw) / 2, by - bh / 2, bw, bh, 26, RED);
+    ui.text('TAP TO GO IN', s.w / 2, by - 11, 27 * k);
+    ui.text(ENTRY_INFO[v.entry].go, s.w / 2, by + 17, 17, { color: '#ffe3b0' });
   }
-  ui.round(s.w / 2 - 121, y + h + 10, 242, 40, 20, 'rgba(255,246,227,0.85)', INK, 2.5);
-  drawClothes(ui, s, v.wearing, s.w / 2, y + h + 13, 34);
-  if (v.t > 0.6 && v.p <= 0) ui.text(ENTRY_INFO[v.entry].go, s.w / 2, s.h - ins.bottom - 60, 22);
 }
 
 function drawDogRow(ui: Ui, breeds: BreedId[], count: number, cx: number, y: number, w: number, t: number) {

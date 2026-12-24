@@ -148,6 +148,9 @@ export const BREEDS: Record<BreedId, Breed> = {
   ridgeback: { ...base, label: 'Phu Quoc Ridgeback', tip: 'The fastest. Leaps over low furniture.', r: 19, walk: 90, run: 285, see: 6.5, windup: 0.42, lungeV: 540, range: 2, cooldown: 1.5 },
 };
 
+/** Sleeping dogs notice noise this much faster than normal. */
+export const WAKE = { rate: 1 };
+
 export const BULLDOG = { burst: 1.7, rest: 1.5, bursts: 3 };
 export const AKITA_LEASH = 7 * TILE;
 export const LABRADOR_COOKIE = 4.5 * TILE;
@@ -163,4 +166,28 @@ export function barkSfx(b: BreedId): SfxId {
 }
 export function growlSfx(b: BreedId): SfxId {
   return BREEDS[b].size === 'small' ? 'growl_small' : 'growl_large';
+}
+
+/** Hardcore mode (development menu only). Factors, or new values for the mum. */
+const HARDCORE = {
+  dogs: { run: 1.15, senses: 1.25, wake: 1.7, doors: 0.7 },
+  tug: 2.2,
+  cookie: 0.75,
+  /** Pieces of clothing he can pick up in one house. */
+  clothes: 1,
+  mom: { run: 3.4 * TILE * 1.04, see: 9, fov: 170, hear: 4.5, spot: 0.35, hug: 3, loose: 1.2, dizzy: 1.5, lose: 12, calm: 3, slow: 0.4 },
+};
+export const MODE = { hardcore: false, clothesPerHouse: Infinity };
+
+/** Scales the numbers above. Once, at startup. */
+export function applyHardcore() {
+  if (MODE.hardcore) return;
+  const H = HARDCORE;
+  MODE.hardcore = true; MODE.clothesPerHouse = H.clothes;
+  for (const b of Object.values(BREEDS)) { b.run *= H.dogs.run; b.see *= H.dogs.senses; b.hear *= H.dogs.senses; }
+  WAKE.rate = H.dogs.wake;
+  DOOR.labrador *= H.dogs.doors; DOOR.large *= H.dogs.doors; DOOR.medium *= H.dogs.doors; DOOR.sliding *= H.dogs.doors;
+  LATCH.tug = H.tug;
+  SANTA.boostTime *= H.cookie;
+  Object.assign(MOM, H.mom);
 }

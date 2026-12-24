@@ -1,7 +1,7 @@
 // One house being played: everything that moves, and the rules that tie it together.
 import { PLATFORM_Z, TILE, type ClothingId, type LevelDef, type PickupKind, type SfxId } from '../types';
 import { audio } from '../audio';
-import { SANTA } from './config';
+import { MODE, SANTA } from './config';
 import { Dog } from './dog';
 import { Mom, momGivesUp } from './mom';
 import { updateDogs } from './dogs';
@@ -38,6 +38,8 @@ export class World {
   readonly santa: Santa;
   /** The mum of the house, in a few houses. */
   readonly mom: Mom | null;
+  /** Clothes picked up in this house. */
+  private dressed = 0;
   /** Times she caught him. */
   grabs = 0;
   readonly router: Router;
@@ -221,6 +223,7 @@ export class World {
       const id = !s.wearing[p.kind] ? p.kind : CLOTHING.find((c) => !s.wearing[c]);
       if (!id) { if (!this.message) this.say('Fully dressed!'); continue; }
       p.taken = true; s.wearing[id] = true;
+      if (++this.dressed >= MODE.clothesPerHouse) for (const f of this.floors) for (const o of f.pickups) if (o.kind !== 'cookie' && !o.taken) { o.taken = true; if (f === this.floors[this.storey]) this.fx.dust(o.x, o.y, 6); }
       this.fx.sparkle(p.x, p.y, 20, 18); this.fx.word(`+ ${id}`, p.x, p.y - 80, '#ffd9d0', 28);
       this.sfx('clothes_pickup', p.x, p.y);
     }

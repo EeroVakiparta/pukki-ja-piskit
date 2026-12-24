@@ -8,9 +8,8 @@ import { Ui } from './game/ui';
 import { LEVELS } from './levels';
 import { DEMO } from './levels/demo';
 import { validateAll } from './levels/validate';
-import { devAdult, devGod, initDev } from './dev';
-import { MOM } from './game/config';
-import { TILE } from './types';
+import { devGod, devHardcore, devSkipIntros, initDev } from './dev';
+import { applyHardcore } from './game/config';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -34,11 +33,7 @@ function report(text: string) {
   document.body.append(pre);
 }
 
-// Adult mode (dev menu only): a much more aggressive mum.
-if (devAdult()) Object.assign(MOM, {
-  run: 3.4 * TILE * 1.04, see: 9, fov: 170, hear: 4.5,
-  spot: 0.35, hug: 3, loose: 1.2, dizzy: 1.5, lose: 12, calm: 3, slow: 0.4,
-});
+if (devHardcore()) applyHardcore();
 
 const screen: Screen = { w: 0, h: 0, dpr: 1 };
 const ins: Insets = { top: 0, bottom: 0 };
@@ -59,6 +54,7 @@ layout();
 
 const game = new Game(ctx, new Ui(ctx), new Input(canvas), screen, ins, {
   level: q.get('level'), debug: q.get('debug') === '1', god: q.get('god') === '1' || devGod(), bot: q.get('bot') === '1', skill: Math.min(1, Math.max(0, Number(q.get('skill') ?? 1))),
+  skipIntros: devSkipIntros(), roof: q.get('roof') === '1',
   speed: Math.min(8, Math.max(0.1, Number(q.get('speed')) || 1)),
 }, () => { if (screen.dpr > 1.25) { maxDpr = Math.max(1.25, screen.dpr * 0.75); layout(); game.resized(); } });
 

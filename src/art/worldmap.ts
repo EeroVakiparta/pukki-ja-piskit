@@ -139,13 +139,13 @@ export function worldmap(ctx: Ctx, W: number, H: number, t: number, from: Countr
   const [sx, sy] = proj(arc(A, B, e)), [nx, ny] = proj(arc(A, B, Math.min(1, e + 0.02))), [qx, qy] = proj(arc(A, B, Math.max(0, e - 0.02)));
   const flying = !parked && p > 0.001 && p < 0.999;
   let ang = Math.atan2(ny - qy, nx - qx); const left = Math.cos(ang) < 0; if (left) ang = Math.atan2(-(ny - qy), -(nx - qx));
-  const lift = flying ? 14 + Math.sin(e * Math.PI) * 16 : 0;
-  if (flying) { ctx.save(); ctx.globalAlpha = 0.25; ell(ctx, sx, sy + 4, 22, 6); ctx.fillStyle = '#0e1838'; ctx.fill(); ctx.restore(); }
-  if (flying) for (let i = 0; i < 6; i++) { const b = Math.max(0, e - 0.015 * (i + 1)), [tx2, ty2] = proj(arc(A, B, b)); ctx.globalAlpha = 0.9 - i * 0.14; sparkle(ctx, tx2 + Math.sin(t * 9 + i) * 3, ty2 - lift + Math.cos(t * 7 + i) * 3, 4.5 - i * 0.5, '#fff3b0'); }
+  const lift = flying ? 8 + Math.sin(e * Math.PI) * 9 : 0;
+  if (flying) { ctx.save(); ctx.globalAlpha = 0.25; ell(ctx, sx, sy + 2, 10, 3); ctx.fillStyle = '#0e1838'; ctx.fill(); ctx.restore(); }
+  if (flying) for (let i = 0; i < 7; i++) { const b = Math.max(0, e - 0.012 * (i + 1.5)), [tx2, ty2] = proj(arc(A, B, b)); ctx.globalAlpha = 0.9 - i * 0.12; sparkle(ctx, tx2 + Math.sin(t * 9 + i) * 1.4, ty2 - lift + Math.cos(t * 7 + i) * 1.4, 2.4 - i * 0.26, '#fff3b0'); }
   ctx.globalAlpha = 1;
   ctx.save();
-  ctx.translate(sx + (flying ? 0 : 50), sy - lift + (flying ? 0 : -30));
-  ctx.rotate(flying ? clamp(ang, -0.6, 0.6) : 0); ctx.scale((left && flying ? -1 : 1) * 0.5, 0.5);
+  ctx.translate(sx + (flying ? 0 : 30), sy - lift + (flying ? 0 : -20));
+  ctx.rotate(flying ? clamp(ang, -0.6, 0.6) : 0); ctx.scale((left && flying ? -1 : 1) * 0.225, 0.225); // a small sleigh crossing a big world
   ctx.translate(-40, 20);
   sleigh(ctx, t, null, true, 2, flying);
   ctx.restore();

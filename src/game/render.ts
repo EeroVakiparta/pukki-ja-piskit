@@ -5,7 +5,7 @@ import type { Dog } from './dog';
 import { tileRect } from './doors';
 import { liftLabel } from './travel';
 import { centre, isDecor, isLow, isWallChar, toTile, type Lift, type Rect } from './house';
-import { GIFT, MOM, PERCH } from './config';
+import { GIFT, LATCH, MOM, PERCH } from './config';
 import type { Mom } from './mom';
 import { clamp, damp } from './util';
 import type { World } from './world';
@@ -347,7 +347,7 @@ export class Renderer {
       else if (w.hugged) arc(s.x, s.y - 134, 15, clamp(1 - w.mom!.t / MOM.hug, 0, 1), w.mom!.loose > 0 ? '#9be38a' : '#ff8fc0');
       else if (s.latched.length) {
         const m = Math.max(...s.latched.map((d) => d.hang));
-        arc(s.x, s.y - 122, 15, clamp(1 - m / 3, 0, 1), '#ff7a5c');
+        arc(s.x, s.y - 122, 15, clamp(1 - m / LATCH.tug, 0, 1), '#ff7a5c');
       }
       if (s.on && !s.latched.length && w.hunters) {
         // How long the perch stays safe.

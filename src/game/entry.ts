@@ -2,7 +2,7 @@
 import type { EntryStyle, SfxId } from '../types';
 
 export interface EntryInfo {
-  /** Rooftop card, before the house. */
+  /** Rooftop card, under "TAP TO GO IN". */
   go: string;
   /** After the last gift. */
   back: string;
@@ -18,11 +18,11 @@ const CHIMNEY = { inSfx: [[0, 'chimney_down', 1]], outSfx: [[0, 'chimney_up', 1]
 const steps = (n: number, gap: number): Array<[number, SfxId, number]> => Array.from({ length: n }, (_, i) => [i * gap, 'footstep', 0.8]);
 
 export const ENTRY_INFO: Record<EntryStyle, EntryInfo> = {
-  fireplace: { go: 'Tap to drop in', back: 'Back up the chimney!', move: 'flue', soot: true, ...CHIMNEY },
-  range: { go: 'Tap to drop in', back: 'Back up the chimney!', move: 'flue', soot: true, ...CHIMNEY },
-  irori: { go: 'Tap to slide down the rope', back: 'Back up the rope!', move: 'rope', soot: true, inSfx: [[0, 'whoosh', 0.8]], outSfx: [[0, 'whoosh', 0.8], [0.5, 'whoosh', 0.5]] },
-  kamado: { go: 'Tap to climb down', back: 'Back up the smoke vent!', move: 'rope', soot: true, inSfx: [[0, 'whoosh', 0.8]], outSfx: [[0, 'whoosh', 0.8], [0.5, 'whoosh', 0.5]] },
-  balcony: { go: 'Tap to sneak in', back: 'Back out to the balcony!', move: 'walk', soot: false, inSfx: steps(3, 0.24), outSfx: steps(4, 0.24) },
-  ladder: { go: 'Tap to climb down', back: 'Back up the ladder!', move: 'climb', soot: false, inSfx: steps(4, 0.18), outSfx: steps(6, 0.18) },
-  loft: { go: 'Tap to climb down', back: 'Back up the ladder!', move: 'climb', soot: false, inSfx: steps(4, 0.18), outSfx: steps(6, 0.18) },
+  fireplace: { go: 'down the chimney', back: 'Back up the chimney!', move: 'flue', soot: true, ...CHIMNEY },
+  range: { go: 'down the kitchen chimney', back: 'Back up the chimney!', move: 'flue', soot: true, ...CHIMNEY },
+  irori: { go: 'down the rope over the hearth', back: 'Back up the rope!', move: 'rope', soot: true, inSfx: [[0, 'whoosh', 0.8]], outSfx: [[0, 'whoosh', 0.8], [0.5, 'whoosh', 0.5]] },
+  kamado: { go: 'down the smoke vent', back: 'Back up the smoke vent!', move: 'rope', soot: true, inSfx: [[0, 'whoosh', 0.8]], outSfx: [[0, 'whoosh', 0.8], [0.5, 'whoosh', 0.5]] },
+  balcony: { go: 'by the balcony door', back: 'Back out to the balcony!', move: 'walk', soot: false, inSfx: steps(3, 0.24), outSfx: steps(4, 0.24) },
+  ladder: { go: 'down from the roof terrace', back: 'Back up the ladder!', move: 'climb', soot: false, inSfx: steps(4, 0.18), outSfx: steps(6, 0.18) },
+  loft: { go: 'down the loft ladder', back: 'Back up the ladder!', move: 'climb', soot: false, inSfx: steps(4, 0.18), outSfx: steps(6, 0.18) },
 };

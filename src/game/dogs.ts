@@ -1,6 +1,6 @@
 // Dog brains: senses, state machine, breed tricks.
 import { PLATFORM_Z, TILE, type LatchSpot, type StoreyPos } from '../types';
-import { AKITA_LEASH, DOOR, FAR, TRAVEL, BULLDOG, LABRADOR_COOKIE, LATCH, LEAPERS, MAX_ATTACKERS, PAWS, PERCH, SANTA, SPOT_CLOTHING, TROPHY, TUMBLE, barkSfx, growlSfx } from './config';
+import { AKITA_LEASH, DOOR, FAR, TRAVEL, BULLDOG, LABRADOR_COOKIE, LATCH, LEAPERS, MAX_ATTACKERS, PAWS, PERCH, SANTA, SPOT_CLOTHING, TROPHY, TUMBLE, WAKE, barkSfx, growlSfx } from './config';
 import type { Dog } from './dog';
 import { openTime, setDoor, tileRect } from './doors';
 import { rouse } from './far';
@@ -122,7 +122,7 @@ function notice(w: World, d: Dog, dt: number, dist: number) {
   const near = 1 - clamp(dist / (d.b.see * TILE), 0, 1);
   let up = 0;
   if (d.state === 'sleep') {
-    if (d.hears) up = 0.9 + 1.6 * (1 - clamp(dist / (d.b.hear * TILE), 0, 1));
+    if (d.hears) up = (0.9 + 1.6 * (1 - clamp(dist / (d.b.hear * TILE), 0, 1))) * WAKE.rate;
     if (dist < d.b.r + SANTA.r && w.santa.airT < 0 && !w.santa.on && w.phase === 'play') up = 9;
     if (!d.hears && dist < 2.4 * TILE && w.santa.sneaking) w.sfx('santa_shh', w.santa.x, w.santa.y, 0.6, 14);
   } else {

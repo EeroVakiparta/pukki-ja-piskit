@@ -4,7 +4,8 @@ import { audio } from '../audio';
 import { LEVELS } from '../levels';
 import { DEMO } from '../levels/demo';
 import { Bot } from './bot';
-import { STEP } from './config';
+import { barkSfx, MODE, STEP } from './config';
+import { drawDogIntro } from './dogintro';
 import { drawHud, type Insets } from './hud';
 import { Hints } from './hints';
 import type { Controls, Input } from './input';
@@ -16,8 +17,10 @@ import { clamp, damp, smooth } from './util';
 import { rideTo, liftStops } from './travel';
 import { CLIMB_TIME, DROP_TIME, LOST_TIME, World } from './world';
 
-type Mode = 'title' | 'roof-out' | 'roof-in' | 'country' | 'map' | 'house' | 'gameover' | 'win';
-export interface Flags { level: string | null; debug: boolean; god: boolean; bot: boolean; skill: number; speed: number }
+type Mode = 'title' | 'dogs' | 'roof-out' | 'roof-in' | 'country' | 'map' | 'house' | 'gameover' | 'win';
+export interface Flags { level: string | null; debug: boolean; god: boolean; bot: boolean; skill: number; speed: number; /** Leave out the pages about new breeds. */ skipIntros: boolean; /** With `level`: begin on its roof instead of inside. */ roof: boolean }
+/** Seconds of Santa's hop into the chimney; new breeds shown before one house. */
+const HOP_TIME = 1.2, MAX_INTROS = 2;
 
 const LEVEL_LIST = [...LEVELS].sort((a, b) => COUNTRY_ORDER.indexOf(a.country) - COUNTRY_ORDER.indexOf(b.country) || a.house - b.house);
 
@@ -43,7 +46,7 @@ export class Game {
   private from: CountryId = 'usa';
   private whooshed = false;
   private seen = new Set<BreedId>();
-  private newBreed: BreedId | null = null;
+  private intros: BreedId[] = []; private introAt = 0;
   private intensity = 0;
   private track: MusicId | null = null;
   private frames = 0; private slow = 0;
@@ -55,7 +58,7 @@ export class Game {
     input.onKey = (k) => this.key(k);
     void audio.preload('core');
     const i = this.demo ? 0 : LEVEL_LIST.findIndex((l) => l.id === flags.level);
-    if (i >= 0) { this.index = i; this.startHouse(); } else this.go('title');
+    if (i >= 0) { this.index = i; if (flags.roof) this.approach(); else { for (const b of this.breeds) this.seen.add(b); this.startHouse(); } } else this.go('title');
   }
 
   /** ?level=demo plays the feature test house, over and over. */
@@ -66,7 +69,17 @@ export class Game {
     return (Object.keys(ENTRY) as EntryStyle[]).find((k) => ENTRY[k] === v) ?? 'fireplace';
   }
 
+  private get breeds(): BreedId[] { return [...new Set(this.level.storeys.flatMap((s) => s.dogs).map((d) => d.breed))]; }
+
   // ------------------------------------------------------------- Flow ----
+
+  /** On to the next roof, past a page for every breed he has not met in this run. */
+  private approach() {
+    this.intros = this.flags.bot || this.flags.skipIntros ? [] : this.breeds.filter((b) => !this.seen.has(b)).slice(0, MAX_INTROS);
+    this.introAt = 0;
+    this.go(this.intros.length ? 'dogs' : 'roof-in');
+  }
+  private showDog() { const b = this.intros[this.introAt]; this.seen.add(b); this.t = 0; audio.play(b === 'lapphund' ? 'howl' : barkSfx(b), { volume: 0.8 }); }
 
   private go(m: Mode) {
     this.mode = m; this.t = 0; this.paused = false; this.leaving = false; this.acc = 0; this.jumpPending = this.usePending = false;
@@ -79,11 +92,9 @@ export class Game {
     if (m === 'roof-in') {
       this.roofP = 0; this.world = null; this.play('rooftop');
       void audio.preload(this.level.country);
-      const dogs = this.level.storeys.flatMap((s) => s.dogs);
-      this.newBreed = dogs.map((d) => d.breed).find((b) => !this.seen.has(b)) ?? null;
-      for (const d of dogs) this.seen.add(d.breed);
       audio.play('sleigh_bells', { volume: 0.7 });
     }
+    if (m === 'dogs') { this.world = null; this.play('rooftop'); void audio.preload(this.level.country); this.showDog(); }
     if (m === 'map') { this.world = null; this.whooshed = false; this.play('rooftop'); audio.play('sleigh_bells'); void audio.preload(this.level.country); }
     if (m === 'country') audio.play('country_done');
     if (m === 'gameover') this.play('menu');
@@ -96,7 +107,7 @@ export class Game {
     this.total = 0; this.index = 0; this.wearing = fullWardrobe(); this.seen.clear();
     const i = LEVEL_LIST.findIndex((l) => l.id === this.flags.level);
     if (i > 0) this.index = i;
-    if (this.demo) this.go('roof-in'); else this.fly(this.level.country);
+    if (this.demo) this.approach(); else this.fly(this.level.country);
   }
 
   /** World map on the way to the current level's country. */
@@ -117,10 +128,10 @@ export class Game {
   }
 
   private afterRoofOut() {
-    if (this.demo) { this.wearing = fullWardrobe(); this.go('roof-in'); return; }
+    if (this.demo) { this.wearing = fullWardrobe(); this.approach(); return; }
     const next = LEVEL_LIST[this.index + 1];
     if (!next || next.country !== this.level.country) this.go('country');
-    else { this.index++; this.go('roof-in'); }
+    else { this.index++; this.approach(); }
   }
 
   private tap(id: string | null) {
@@ -139,7 +150,8 @@ export class Game {
     if (id === 'play' || id === 'again') this.newRun();
     else if (id === 'next') {
       if (this.index + 1 < LEVEL_LIST.length) { const from = this.level.country; this.index++; this.fly(from); } else this.go('win');
-    } else if (m === 'map') { if (this.t > 0.35) this.go('roof-in'); }
+    } else if (m === 'map') { if (this.t > 0.35) this.approach(); }
+    else if (m === 'dogs') { if (this.t > 0.5) { if (++this.introAt < this.intros.length) this.showDog(); else this.go('roof-in'); } }
     else if (m === 'roof-in' && this.t > 0.35) this.leaving = true;
     else if (m === 'roof-out' && this.t > 0.35) this.t = Math.max(this.t, 1.9);
   }
@@ -193,10 +205,10 @@ export class Game {
       if (this.t > 2) this.afterRoofOut();
     } else if (this.mode === 'map') {
       if (!this.whooshed && this.t > 0.7) { this.whooshed = true; audio.play('whoosh', { volume: 0.7 }); }
-      if (this.t > this.mapTime || this.flags.bot) this.go('roof-in');
+      if (this.t > this.mapTime || this.flags.bot) this.approach();
     } else if (this.mode === 'roof-in') {
-      if (this.t > 3.6 || this.flags.bot) this.leaving = true;
-      if (this.leaving) this.roofP += dt / 0.8;
+      if (this.flags.bot) this.leaving = true;
+      if (this.leaving) this.roofP += dt / HOP_TIME;
       if (this.roofP >= 1) { this.startHouse(); }
     }
     this.draw(dt);
@@ -232,9 +244,10 @@ export class Game {
     switch (this.mode) {
       case 'title': drawTitle(ui, s, this.time, ins, audio.isMuted()); break;
       case 'roof-out': case 'roof-in':
-        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, newBreed: this.newBreed, wearing: this.wearing, placed: this.level.gifts, entry: this.entry }, this.time, ins);
+        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry }, this.time, ins);
         if (this.roofP > 0.8 && this.mode === 'roof-in') ui.dim(s.w, s.h, (this.roofP - 0.8) * 5);
         break;
+      case 'dogs': drawDogIntro(ui, s, this.intros[Math.min(this.introAt, this.intros.length - 1)], this.level.country, this.introAt, this.intros.length, this.t, ins); break;
       case 'country': {
         const next = LEVEL_LIST[this.index + 1];
         drawCountryDone(ui, s, this.level.country, this.total, next ? next.country : null, this.time, this.wearing, this.entry);
@@ -282,6 +295,6 @@ export class Game {
   resized() { if (this.world && this.mode === 'house') this.view = new Renderer(this.world, this.ctx, this.screen); }
 
   snapshot() {
-    return { screen: this.mode, paused: this.paused, total: this.total, houseIndex: this.index, levelId: this.mode === 'title' ? null : this.level.id, ...(this.world?.snapshot() ?? {}) };
+    return { screen: this.mode, paused: this.paused, total: this.total, houseIndex: this.index, hardcore: MODE.hardcore, intro: this.mode === 'dogs' ? this.intros[this.introAt] : null, levelId: this.mode === 'title' ? null : this.level.id, ...(this.world?.snapshot() ?? {}) };
   }
 }
