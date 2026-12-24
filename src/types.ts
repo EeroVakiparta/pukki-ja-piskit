@@ -299,6 +299,8 @@ export type SfxId =
   | 'door_open' | 'door_close' | 'door_slide' | 'door_scratch' | 'door_locked_thud'
   | 'elevator_ding' | 'elevator_move' | 'stairs_steps'
   // The mum (easter egg). Spoken in the country's language.
+  /** Santa, impressed, the first time he sees a dog open a door. */
+  | 'santa_clever'
   | 'mom_spot' | 'mom_grab' | 'mom_lost' | 'mom_hum'
   | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle';
 
