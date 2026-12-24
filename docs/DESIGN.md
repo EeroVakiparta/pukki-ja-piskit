@@ -1,0 +1,99 @@
+# Pukki ja Piskit — design
+
+Mobile browser game (portrait, touch). You are Santa. Slide down the chimney, sneak
+through the house, put the gifts under the tree, get back up the chimney. Household dogs
+try to bite you and rip your clothes off. **Playability first.**
+
+- 25 houses: 5 countries x 5 houses, in order **USA, Finland, Switzerland, Japan, Vietnam**.
+- No backend, no database, no high score. The end screen shows **gifts delivered**.
+- English only. Storybook-cartoon look. Hosted as a static site on Vercel.
+
+## Feel targets (the things that make it playable)
+
+- One thumb steers (floating joystick, appears where the left thumb lands), the other
+  thumb taps **JUMP** (big button, bottom right). Keyboard on desktop: WASD/arrows + Space.
+- Santa accelerates fast and stops fast (no ice-skating). Top speed about 3.4 tiles/s,
+  with cookie 5 tiles/s. Slides along walls and furniture corners instead of sticking.
+- A house takes 40–90 s. Restart after game over is one tap.
+- Every hit is readable: dogs telegraph (stop, crouch, "!" bubble, growl) for at least
+  0.35 s before a lunge. Being bitten is never a surprise from off screen: an edge arrow
+  shows a chasing dog that is outside the view.
+- Juice: screen shake on bite, clothes fly off in an arc and land on the floor, hit-stop
+  60 ms, dust puffs, gift sparkle, squash and stretch on jump and landing.
+
+## Rules
+
+### Clothes are health
+Six pieces: hat, beard, coat, gloves, boots, trousers. A bite rips one off (the piece at
+the latch spot, else a random one). Lose the sixth and Santa stands in trunks and a white
+sleeveless shirt: game over. After a bite Santa is invulnerable for 1.2 s and blinks.
+Lost clothes stay lost between houses. Clothing pickups in houses give a piece back
+(a pickup of a piece he still wears turns into whichever piece he is missing).
+
+### Jump
+Tap = hop, about 0.45 s in the air, 0.25 s cooldown after landing.
+- While in the air ordinary bites miss.
+- **Jumping shakes latched dogs off** (they tumble away and are dazed for 1.5 s).
+- Santa can jump over `low` furniture (coffee table, toy box) and over small dogs.
+
+### Dogs
+States: sleep, idle/patrol, alert (telegraph), chase, lunge, latched, tug, tumble/dazed,
+eat, return. Dogs see in a cone and hear in a radius; running is louder than walking
+slowly (joystick pushed less than half = sneaking: quieter, slower). Walls block sight.
+A dog that loses Santa for a few seconds goes back to its spot.
+
+Two kinds of attack:
+- **Bite**: a lunge that connects rips a piece at once. The dog then runs off with the
+  piece as a trophy for a few seconds (gives the player breathing room).
+- **Latch** (yorkie, chihuahua, bernese): the dog hangs on (beard, hat, coat, glove, boot
+  or trousers). Each latched small dog slows Santa by 15 %, a bernese by 45 %. A latched
+  dog tugs: after 3 s hanging it rips that piece off and drops away. **Jump to shake it
+  off** before that. A "JUMP!" hint pulses the first times a dog latches.
+
+Breeds (see `BreedId` in `src/types.ts`): yorkie in every country; labrador + bulldog
+(USA), lapphund + spitz (Finland), bernese + stbernard (Switzerland), shiba + akita
+(Japan), ridgeback + chihuahua (Vietnam). Each has its own speed, senses and trick.
+A labrador that finds a cookie stops to eat it (the player can use that... or lose the cookie).
+
+### Gifts, cookies, exit
+- Santa carries `gifts` gifts (1–4). Standing next to the tree for 0.6 s places one;
+  stay there and the next follows. No button needed. Each placed gift counts at once
+  toward the total, even if he is caught later.
+- When all are placed the fireplace glows and an arrow points to it. Walk into the
+  fireplace to climb out: house done.
+- Cookies (on a plate with milk): +50 % speed for 5 s.
+- Leaving through the chimney before all gifts are placed is not possible.
+
+### Flow
+Title -> rooftop card (country, house name, n/25) -> chimney drop -> house -> chimney up
+-> rooftop -> next house ... after house 5 a country-complete card -> next country.
+Game over or all 25 done -> end screen: "You delivered N gifts", play again.
+Pause button (top right) with resume / mute / quit.
+
+### Difficulty curve
+House 1 of the USA is a tutorial: one sleeping bulldog, one yorkie, 1 gift, hints.
+Each country introduces its two breeds in houses 1–2, mixes them in 3–4, and house 5 is
+the big one. Later countries: bigger houses, more dogs, more gifts, fewer cookies.
+
+## Look
+Storybook cartoon: thick warm dark-brown outlines (not black), slightly wobbly shapes,
+flat fills with one soft shade and one highlight, paper-grain overlay, cosy night-time
+lighting (dark blue ambience, warm light pools from the fireplace, tree and lamps).
+3/4 top-down view like a classic adventure game: you see characters from the front/side,
+floors from above, the faces of north walls. Everything is drawn in code on Canvas 2D
+(no image files), cached to offscreen canvases where static.
+
+## Code layout and ownership
+
+| Path | Owner | What |
+|---|---|---|
+| `src/types.ts` | architect | all shared contracts. Nobody else edits it. |
+| `src/game/**`, `src/main.ts`, `index.html`, `src/style.css` | engine agent | loop, input, camera, physics, dog AI, HUD, screens, flow |
+| `src/art/**` | art agent | implements `ArtApi`, exported as `art` from `src/art/index.ts` |
+| `src/audio/**`, `tools/gen-audio.mjs`, `tools/audio-manifest.json`, `public/audio/**` | audio agent | implements `AudioApi`, exported as `audio` from `src/audio/index.ts`; generates all sound with ElevenLabs |
+| `src/levels/**` | engine agent first (2 test houses), then level agent (all 25) | `LevelDef[]` exported as `LEVELS` from `src/levels/index.ts` |
+
+Stack: Vite + TypeScript, no runtime dependencies, Canvas 2D, Web Audio.
+`npm run dev` (port 5199), `npm run typecheck`, `npm run build`.
+
+Agents never commit, push or deploy: the architect does that.

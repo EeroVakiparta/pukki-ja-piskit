@@ -1,0 +1,276 @@
+// ============================================================================
+// PUKKI JA PISKIT — shared contracts.
+// This file is owned by the architect. Sub-agents: do NOT edit it. If a
+// contract is wrong or missing something, say so in your final report.
+// ============================================================================
+
+/** World units. One floor tile is TILE x TILE. */
+export const TILE = 64;
+/** The camera always shows exactly this many world units across the screen
+ *  width (portrait phone). Visible height follows the screen aspect ratio. */
+export const VIEW_W = 576; // 9 tiles across
+
+// ---------------------------------------------------------------- Santa ----
+
+/** Santa's clothes ARE his health. Lose all six and the game is over
+ *  (he stands in trunks and a white sleeveless shirt). */
+export type ClothingId = 'hat' | 'beard' | 'coat' | 'gloves' | 'boots' | 'trousers';
+export const CLOTHING: readonly ClothingId[] = ['hat', 'beard', 'coat', 'gloves', 'boots', 'trousers'];
+
+export type SantaAnim = 'idle' | 'walk' | 'jump' | 'hurt' | 'place' | 'climb' | 'cheer' | 'shame';
+
+export interface SantaPose {
+  anim: SantaAnim;
+  /** Seconds since this anim started. */
+  animT: number;
+  /** -1 = facing left, 1 = facing right (art is drawn facing right and flipped). */
+  facing: -1 | 1;
+  /** True when moving away from the camera (up the screen): art may show the back. */
+  away: boolean;
+  /** 0..1 walk speed factor (drives leg/arm swing rate). */
+  speed: number;
+  /** Height above the floor in world units while jumping (0 on the ground). */
+  z: number;
+  /** Which clothes he is still wearing. */
+  wearing: Record<ClothingId, boolean>;
+  /** Carrying the gift sack (true until all gifts of this house are placed). */
+  sack: boolean;
+  /** Cookie speed boost active (art may add sparkle/speed lines). */
+  boosted: boolean;
+  /** Blink flag during post-bite invulnerability. */
+  invulnerable: boolean;
+}
+
+// ----------------------------------------------------------------- Dogs ----
+
+export type BreedId =
+  | 'yorkie'      // Yorkshire terrier — every country. Tiny, fast, LATCHES ON.
+  | 'labrador'    // USA — friendly-fast chaser, eats cookies it finds.
+  | 'bulldog'     // USA — sleeps, short furious charge when woken.
+  | 'lapphund'    // Finland — barks and wakes every dog in the room.
+  | 'spitz'       // Finland (Finnish Spitz) — fast zig-zag chaser.
+  | 'bernese'     // Switzerland — huge and slow, latches and drags hard.
+  | 'stbernard'   // Switzerland — huge, slow, wide bite.
+  | 'shiba'       // Japan — waits, then lightning lunge.
+  | 'akita'       // Japan — guards the tree, steady chaser.
+  | 'ridgeback'   // Vietnam (Phu Quoc ridgeback) — fastest, jumps over low furniture.
+  | 'chihuahua';  // Vietnam — tiny pack dog, latches like the yorkie.
+
+export type DogAnim = 'sleep' | 'idle' | 'walk' | 'run' | 'bark' | 'lunge' | 'latched' | 'tumble' | 'eat' | 'tug';
+
+/** Where on Santa a latched dog hangs. */
+export type LatchSpot = 'beard' | 'hat' | 'coat' | 'glove' | 'boot' | 'trousers';
+
+export interface DogPose {
+  breed: BreedId;
+  anim: DogAnim;
+  animT: number;
+  facing: -1 | 1;
+  away: boolean;
+  /** Height above floor (lunges, tumbling off Santa, ridgeback jumps). */
+  z: number;
+  /** Set while anim === 'latched'. The engine positions the dog at Santa; the
+   *  art draws it dangling by its teeth from this spot. */
+  latchSpot?: LatchSpot;
+  /** A ripped-off clothing piece carried in the mouth (trophy run / tug). */
+  carrying?: ClothingId;
+  /** Shows a "!" / "?" / "Zzz" bubble above the dog. */
+  bubble?: 'alert' | 'confused' | 'sleep';
+}
+
+// ------------------------------------------------------------ Countries ----
+
+export type CountryId = 'usa' | 'finland' | 'switzerland' | 'japan' | 'vietnam';
+export const COUNTRY_ORDER: readonly CountryId[] = ['usa', 'finland', 'switzerland', 'japan', 'vietnam'];
+export const HOUSES_PER_COUNTRY = 5;
+
+// --------------------------------------------------------------- Levels ----
+
+/** Furniture kinds. `solid` ones block movement; `low` ones can be jumped
+ *  over by Santa (and by the ridgeback). Footprints are in tiles. Art decides
+ *  the country-specific look (e.g. 'table' is a kotatsu in Japan). */
+export type FurnitureKind =
+  | 'fireplace'   // 2x1 solid — chimney entry AND exit
+  | 'tree'        // 2x2 solid — gifts go on the tiles around it
+  | 'sofa'        // 3x1 solid
+  | 'armchair'    // 1x1 solid
+  | 'table'       // 2x2 solid
+  | 'coffeetable' // 2x1 low
+  | 'bed'         // 2x3 solid
+  | 'bookshelf'   // 2x1 solid (tall)
+  | 'cabinet'     // 1x1 solid (tall)
+  | 'kitchen'     // 3x1 solid counter
+  | 'plant'       // 1x1 solid
+  | 'rug'         // any size, decoration only (drawn on the floor)
+  | 'dogbed'      // 1x1 decoration, dogs sleep on it
+  | 'toybox'      // 1x1 low
+  | 'lamp'        // 1x1 solid, casts a light pool
+  | 'special';    // 2x1 solid, the country's signature piece
+                  // (usa: TV, finland: sauna stove, switzerland: cuckoo clock,
+                  //  japan: kotatsu shrine shelf, vietnam: kumquat tree + scooter)
+
+export interface FurnitureDef {
+  kind: FurnitureKind;
+  /** Top-left tile. */
+  tx: number;
+  ty: number;
+  /** Footprint in tiles. */
+  w: number;
+  h: number;
+  /** Optional variant index for visual variety. */
+  variant?: number;
+}
+
+export type PickupKind = 'cookie' | ClothingId;
+
+export interface PickupDef {
+  kind: PickupKind;
+  tx: number;
+  ty: number;
+}
+
+export interface DogDef {
+  breed: BreedId;
+  tx: number;
+  ty: number;
+  /** Starts asleep (wakes on noise/proximity). */
+  asleep?: boolean;
+  /** Patrol waypoints in tiles; empty = stays near its spot. */
+  patrol?: Array<[number, number]>;
+}
+
+export type FloorKind = 'wood' | 'carpet' | 'tile' | 'tatami' | 'stone';
+
+export interface LevelDef {
+  /** e.g. "usa-1". */
+  id: string;
+  country: CountryId;
+  /** 1..5 within the country. */
+  house: number;
+  /** Shown on the rooftop card, e.g. "Maple Street 12". */
+  name: string;
+  /**
+   * The floor plan. One string per row, every row the same length.
+   *   '#' wall          '.' floor (default floor kind)
+   *   ',' second floor kind (e.g. carpet/tatami room)
+   *   '_' third floor kind (e.g. kitchen tile)
+   *   'D' doorway (floor; drawn with a door frame; walls on both sides)
+   *   ' ' outside the house (nothing drawn, not walkable)
+   * Furniture, dogs and pickups are placed separately, not in the grid.
+   */
+  grid: string[];
+  floors: { '.': FloorKind; ','?: FloorKind; '_'?: FloorKind };
+  furniture: FurnitureDef[];
+  dogs: DogDef[];
+  pickups: PickupDef[];
+  /** Gifts Santa must place under the tree in this house (1..4). */
+  gifts: number;
+}
+
+// ---------------------------------------------------------------- Audio ----
+
+export type SfxId =
+  // Santa
+  | 'santa_hoho' | 'santa_ouch' | 'santa_yelp' | 'santa_jump' | 'santa_land'
+  | 'santa_cheer' | 'santa_gameover' | 'santa_shh' | 'santa_munch' | 'santa_lostclothes'
+  // Dogs (the engine picks by breed size: small / medium / large)
+  | 'bark_small' | 'bark_medium' | 'bark_large' | 'growl_small' | 'growl_large'
+  | 'yap_yorkie' | 'whine' | 'snore' | 'bite' | 'rip' | 'dog_tumble' | 'pant' | 'howl'
+  // World
+  | 'gift_place' | 'cookie' | 'clothes_pickup' | 'chimney_down' | 'chimney_up'
+  | 'footstep' | 'sleigh_bells' | 'whoosh' | 'boost_start' | 'boost_end'
+  // UI
+  | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle';
+
+export type MusicId = 'menu' | CountryId | 'rooftop' | 'win';
+
+export interface AudioApi {
+  /** Call on the first user gesture (iOS needs this). Safe to call again. */
+  unlock(): Promise<void>;
+  /** Start loading the audio for a country in the background. */
+  preload(country: CountryId | 'core'): Promise<void>;
+  /** Play a one-shot. Several takes of a sound are picked at random. Missing
+   *  files must fail silently. */
+  play(id: SfxId, opts?: { volume?: number; rate?: number; pan?: number }): void;
+  /** Cross-fade to a looping music track. null = fade out. */
+  music(id: MusicId | null, opts?: { fadeMs?: number }): void;
+  /** 0..1 — raises music tension when dogs are chasing (e.g. low-pass off, tempo layer). */
+  setIntensity(v: number): void;
+  setMuted(muted: boolean): void;
+  isMuted(): boolean;
+}
+
+// ------------------------------------------------------------------ Art ----
+// All draw functions draw in WORLD UNITS with the context already translated
+// to the object's anchor. They must leave the context state as they found it
+// (save/restore). No allocations of canvases per frame: cache internally.
+
+export interface ArtApi {
+  /** Anchor: between the feet on the floor. Santa is about 1.5 tiles tall. */
+  drawSanta(ctx: CanvasRenderingContext2D, pose: SantaPose): void;
+  /** Anchor: under the dog's body centre on the floor. */
+  drawDog(ctx: CanvasRenderingContext2D, pose: DogPose): void;
+  /** Soft contact shadow under any character. r = radius in world units,
+   *  z = height (shadow shrinks and fades as z grows). */
+  drawShadow(ctx: CanvasRenderingContext2D, r: number, z: number): void;
+
+  /**
+   * Pre-render the static part of a level (floors, rugs, wall bases, door
+   * frames, floor decorations) into an offscreen canvas at `scale` pixels per
+   * world unit. Called once per level. Pixel (0,0) = world (0,0).
+   */
+  renderFloor(level: LevelDef, scale: number): HTMLCanvasElement | OffscreenCanvas;
+  /**
+   * Draw one piece of furniture. Anchor: top-left of its footprint. It may
+   * draw above the footprint (tall things). The engine y-sorts furniture with
+   * characters by the bottom edge of the footprint.
+   * `t` = level time in seconds (twinkling tree lights, fire flicker).
+   */
+  drawFurniture(ctx: CanvasRenderingContext2D, f: FurnitureDef, country: CountryId, t: number): void;
+  /**
+   * Draw the wall segment of tile (tx,ty) that stands ABOVE the floor (3/4
+   * view: north walls show their face, with wallpaper/windows per country).
+   * Anchor: top-left of the tile. `neighbours` tells which sides are also wall.
+   */
+  drawWall(
+    ctx: CanvasRenderingContext2D,
+    country: CountryId,
+    tx: number,
+    ty: number,
+    neighbours: { n: boolean; e: boolean; s: boolean; w: boolean },
+  ): void;
+  /** Anchor: centre of the item on the floor. Bobbing/glow from `t`. */
+  drawPickup(ctx: CanvasRenderingContext2D, kind: PickupKind, t: number): void;
+  /** A placed gift under the tree. `variant` picks wrapping colours. */
+  drawGift(ctx: CanvasRenderingContext2D, variant: number): void;
+  /** A ripped-off clothing piece flying / lying on the floor. `rot` in radians. */
+  drawClothing(ctx: CanvasRenderingContext2D, id: ClothingId, rot: number): void;
+
+  /**
+   * Full-screen illustrated scenes, drawn in CSS pixels (w x h), no camera.
+   *  - 'title'    : the title picture (logo "Pukki ja Piskit", Santa, yorkies)
+   *  - 'rooftop'  : country skyline at night, sleigh on the roof, the chimney;
+   *                 used between houses. p = 0..1 progress of Santa hopping
+   *                 into (or out of) the chimney.
+   *  - 'gameover' : Santa in trunks and sleeveless shirt, dogs with trophies
+   *  - 'win'      : sleigh flying past the moon
+   */
+  drawScene(
+    ctx: CanvasRenderingContext2D,
+    scene: 'title' | 'rooftop' | 'gameover' | 'win',
+    w: number,
+    h: number,
+    t: number,
+    opts?: { country?: CountryId; p?: number; wearing?: Record<ClothingId, boolean> },
+  ): void;
+
+  /** HUD icon for a clothing piece (worn = full colour, lost = grey ghost).
+   *  Draws inside a size x size box, anchor top-left. */
+  drawClothingIcon(ctx: CanvasRenderingContext2D, id: ClothingId, worn: boolean, size: number): void;
+  /** Small flag / emblem for a country, inside a size x size box. */
+  drawCountryBadge(ctx: CanvasRenderingContext2D, country: CountryId, size: number): void;
+
+  /** Night-time ambience overlay colours per country (the engine draws a
+   *  darkness layer with light pools around lamps, the tree and the fire). */
+  ambience(country: CountryId): { darkness: string; lightWarm: string; accent: string };
+}
