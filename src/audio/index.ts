@@ -79,6 +79,16 @@ const voices = new Set<Voice>();
 const lastPlayed = new Map<SfxId, number>();
 const lastTake = new Map<string, string>();
 
+/** iPhone: with the ring/silent switch on silent, Safari mutes Web Audio unless
+ *  the page declares itself a media player (Safari 16.4+). */
+function playThroughSilentSwitch(): void {
+  try {
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== 'playback') session.type = 'playback';
+  } catch { /* older browsers */ }
+}
+playThroughSilentSwitch();
+
 function readMuted(): boolean {
   try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; }
 }
@@ -345,6 +355,7 @@ export const audio: GameAudio = {
     const c = getCtx();
     if (!c) return;
     unlocked = true;
+    playThroughSilentSwitch();
     try {
       // Safari only opens the output when a source starts inside the gesture.
       const s = c.createBufferSource();
