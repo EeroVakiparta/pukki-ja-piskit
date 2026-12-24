@@ -275,7 +275,6 @@ export const FINLAND: LevelDef[] = [
           put('bed', 1, 4), put('lamp', 4, 4), put('bed', 11, 3), put('bookshelf', 9, 3), put('lamp', 12, 6),
           put('toybox', 3, 1), put('cabinet', 12, 1), put('plant', 8, 10), put('toybox', 1, 10), put('toybox', 9, 9),
         ],
-        dogs: [asleep('yorkie', 2, 8)],
         pickups: [item('boots', 6, 1), item('cookie', 8, 4)],
       }),
     ],
