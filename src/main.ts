@@ -8,7 +8,9 @@ import { Ui } from './game/ui';
 import { LEVELS } from './levels';
 import { DEMO } from './levels/demo';
 import { validateAll } from './levels/validate';
-import { devGod, initDev } from './dev';
+import { devAdult, devGod, initDev } from './dev';
+import { MOM } from './game/config';
+import { TILE } from './types';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -31,6 +33,12 @@ function report(text: string) {
   pre.textContent = text;
   document.body.append(pre);
 }
+
+// Adult mode (dev menu only): a much more aggressive mum.
+if (devAdult()) Object.assign(MOM, {
+  run: 3.4 * TILE * 1.04, see: 9, fov: 170, hear: 4.5,
+  spot: 0.35, hug: 3, loose: 1.2, dizzy: 1.5, lose: 12, calm: 3, slow: 0.4,
+});
 
 const screen: Screen = { w: 0, h: 0, dpr: 1 };
 const ins: Insets = { top: 0, bottom: 0 };

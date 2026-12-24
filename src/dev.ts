@@ -7,6 +7,7 @@ import type { LevelDef } from './types';
 
 const ON = 'pukki.dev';
 const GOD = 'pukki.dev.god';
+const ADULT = 'pukki.dev.adult';
 
 function get(key: string): boolean {
   try { return localStorage.getItem(key) === '1'; } catch { return false; }
@@ -17,11 +18,14 @@ function set(key: string, v: boolean): void {
 
 const q = new URLSearchParams(location.search);
 if (q.get('dev') === '1') set(ON, true);
-if (q.get('dev') === '0') { set(ON, false); set(GOD, false); }
+if (q.get('dev') === '0') { set(ON, false); set(GOD, false); set(ADULT, false); }
 
 export const devOn = (): boolean => get(ON);
 /** God mode from the dev menu (the ?god=1 flag still works on its own). */
 export const devGod = (): boolean => devOn() && get(GOD);
+
+/** Adult mode: the mum is far more aggressive. Dev menu only for now. */
+export const devAdult = (): boolean => devOn() && get(ADULT);
 
 function go(params: Record<string, string | null>): void {
   const u = new URL(location.href);
@@ -63,6 +67,11 @@ function buildMenu(levels: LevelDef[], extra: LevelDef[]): HTMLElement {
   panel.append(god);
   panel.append(el('div', 'dev-note', 'God mode: dogs still bite, but no clothes are lost. Changing it reloads the page.'));
 
+  const adult = el('button', 'dev-toggle' + (get(ADULT) ? ' on' : ''), `Adult mode: ${get(ADULT) ? 'ON' : 'off'}`);
+  adult.addEventListener('click', () => { set(ADULT, !get(ADULT)); go({}); });
+  panel.append(adult);
+  panel.append(el('div', 'dev-note', 'Adult mode: the mum runs faster than Santa, sees and hears much further, grabs sooner and is harder to shake off. She is in the Test house, Finland 4 and Japan 3.'));
+
   const full = el('button', 'dev-toggle', 'Play the whole game from the title');
   full.addEventListener('click', () => go({ level: null }));
   panel.append(full);
@@ -87,7 +96,7 @@ function buildMenu(levels: LevelDef[], extra: LevelDef[]): HTMLElement {
   if (extra.length) section('Test', extra);
 
   const off = el('button', 'dev-off', 'Turn development mode off');
-  off.addEventListener('click', () => { set(ON, false); set(GOD, false); go({ level: null, god: null }); });
+  off.addEventListener('click', () => { set(ON, false); set(GOD, false); set(ADULT, false); go({ level: null, god: null }); });
   panel.append(off);
   return wrap;
 }
@@ -103,7 +112,7 @@ export function initDev(levels: LevelDef[], extra: LevelDef[]): void {
   }, { capture: true });
 
   if (!devOn()) return;
-  const tab = el('button', 'dev-tab', get(GOD) ? 'DEV · GOD' : 'DEV');
+  const tab = el('button', 'dev-tab', ['DEV', get(GOD) ? 'GOD' : '', get(ADULT) ? '18+' : ''].filter(Boolean).join(' · '));
   const stop = (e: Event) => e.stopPropagation();
   for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend']) tab.addEventListener(ev, stop);
   tab.addEventListener('click', () => {
