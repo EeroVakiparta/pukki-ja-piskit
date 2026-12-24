@@ -1,10 +1,10 @@
 // Dog brains: senses, state machine, breed tricks.
 import { PLATFORM_Z, TILE, type LatchSpot, type StoreyPos } from '../types';
-import { AKITA_LEASH, DOOR, FAR, TRAVEL, BULLDOG, LABRADOR_COOKIE, LATCH, LEAPERS, MAX_ATTACKERS, PAWS, PERCH, SANTA, SPOT_CLOTHING, TROPHY, TUMBLE, WAKE, barkSfx, growlSfx } from './config';
+import { AKITA_LEASH, DOOR, FAR, TRAVEL, BULLDOG, LABRADOR_COOKIE, LATCH, LEAPERS, MAX_ATTACKERS, PAWS, PERCH, SANTA, SPOT_CLOTHING, TROPHY, TUMBLE, WAKE, YAP, barkSfx, growlSfx } from './config';
 import type { Dog } from './dog';
-import { openTime, setDoor, tileRect } from './doors';
+import { setDoor, tileRect } from './doors';
 import { rouse } from './far';
-import { updateMom } from './mom';
+import { hearYaps, updateMom } from './mom';
 import { DOOR as SHUT, IN_LIFT, NO_STAIRS, OVER_LOW, OVER_PLAT, centre, rectDist, toTile } from './house';
 import { findPath, lineWalkable, smoothPath } from './pathfinding';
 import { biteSanta } from './santa';
@@ -27,11 +27,12 @@ export function updateDogs(w: World, dt: number) {
 
 function updateDog(w: World, d: Dog, dt: number) {
   d.t += dt; d.animT += dt;
-  d.cd -= dt; d.barkT -= dt; d.calm -= dt; d.roused -= dt;
+  d.cd -= dt; d.barkT -= dt; d.calm -= dt; d.roused -= dt; d.puzzled -= dt;
   d.moving = false; d.speed = 0;
   sense(w, d, dt);
   const s = w.santa;
   const dist = Math.hypot(s.x - d.x, s.y - d.y);
+  if (d.b.attack === 'bark' && d.state === 'chase') d.set('yap');
 
   switch (d.state) {
     case 'sleep':
@@ -50,6 +51,7 @@ function updateDog(w: World, d: Dog, dt: number) {
       break;
     case 'alert': alert(w, d, dt); break;
     case 'chase': chase(w, d, dt, dist); break;
+    case 'yap': yap(w, d, dt, dist); break;
     case 'windup': windup(w, d, dt, dist); break;
     case 'lunge': lunge(w, d, dt); break;
     case 'recover':
@@ -106,7 +108,7 @@ function sense(w: World, d: Dog, dt: number) {
   const dx = s.x - d.x, dy = s.y - d.y, dist = Math.hypot(dx, dy);
   d.senseT -= dt;
   if (d.senseT <= 0) { d.senseT = 0.07; d.los = dist < 9 * TILE && w.house.lineOfSight(d.x, d.y, s.x, s.y); }
-  const hot = d.hunting || d.state === 'search';
+  const hot = d.hunting || d.state === 'search' || d.state === 'yap';
   d.sees = d.state !== 'sleep' && d.los && dist < d.b.see * TILE * (hot ? 1.3 : 1) &&
     (hot || dist < 44 || Math.abs(angDiff(Math.atan2(dy, dx), d.dir)) < (d.b.fov * Math.PI) / 360);
   const same = d.los || w.house.sameRoom(d.x, d.y, s.x, s.y);
@@ -114,6 +116,7 @@ function sense(w: World, d: Dog, dt: number) {
   if (w.hidden) { d.sees = d.hears = d.los = false; return; }
   if (w.phase !== 'play' || w.time < 1.2) d.sees = d.hears = false;
   if (d.sees || d.hears) { d.lastSeen.x = s.x; d.lastSeen.y = s.y; d.lostT = 0; } else d.lostT += dt;
+  d.quietT = d.sees ? 0 : d.quietT + dt;
 }
 
 /** Fills the awareness meter while calm; at 1 the dog has spotted Santa. */
@@ -136,7 +139,7 @@ function notice(w: World, d: Dog, dt: number, dist: number) {
 
 function startAlert(w: World, d: Dog) {
   d.set('alert'); d.aware = 1; d.lostT = 0;
-  d.burst = BULLDOG.burst; d.rest = 0;
+  d.burst = BULLDOG.burst; d.rest = 0; d.quietT = 0;
   w.fx.ring(d.x, d.y, 46, '#ff8a5c');
   w.sfx(barkSfx(d.def.breed), d.x, d.y, 1, 0.15);
   if (d.def.breed === 'chihuahua') for (const o of w.dogs) if (o !== d && o.def.breed === 'chihuahua') wake(w, o, d, 6);
@@ -148,7 +151,7 @@ function wake(w: World, o: Dog, by: Dog, tiles: number) {
   const dist = Math.hypot(o.x - by.x, o.y - by.y);
   if (dist > tiles * TILE || !w.house.sameRoom(o.x, o.y, by.x, by.y)) return;
   o.lastSeen.x = by.lastSeen.x; o.lastSeen.y = by.lastSeen.y; o.calm = 0;
-  w.later(0.25 + dist / 900, () => { if (o.storey === w.storey && !w.hidden && !o.hunting && o.state !== 'trophy') { startAlert(w, o); } });
+  w.later(0.25 + dist / 900, () => { if (o.storey === w.storey && !w.hidden && !o.hunting && o.state !== 'trophy' && o.state !== 'yap') { startAlert(w, o); } });
 }
 
 export function giveUp(d: Dog) { d.set('return'); d.aware = 0; d.goal = null; d.path = []; }
@@ -188,15 +191,22 @@ function door(w: World, d: Dog, dt: number) {
   const o = d.door;
   brake(d, dt, 14);
   if (!o || o.want || (d.sees && lineWalkable(w.house, d.x, d.y, w.santa.x, w.santa.y, bodyR(d)))) { d.set(d.before); d.lostT = 0; d.path = []; d.pathT = 0; return; }
-  const need = openTime(w, d), small = need === Infinity, r = tileRect(o), x = (r.x0 + r.x1) / 2, y = (r.y0 + r.y1) / 2;
+  const smart = d.b.opensDoors, r = tileRect(o), x = (r.x0 + r.x1) / 2, y = (r.y0 + r.y1) / 2;
   d.dir = o.axis === 'h' ? (d.y < y ? Math.PI / 2 : -Math.PI / 2) : d.x < x ? 0 : Math.PI;
   d.facing = x > d.x + 4 ? 1 : x < d.x - 4 ? -1 : d.facing;
-  if (small) { o.shake = Math.max(o.shake, 0.45); w.sfx('door_scratch', d.x, d.y, 0.7, 0.8); }
-  else if (d.hop <= 0) { d.hop = 0.42; o.shake = 1; w.sfx('door_locked_thud', d.x, d.y, 0.9, 0.2); }
+  if (d.t <= dt) d.tries = 0;
+  if (!smart) { o.shake = Math.max(o.shake, 0.45); w.sfx('door_scratch', d.x, d.y, 0.7, 0.8); }
   if (d.barkT <= 0) { d.barkT = rand(0.9, 1.8); w.sfx(barkSfx(d.def.breed), d.x, d.y, 0.7, 0.2); }
-  if (small ? d.t > DOOR.giveUp : d.t >= need) {
-    if (small) { d.calm = 1.5; giveUp(d); }
-    else { setDoor(w, o, true, d.before === 'chase' ? 'bang' : 'quiet'); d.set(d.before); d.lostT = 0; d.path = []; d.pathT = 0; }
+  if (smart ? d.before === 'chase' && d.quietT > DOOR.tryQuit : d.t > DOOR.giveUp) { d.calm = 1.5; giveUp(d); return; }
+  if (!smart || d.t < (d.b.firstTry ?? DOOR.firstTry) + d.tries * DOOR.tryEvery) return;
+  d.tries++;
+  if (rand(0, 1) < DOOR.tryChance) {
+    w.cleverDog(o); setDoor(w, o, true, d.before === 'chase' ? 'bang' : 'quiet');
+    d.set(d.before); d.lostT = 0; d.path = []; d.pathT = 0;
+  } else {
+    // A rattle, a scratch and a puzzled look: the player can hear the next try coming.
+    o.shake = 1; d.hop = 0.42; d.puzzled = 0.6;
+    w.sfx('door_scratch', d.x, d.y, 1);
   }
 }
 
@@ -310,6 +320,38 @@ function chase(w: World, d: Dog, dt: number, dist: number) {
     if (lineWalkable(w.house, d.x, d.y, ox, oy, 14)) { tx = ox; ty = oy; }
   }
   if (move(w, d, tx, ty, speed, dt) && !d.sees && !d.hears) d.set('search');
+}
+
+/** All bark, no bite: stays out of reach, follows him and tells the whole house. */
+function yap(w: World, d: Dog, dt: number, dist: number) {
+  const s = w.santa;
+  // A shut door between them, or nothing to see for a while: quiet again.
+  if (w.hidden || d.quietT > YAP.quiet || (!d.los && !w.house.connected(d.x, d.y, s.x, s.y))) { d.calm = YAP.calm; giveUp(d); return; }
+  const a = Math.atan2(s.y - d.y, s.x - d.x);
+  if (!d.los || dist > YAP.keep + YAP.slack) move(w, d, d.lastSeen.x, d.lastSeen.y, d.b.run * (dist > 2.5 * TILE ? 1 : 0.7), dt);
+  else if (dist < YAP.keep - YAP.slack) {
+    // Backs off, along the wall if there is one behind it.
+    const go = [0, 0.7, -0.7, 1.4, -1.4].find((o) => w.house.circleFree(d.x - Math.cos(a + o) * 26, d.y - Math.sin(a + o) * 26, bodyR(d)));
+    d.path = [];
+    if (go === undefined) brake(d, dt); else steer(d, -Math.cos(a + go), -Math.sin(a + go), d.b.run * 0.85, dt);
+  } else brake(d, dt);
+  if (d.los) d.dir = a;
+  if (d.barkT > 0) return;
+  d.barkT = rand(YAP.gap[0], YAP.gap[1]); if (d.hop <= 0) d.hop = 0.3;
+  w.sfx(barkSfx(d.def.breed), d.x, d.y, 0.8);
+  if (d.sees) callAll(w, d);
+}
+
+/** Sleepers in earshot stir with every yap; everybody awake comes to see what it is about. */
+function callAll(w: World, by: Dog) {
+  for (const o of w.dogs) {
+    if (o === by || o.calm > 0 || (o.state !== 'sleep' && o.state !== 'idle' && o.state !== 'return')) continue;
+    if (Math.hypot(o.x - by.x, o.y - by.y) > (YAP.carry * o.b.hear) / 5 || !w.house.connected(o.x, o.y, by.x, by.y)) continue;
+    if (o.state === 'sleep') { o.aware = Math.min(1, o.aware + YAP.wake * WAKE.rate); if (o.aware < 1) continue; }
+    o.lastSeen.x = by.x; o.lastSeen.y = by.y; o.goal = null; o.path = []; o.roused = FAR.roused;
+    o.set('search');
+  }
+  hearYaps(w, by.x, by.y);
 }
 
 function crouch(w: World, d: Dog, leap = false) {
@@ -541,7 +583,7 @@ export function move(w: World, d: Dog, tx: number, ty: number, speed: number, dt
     else {
       // Closed doors: worth a detour, but a dog that can open them goes through. A
       // hunter that cannot still runs up to the door and scratches at it.
-      const can = d.state !== 'idle' && d.state !== 'trophy' && d.state !== 'foot' && openTime(w, d) < Infinity;
+      const can = d.state !== 'idle' && d.state !== 'trophy' && d.state !== 'foot' && d.b.opensDoors;
       let p = findPath(w.house, d.x, d.y, tx, ty, { low, door: can ? DOOR.cost : undefined });
       if (!p && d.state === 'chase') p = findPath(w.house, d.x, d.y, tx, ty, { low, door: DOOR.cost });
       if (!p) { brake(d, dt); return true; }

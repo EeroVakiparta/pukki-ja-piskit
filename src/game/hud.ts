@@ -1,7 +1,6 @@
 // In-house HUD, in CSS pixels: clothes, gifts, house number, pause, stick, jump, arrows.
-import { CLOTHING, COUNTRY_ORDER, HOUSES_PER_COUNTRY, type ClothingId, type CountryId } from '../types';
+import { CLOTHING, type ClothingId, type CountryId } from '../types';
 import { art } from '../art';
-import { TOTAL_HOUSES } from './config';
 import { STICK_R, type Input } from './input';
 import type { Renderer, Screen } from './render';
 import { CREAM, GOLD, INK, type Ui } from './ui';
@@ -10,7 +9,6 @@ import { clamp } from './util';
 import type { World } from './world';
 
 export interface Insets { top: number; bottom: number }
-export const houseNumber = (c: CountryId, house: number) => COUNTRY_ORDER.indexOf(c) * HOUSES_PER_COUNTRY + house;
 
 /** HUD icons are drawn once per size and state. */
 const cache = new Map<string, HTMLCanvasElement>();
@@ -39,13 +37,27 @@ function giftIcon(c: CanvasRenderingContext2D, x: number, y: number, sc: number,
   c.save(); c.translate(x, y); c.scale(sc, sc); art.drawGift(c, v); c.restore();
 }
 
-export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, total: number, ins: Insets, hint: string | null, t: number) {
+/** What Santa just said, in a bubble with its tail on him. */
+function drawSpeech(ui: Ui, s: Screen, at: { x: number; y: number }, say: { text: string; t: number }) {
+  const c = ui.ctx, k = Math.min(1, say.t / 0.15) * Math.min(1, (2.4 - say.t) / 0.2), h = 38;
+  ui.text('', 0, 0, 19, { stroke: null });
+  const w = c.measureText(say.text).width + 30, x = clamp(at.x, w / 2 + 8, s.w - w / 2 - 8);
+  c.save(); c.translate(at.x, at.y); c.scale(Math.max(0.01, k), Math.max(0.01, k)); c.translate(x - at.x, 0);
+  const tx = at.x - x;
+  c.beginPath(); c.moveTo(tx - 9, -14); c.lineTo(tx, 4); c.lineTo(tx + 9, -14); c.closePath(); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.lineJoin = 'round'; c.stroke();
+  ui.round(-w / 2, -12 - h, w, h, 16, '#fff');
+  c.fillStyle = '#fff'; c.fillRect(tx - 7, -16, 14, 4);
+  ui.text(say.text, 0, -12 - h / 2 + 1, 19, { color: INK, stroke: null });
+  c.restore();
+}
+
+export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, total: number, ins: Insets, hint: string | null, t: number, place: string) {
   const c = ui.ctx, top = ins.top + 10, L = w.level;
 
   // Row 1: country + house, gifts, pause
   ui.round(10, top, 92, 40, 20, 'rgba(255,246,227,0.92)');
   drawBadge(ui, s, L.country, 15, top + 5, 30);
-  ui.text(L.id === 'demo' ? 'Test' : `${houseNumber(L.country, L.house)}/${TOTAL_HOUSES}`, 72, top + 21, 16, { color: INK, stroke: null });
+  ui.text(place, 72, top + 21, 16, { color: INK, stroke: null, max: 50 });
 
   const gx = s.w / 2 - 66;
   ui.round(gx, top, 132, 40, 20, 'rgba(255,246,227,0.92)');
@@ -63,6 +75,7 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
   ui.round(s.w / 2 - 121, top + 46, 242, 40, 20, 'rgba(255,246,227,0.8)', INK, 2.5);
   drawClothes(ui, s, w.santa.wearing, s.w / 2, top + 49, 34, lost);
 
+  if (w.speech && w.phase === 'play') drawSpeech(ui, s, r.toScreen(w.santa.x, w.santa.y - 118 - w.santa.z), w.speech);
   if (L.storeys.length > 1) drawStoreys(ui, w, 10, top + 150, t);
 
   const hug = w.hugged, hang = w.santa.latched.length > 0 || hug;

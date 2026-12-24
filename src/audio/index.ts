@@ -4,10 +4,16 @@
 import type { AudioApi, ClothingId, CountryId, MusicId, SfxId } from '../types';
 import { MUSIC, SFX, type Lang, type SfxTake } from './manifest';
 
+/** What `variant` can pick: a garment for santa_lostclothes, 'boy' for the child's
+ *  herder_spot line, 'first' for a single stroke of clock_midnight. */
+export type SfxVariant = ClothingId | 'boy' | 'first';
+
 /** play() also takes `variant`. For 'santa_lostclothes' pass the lost ClothingId and
  *  Santa names the piece ("My beard!"). Without it he uses a line that fits any piece. */
 export interface GameAudio extends AudioApi {
-  play(id: SfxId, opts?: { volume?: number; rate?: number; pan?: number; variant?: ClothingId }): void;
+  play(id: SfxId, opts?: { volume?: number; rate?: number; pan?: number; variant?: SfxVariant }): void;
+  /** 'bonus' = sounds of the bonus houses and Grinch night. */
+  preload(what: CountryId | 'core' | 'bonus'): Promise<void>;
 }
 
 const MUTE_KEY = 'pukki.muted';
@@ -55,6 +61,23 @@ const RULES: Partial<Record<SfxId, Partial<Rule>>> = {
   // Two voices, so a repeat can overlap the end of the previous hum.
   elevator_move: { voices: 2, gapMs: 600 },
   stairs_steps: { voices: 1, gapMs: 350 },
+  // Santa's voice is in these, so they share his one mouth.
+  trap_slide: { group: 'santa', gapMs: 600 },
+  trap_hot: { group: 'santa', gapMs: 600 },
+  trap_spider: { group: 'santa', gapMs: 600 },
+  grinch_laugh: { group: 'santa', gapMs: 1500 },
+  trap_crash: { voices: 2, gapMs: 200 },
+  trap_paint: { voices: 2, gapMs: 150 },
+  clock_midnight: { voices: 1, gapMs: 500 },
+  tree_fall: { voices: 1, gapMs: 1000 },
+  pet_coo: { voices: 2, gapMs: 300 },
+  pet_split: { voices: 3, gapMs: 80 },
+  pet_turn: { voices: 3, gapMs: 150 },
+  biter_cackle: { voices: 3, gapMs: 200 },
+  biter_hiss: { voices: 2, gapMs: 150 },
+  herder_spot: { voices: 2, gapMs: 1200 },
+  herder_grab: { voices: 1, gapMs: 1000 },
+  herder_lost: { voices: 1, gapMs: 1500 },
   mom_spot: { gapMs: 2500 },
   mom_grab: { gapMs: 1000 },
   mom_lost: { gapMs: 1500 },
@@ -372,6 +395,10 @@ function startSfx(id: SfxId, buf: AudioBuffer, o: { volume?: number; rate?: numb
   src.start();
 }
 
+function loadBonus(): Promise<unknown> {
+  return Promise.all(Object.values(SFX).flatMap((e) => e.takes).filter((t) => t.group === 'bonus').map((t) => load(t.url)));
+}
+
 function loadVoices(l: Lang): Promise<unknown> {
   const urls = Object.values(SFX).flatMap((e) => e.takes).filter((t) => t.lang === l).map((t) => t.url);
   return Promise.all(urls.map((u) => load(u)));
@@ -396,11 +423,13 @@ export const audio: GameAudio = {
     } catch { /* stays silent */ }
   },
 
-  async preload(what: CountryId | 'core') {
+  async preload(what: CountryId | 'core' | 'bonus') {
     const jobs: Promise<unknown>[] = [];
     if (what === 'core') {
-      for (const e of Object.values(SFX)) for (const t of e.takes) if (!t.lang) jobs.push(load(t.url));
+      for (const e of Object.values(SFX)) for (const t of e.takes) if (!t.lang && !t.group) jobs.push(load(t.url));
       jobs.push(loadMusic('menu'), loadMusic('rooftop'));
+    } else if (what === 'bonus') {
+      jobs.push(loadBonus());
     } else {
       jobs.push(loadMusic(what), loadVoices(LANG[what]));
     }

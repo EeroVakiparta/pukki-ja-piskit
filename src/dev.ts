@@ -7,7 +7,7 @@ import type { LevelDef } from './types';
 
 const ON = 'pukki.dev';
 const GOD = 'pukki.dev.god';
-const HARD = 'pukki.dev.hardcore';
+const HARD = 'pukki.dev.diehard';
 const NO_INTROS = 'pukki.dev.nointros';
 
 function get(key: string): boolean {
@@ -27,8 +27,8 @@ export const devOn = (): boolean => get(ON);
 /** God mode from the dev menu (the ?god=1 flag still works on its own). */
 export const devGod = (): boolean => devOn() && get(GOD);
 
-/** Hardcore mode: harder dogs and mum (HARDCORE in game/config.ts). Dev menu only for now. */
-export const devHardcore = (): boolean => devOn() && get(HARD);
+/** Die Hard mode: harder dogs and mum, one more house (DIEHARD in game/config.ts). Dev menu only for now. */
+export const devDieHard = (): boolean => devOn() && get(HARD);
 /** Leaves out the pages that introduce new breeds. */
 export const devSkipIntros = (): boolean => devOn() && get(NO_INTROS);
 
@@ -52,7 +52,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
   return e;
 }
 
-function buildMenu(levels: LevelDef[], extra: LevelDef[]): HTMLElement {
+function buildMenu(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): HTMLElement {
   const current = q.get('level');
   const wrap = el('div', 'dev-menu');
   const panel = el('div', 'dev-panel');
@@ -72,10 +72,10 @@ function buildMenu(levels: LevelDef[], extra: LevelDef[]): HTMLElement {
   panel.append(god);
   panel.append(el('div', 'dev-note', 'God mode: dogs still bite, but no clothes are lost. Changing it reloads the page.'));
 
-  const hard = el('button', 'dev-toggle' + (get(HARD) ? ' on' : ''), `Hardcore mode: ${get(HARD) ? 'ON' : 'off'}`);
+  const hard = el('button', 'dev-toggle' + (get(HARD) ? ' on' : ''), `Die Hard mode: ${get(HARD) ? 'ON' : 'off'}`);
   hard.addEventListener('click', () => { set(HARD, !get(HARD)); go({}); });
   panel.append(hard);
-  panel.append(el('div', 'dev-note', 'Hardcore mode: dogs run faster, see and hear further, wake easily, rip sooner and open doors faster. Cookies last shorter and only one piece of clothing can be found per house. The mum outruns Santa (she is in the Test house, Finland 4 and Japan 3).'));
+  panel.append(el('div', 'dev-note', 'Die Hard mode: dogs run faster, see and hear further, wake easily, rip sooner and open doors faster. Cookies last shorter and only one piece of clothing can be found per house. The mum outruns Santa (she is in the Test house, Finland 4 and Japan 3). A bonus house ends the USA.'));
 
   const intros = el('button', 'dev-toggle' + (get(NO_INTROS) ? ' on' : ''), `Skip dog intros: ${get(NO_INTROS) ? 'ON' : 'off'}`);
   intros.addEventListener('click', () => { set(NO_INTROS, !get(NO_INTROS)); go({}); });
@@ -102,6 +102,7 @@ function buildMenu(levels: LevelDef[], extra: LevelDef[]): HTMLElement {
     panel.append(row);
   };
   for (const [c, list] of groups) section(COUNTRY_NAMES[c] ?? c, list);
+  if (bonus.length) section('Die Hard bonus', bonus);
   if (extra.length) section('Test', extra);
 
   const off = el('button', 'dev-off', 'Turn development mode off');
@@ -110,7 +111,7 @@ function buildMenu(levels: LevelDef[], extra: LevelDef[]): HTMLElement {
   return wrap;
 }
 
-export function initDev(levels: LevelDef[], extra: LevelDef[]): void {
+export function initDev(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): void {
   // Hidden switch: five quick taps in the top-left corner.
   let taps: number[] = [];
   window.addEventListener('pointerdown', (e) => {
@@ -121,12 +122,12 @@ export function initDev(levels: LevelDef[], extra: LevelDef[]): void {
   }, { capture: true });
 
   if (!devOn()) return;
-  const tab = el('button', 'dev-tab', ['DEV', get(GOD) ? 'GOD' : '', get(HARD) ? 'HARD' : ''].filter(Boolean).join(' · '));
+  const tab = el('button', 'dev-tab', ['DEV', get(GOD) ? 'GOD' : '', get(HARD) ? 'DIE HARD' : ''].filter(Boolean).join(' · '));
   const stop = (e: Event) => e.stopPropagation();
   for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend']) tab.addEventListener(ev, stop);
   tab.addEventListener('click', () => {
     if (document.querySelector('.dev-menu')) return;
-    const menu = buildMenu(levels, extra);
+    const menu = buildMenu(levels, bonus, extra);
     for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown']) menu.addEventListener(ev, stop);
     document.body.append(menu);
   });

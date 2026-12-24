@@ -7,7 +7,9 @@ export type DogState =
   | 'sleep' | 'idle' | 'alert' | 'chase' | 'windup' | 'lunge' | 'recover'
   | 'scramble' | 'mount' | 'paws' | 'latched' | 'tumble' | 'trophy' | 'fetch' | 'eat' | 'search' | 'return'
   /** Working on a closed door; barking where Santa left the storey. */
-  | 'door' | 'foot';
+  | 'door' | 'foot'
+  /** Following him at a safe distance, barking all the time. */
+  | 'yap';
 
 /** Plain data; the behaviour lives in dogs.ts. */
 export class Dog {
@@ -35,6 +37,10 @@ export class Dog {
   moving = false; speed = 0;
   // Breed tricks
   burst = 0; rest = 0; bursts = 0; weave = rand(0, 6); howled = false;
+  /** Seconds since it last saw him. */
+  quietT = 0;
+  /** Goes at the closed door so far, and time left of the "?" after a failed one. */
+  tries = 0; puzzled = 0;
   cookie = -1;
   // Furniture: up = on top of a platform, leap = this lunge goes up there
   up = false; leap = false; z0 = 0; hop = 0; siege: Pt | null = null; siegeT = 0;
@@ -70,12 +76,13 @@ export class Dog {
       case 'sleep': p.anim = 'sleep'; p.bubble = this.aware > 0.35 ? 'confused' : 'sleep'; break;
       case 'alert': p.anim = 'bark'; p.bubble = 'alert'; break;
       case 'scramble': case 'paws': case 'windup': p.anim = 'bark'; p.bubble = 'alert'; break;
-      case 'door': p.anim = this.moving ? run : 'bark'; if (this.before === 'chase') p.bubble = 'alert'; break;
+      case 'door': p.anim = this.moving ? run : 'bark'; if (this.puzzled > 0) p.bubble = 'confused'; else if (this.before === 'chase') p.bubble = 'alert'; break;
       case 'mount': case 'lunge': p.anim = 'lunge'; break;
       case 'latched':
         if (this.b.size === 'small') { p.anim = 'latched'; p.latchSpot = this.spot; } else { p.anim = 'tug'; p.carrying = this.piece; }
         break;
       case 'tumble': p.anim = 'tumble'; if (this.t > 0.5) p.bubble = 'confused'; break;
+      case 'yap': p.anim = this.moving && this.hop <= 0 ? run : 'bark'; p.bubble = 'alert'; break;
       case 'eat': p.anim = 'eat'; break;
       case 'search': p.anim = this.moving ? run : 'idle'; p.bubble = 'confused'; break;
       default:

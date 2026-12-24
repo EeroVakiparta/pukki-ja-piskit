@@ -2,7 +2,6 @@
 import { TILE, type BreedId, type ClothingId, type LatchSpot, type SfxId } from '../types';
 
 export const STEP = 1 / 120;
-export const TOTAL_HOUSES = 25;
 
 export const SANTA = {
   r: 17,
@@ -59,9 +58,12 @@ export const DOOR = {
   queue: 0.9,
   /** How loud, on the scale where running is 1. */
   noise: 0.95, quietNoise: 0.35,
-  /** Seconds a dog needs to get a closed door open. */
-  labrador: 1, large: 1.5, medium: 3, sliding: 1.5,
-  /** Small dogs scratch this long, then go home. */
+  /** A smart dog paws at a closed door: seconds to its first try, then one more
+   *  every `tryEvery`, each with this chance to work. */
+  firstTry: 2, tryEvery: 1, tryChance: 0.5,
+  /** ...until it has not seen Santa for this long. */
+  tryQuit: 6,
+  /** Dogs that cannot open doors scratch this long, then go home. */
   giveUp: 4,
   /** A closed door on the way costs a dog as much as this many tiles. */
   cost: 5,
@@ -113,7 +115,12 @@ export interface Breed {
   fov: number;
   /** Distance (tiles) at which a RUNNING Santa is heard. */
   hear: number;
-  attack: 'bite' | 'latch';
+  /** 'bark' = never touches him, only makes noise. */
+  attack: 'bite' | 'latch' | 'bark';
+  /** Smart enough to open a closed door (see DOOR.tryChance)... */
+  opensDoors: boolean;
+  /** ...and its own time to the first try. */
+  firstTry?: number;
   windup: number;
   lungeV: number;
   lungeT: number;
@@ -130,26 +137,38 @@ export interface Breed {
 
 const base: Breed = {
   label: '', tip: '', size: 'medium', r: 18, walk: 80, run: 225, see: 6, fov: 105, hear: 5,
-  attack: 'bite', windup: 0.45, lungeV: 540, lungeT: 0.36, range: 1.9, pad: 0, lead: 0.55,
+  attack: 'bite', opensDoors: false, windup: 0.45, lungeV: 540, lungeT: 0.36, range: 1.9, pad: 0, lead: 0.55,
   cooldown: 1.4, lose: 3,
 };
 
 export const BREEDS: Record<BreedId, Breed> = {
   yorkie: { ...base, label: 'Yorkshire Terrier', tip: 'Hangs on to your clothes. Jump!', size: 'small', r: 13, walk: 70, run: 256, see: 5, hear: 4.5, attack: 'latch', windup: 0.4, lungeV: 540, lungeT: 0.34, range: 1.7, cooldown: 1.2 },
-  chihuahua: { ...base, label: 'Chihuahua', tip: 'Never comes alone.', size: 'small', r: 12, walk: 75, run: 262, see: 5.5, hear: 5, attack: 'latch', windup: 0.38, lungeV: 540, lungeT: 0.32, range: 1.6, cooldown: 1.1 },
-  labrador: { ...base, label: 'Labrador', tip: 'Forgets you if it finds a cookie.', r: 20, run: 248, cooldown: 1.5 },
+  chihuahua: { ...base, label: 'Chihuahua', tip: 'All bark, no bite. Calls the others.', size: 'small', r: 12, walk: 75, run: 262, see: 5.5, hear: 5, attack: 'bark' },
+  labrador: { ...base, label: 'Labrador', tip: 'Forgets you if it finds a cookie.', r: 20, run: 248, cooldown: 1.5, opensDoors: true, firstTry: 1 },
   bulldog: { ...base, label: 'Bulldog', tip: 'Let it sleep. Fast, but tires quickly.', r: 19, walk: 55, run: 285, see: 4, hear: 3, windup: 0.45, range: 1.7, lead: 0.4, cooldown: 1.4 },
-  lapphund: { ...base, label: 'Lapphund', tip: 'Its bark wakes the whole room.', r: 18, run: 228, see: 6.5, fov: 120, hear: 5.5, windup: 0.5, range: 1.7, cooldown: 1.7 },
+  lapphund: { ...base, label: 'Lapphund', tip: 'Its bark wakes the whole room.', r: 18, run: 228, see: 6.5, fov: 120, hear: 5.5, windup: 0.5, range: 1.7, cooldown: 1.7, opensDoors: true },
   spitz: { ...base, label: 'Finnish Spitz', tip: 'Zig-zags. Watch when it stops.', r: 16, run: 268, hear: 5.5, windup: 0.4, cooldown: 1.3 },
-  bernese: { ...base, label: 'Bernese', tip: 'Slow, but drags like an anchor.', size: 'large', r: 25, walk: 50, run: 150, see: 5.5, hear: 4.5, attack: 'latch', windup: 0.6, lungeV: 440, lungeT: 0.38, pad: 4, lead: 0.5, cooldown: 2 },
+  bernese: { ...base, label: 'Bernese', tip: 'Slow, but drags like an anchor.', size: 'large', r: 25, walk: 50, run: 150, see: 5.5, hear: 4.5, attack: 'latch', windup: 0.6, lungeV: 440, lungeT: 0.38, pad: 4, lead: 0.5, cooldown: 2, opensDoors: true },
   stbernard: { ...base, label: 'St. Bernard', tip: 'Slow, with a very wide bite.', size: 'large', r: 27, walk: 45, run: 140, see: 5.5, hear: 4, windup: 0.65, lungeV: 430, lungeT: 0.4, range: 2, pad: 16, cooldown: 2 },
-  shiba: { ...base, label: 'Shiba', tip: 'Waits... then strikes like lightning.', r: 16, walk: 65, run: 165, windup: 0.62, lungeV: 860, lungeT: 0.3, range: 3.3, lead: 0.3, cooldown: 2.2 },
+  shiba: { ...base, label: 'Shiba', tip: 'Waits... then strikes like lightning.', r: 16, walk: 65, run: 165, windup: 0.62, lungeV: 860, lungeT: 0.3, range: 3.3, lead: 0.3, cooldown: 2.2, opensDoors: true },
   akita: { ...base, label: 'Akita', tip: 'Guards the tree. Lure it away.', size: 'large', r: 22, run: 240, windup: 0.48, cooldown: 1.4 },
-  ridgeback: { ...base, label: 'Phu Quoc Ridgeback', tip: 'The fastest. Leaps over low furniture.', r: 19, walk: 90, run: 285, see: 6.5, windup: 0.42, lungeV: 540, range: 2, cooldown: 1.5 },
+  ridgeback: { ...base, label: 'Phu Quoc Ridgeback', tip: 'The fastest. Leaps over low furniture.', r: 19, walk: 90, run: 285, see: 6.5, windup: 0.42, lungeV: 540, range: 2, cooldown: 1.5, opensDoors: true },
 };
 
 /** Sleeping dogs notice noise this much faster than normal. */
 export const WAKE = { rate: 1 };
+
+/** The chihuahua. Distances in world units, times in seconds. */
+export const YAP = {
+  /** Keeps about this far from Santa. */
+  keep: 1.5 * TILE, slack: 18,
+  /** A yap every so often, and quiet again after this long without seeing him. */
+  gap: [0.35, 0.65], quiet: 3, calm: 3,
+  /** How far it carries for a dog with average ears (scaled by theirs), and for the mum. */
+  carry: 7 * TILE,
+  /** How much each yap wakes a sleeper, or the mum (1 = fully). */
+  wake: 0.34, mom: 0.3,
+};
 
 export const BULLDOG = { burst: 1.7, rest: 1.5, bursts: 3 };
 export const AKITA_LEASH = 7 * TILE;
@@ -168,25 +187,26 @@ export function growlSfx(b: BreedId): SfxId {
   return BREEDS[b].size === 'small' ? 'growl_small' : 'growl_large';
 }
 
-/** Hardcore mode (development menu only). Factors, or new values for the mum. */
-const HARDCORE = {
-  dogs: { run: 1.15, senses: 1.25, wake: 1.7, doors: 0.7 },
+/** Die Hard mode (development menu only). Factors, or new values for the mum. */
+const DIEHARD = {
+  dogs: { run: 1.15, senses: 1.25, wake: 1.7 },
+  tryChance: 0.65,
   tug: 2.2,
   cookie: 0.75,
   /** Pieces of clothing he can pick up in one house. */
   clothes: 1,
   mom: { run: 3.4 * TILE * 1.04, see: 9, fov: 170, hear: 4.5, spot: 0.35, hug: 3, loose: 1.2, dizzy: 1.5, lose: 12, calm: 3, slow: 0.4 },
 };
-export const MODE = { hardcore: false, clothesPerHouse: Infinity };
+export const MODE = { diehard: false, clothesPerHouse: Infinity };
 
 /** Scales the numbers above. Once, at startup. */
-export function applyHardcore() {
-  if (MODE.hardcore) return;
-  const H = HARDCORE;
-  MODE.hardcore = true; MODE.clothesPerHouse = H.clothes;
+export function applyDieHard() {
+  if (MODE.diehard) return;
+  const H = DIEHARD;
+  MODE.diehard = true; MODE.clothesPerHouse = H.clothes;
   for (const b of Object.values(BREEDS)) { b.run *= H.dogs.run; b.see *= H.dogs.senses; b.hear *= H.dogs.senses; }
   WAKE.rate = H.dogs.wake;
-  DOOR.labrador *= H.dogs.doors; DOOR.large *= H.dogs.doors; DOOR.medium *= H.dogs.doors; DOOR.sliding *= H.dogs.doors;
+  DOOR.tryChance = H.tryChance;
   LATCH.tug = H.tug;
   SANTA.boostTime *= H.cookie;
   Object.assign(MOM, H.mom);

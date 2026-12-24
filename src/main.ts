@@ -8,22 +8,24 @@ import { Ui } from './game/ui';
 import { LEVELS } from './levels';
 import { DEMO } from './levels/demo';
 import { validateAll } from './levels/validate';
-import { devGod, devHardcore, devSkipIntros, initDev } from './dev';
-import { applyHardcore } from './game/config';
+import { devGod, devDieHard, devSkipIntros, initDev } from './dev';
+import { BONUS, drawRun } from './game/run';
+import { applyDieHard } from './game/config';
 
 const q = new URLSearchParams(location.search);
+const seed = /^[0-9]+$/.test(q.get('seed') ?? '') ? Number(q.get('seed')) : null;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const probe = document.getElementById('insets')!;
 const ctx = canvas.getContext('2d', { alpha: false })!;
 
 if (q.has('validate') || import.meta.env.DEV) {
-  const bad = validateAll([...LEVELS, DEMO]);
+  const bad = validateAll([...LEVELS, ...BONUS, DEMO]);
   for (const p of bad) console.warn(`[levels] ${p.level}: ${p.severity}: ${p.text}`);
-  if (q.has('validate')) report(`${LEVELS.length} houses and the demo checked, ${bad.length} problems\n\n` + bad.map((p) => `${p.severity.toUpperCase()}  ${p.level}  ${p.text}`).join('\n'));
+  if (q.has('validate')) report(`${LEVELS.length + BONUS.length} houses and the demo checked, ${bad.length} problems\n\n` + bad.map((p) => `${p.severity.toUpperCase()}  ${p.level}  ${p.text}`).join('\n'));
 }
 if (q.has('sim')) void import('./game/sim').then((m) => {
   const only = q.get('level');
-  report(m.simReport([...LEVELS, DEMO].filter((l) => !only || l.id === only), Number(q.get('sim')) || 20, Number(q.get('skill') ?? 0.4)));
+  report(m.simReport((seed === null || only ? [...LEVELS, ...BONUS, DEMO] : drawRun(seed)).filter((l) => !only || l.id === only), Number(q.get('sim')) || 20, Number(q.get('skill') ?? 0.4)));
 });
 
 function report(text: string) {
@@ -33,7 +35,7 @@ function report(text: string) {
   document.body.append(pre);
 }
 
-if (devHardcore()) applyHardcore();
+if (devDieHard()) applyDieHard();
 
 const screen: Screen = { w: 0, h: 0, dpr: 1 };
 const ins: Insets = { top: 0, bottom: 0 };
@@ -41,6 +43,8 @@ let maxDpr = 2.5;
 
 /** Fills a portrait phone; anything wider gets a centred portrait stage. */
 function layout() {
+  // The phone's keyboard is up for the name field: the page behind it stays as it is.
+  if (document.body.classList.contains('typing')) return;
   const vw = window.innerWidth, vh = window.innerHeight;
   const w = Math.round(vw / vh > 0.64 ? vh * 0.5625 : vw);
   screen.w = w; screen.h = vh; screen.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
@@ -54,7 +58,7 @@ layout();
 
 const game = new Game(ctx, new Ui(ctx), new Input(canvas), screen, ins, {
   level: q.get('level'), debug: q.get('debug') === '1', god: q.get('god') === '1' || devGod(), bot: q.get('bot') === '1', skill: Math.min(1, Math.max(0, Number(q.get('skill') ?? 1))),
-  skipIntros: devSkipIntros(), roof: q.get('roof') === '1',
+  skipIntros: devSkipIntros(), roof: q.get('roof') === '1', seed,
   speed: Math.min(8, Math.max(0.1, Number(q.get('speed')) || 1)),
 }, () => { if (screen.dpr > 1.25) { maxDpr = Math.max(1.25, screen.dpr * 0.75); layout(); game.resized(); } });
 
@@ -69,7 +73,7 @@ document.addEventListener('visibilitychange', () => game.setHidden(document.hidd
 Object.defineProperty(window, '__game', { get: () => game.snapshot(), configurable: true });
 if (q.get('debug') === '1') Object.assign(window, { __engine: game, __audio: audio });
 
-initDev(LEVELS, [DEMO]);
+initDev(LEVELS, BONUS, [DEMO]);
 
 let last = performance.now();
 function tick(now: number) {

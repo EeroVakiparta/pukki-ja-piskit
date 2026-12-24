@@ -47,7 +47,9 @@ export class Bot {
     // Casual players stop and look around now and then.
     this.dawdle -= dt; this.useCd -= dt;
     if (this.dawdle < -2.2) this.dawdle = Math.random() * 1.6 * (1 - this.skill);
-    if (this.dawdle > 0 && !w.hunters) return c;
+    // A chihuahua cannot hurt him, but standing about in its noise can.
+    const yapped = w.dogs.some((d) => d.state === 'yap');
+    if (this.dawdle > 0 && !w.hunters && !yapped) return c;
 
     if (!this.treeSpot && H.tree) {
       let best = 1e9;
@@ -102,7 +104,7 @@ export class Bot {
     path.push({ x: goal.x, y: goal.y });
     const n = s.on || mom?.state === 'idle' ? path[0] : smoothPath(H, s.x, s.y, path, 18)[0] ?? goal;
     const dx = n.x - s.x, dy = n.y - s.y, d = Math.hypot(dx, dy) || 1;
-    const sneak = !w.hunters && w.dogs.some((o) => o.state === 'sleep' && Math.hypot(o.x - s.x, o.y - s.y) < 3.5 * TILE) || (mom?.state === 'idle' && Math.hypot(mom.x - s.x, mom.y - s.y) < 2.4 * TILE);
+    const sneak = !w.hunters && !yapped && w.dogs.some((o) => o.state === 'sleep' && Math.hypot(o.x - s.x, o.y - s.y) < 3.5 * TILE) || (mom?.state === 'idle' && Math.hypot(mom.x - s.x, mom.y - s.y) < 2.4 * TILE);
     c.x = (dx / d) * (sneak ? 0.42 : 1); c.y = (dy / d) * (sneak ? 0.42 : 1);
     return c;
   }
@@ -114,7 +116,7 @@ export class Bot {
     const o = u.door, i = path.findIndex((p) => toTile(p.x) === o.tx && toTile(p.y) === o.ty);
     if (!o.want) { if (i >= 0 && i < 3) { this.c.usePressed = true; this.useCd = 0.45; } return; }
     if (i > 0 || o.queue > 0 || this.passed.has(o)) return;
-    const chased = w.dogs.some((d) => d.state === 'chase' && Math.hypot(d.x - s.x, d.y - s.y) < 5 * TILE);
+    const chased = w.dogs.some((d) => (d.state === 'chase' || d.state === 'yap') && Math.hypot(d.x - s.x, d.y - s.y) < 5 * TILE);
     if (!chased) return;
     this.passed.add(o);
     if (Math.random() < this.skill * 0.9) { this.c.usePressed = true; this.useCd = 0.45; }

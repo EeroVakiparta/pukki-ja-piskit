@@ -1,10 +1,10 @@
 // Title, rooftop cards, country cards, pause and end screens (CSS pixels).
 import type { BreedId, ClothingId, CountryId, EntryStyle, LevelDef } from '../types';
 import { art } from '../art';
-import { TOTAL_HOUSES } from './config';
 import { ENTRY_INFO } from './entry';
-import { drawBadge, drawClothes, houseNumber, type Insets } from './hud';
+import { drawBadge, drawClothes, type Insets } from './hud';
 import type { Screen } from './render';
+import type { Score, ScoreList } from './scores';
 import { CREAM, GREEN, INK, RED, type Ui } from './ui';
 import { clamp, smooth } from './util';
 
@@ -20,7 +20,8 @@ export const gifts = (n: number) => `${n} ${n === 1 ? 'gift' : 'gifts'}`;
 export function drawTitle(ui: Ui, s: Screen, t: number, ins: Insets, muted: boolean) {
   art.drawScene(ui.ctx, 'title', s.w, s.h, t);
   const k = 1 + Math.sin(t * 3) * 0.025, y = s.h - ins.bottom - Math.max(96, s.h * 0.13);
-  ui.button('play', 'Play', s.w / 2, y, 200 * k, 66 * k, RED, 32);
+  ui.button('play', 'Play', s.w / 2, y - 8, 200 * k, 66 * k, RED, 32);
+  ui.button('scores', 'High scores', s.w / 2, y + 56, 150, 36, '#b9772f', 16);
   soundButton(ui, s, ins, muted);
 }
 
@@ -46,6 +47,8 @@ export interface RoofView {
   wearing: Record<ClothingId, boolean>;
   placed: number;
   entry: EntryStyle;
+  /** "House 4 / 15" */
+  place: string;
 }
 
 export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Insets) {
@@ -64,7 +67,7 @@ export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Inse
   ui.card(x, y, w, h);
   drawBadge(ui, s, L.country, x + 16, y + 14, 48);
   ui.text(COUNTRY_NAME[L.country], x + 76, y + 28, 24, { color: RED, stroke: null, align: 'left' });
-  ui.text(L.id === 'demo' ? 'Test house' : `House ${houseNumber(L.country, L.house)} / ${TOTAL_HOUSES}`, x + 76, y + 52, 16, { color: '#7a5a48', stroke: null, align: 'left' });
+  ui.text(v.place, x + 76, y + 52, 16, { color: '#7a5a48', stroke: null, align: 'left' });
   ui.text(L.name, s.w / 2, y + 84, 22, { color: INK, stroke: null, max: w - 30 });
   if (L.real) {
     // A real house from a listing: where it is and what the listing says.
@@ -116,15 +119,102 @@ export function drawMap(ui: Ui, s: Screen, from: CountryId, to: CountryId, p: nu
   ui.text('Tap to skip', s.w / 2, s.h - ins.bottom - 54, 16);
 }
 
-export function drawEnd(ui: Ui, s: Screen, won: boolean, total: number, t: number, wearing: Record<ClothingId, boolean>, ins: Insets) {
-  art.drawScene(ui.ctx, won ? 'win' : 'gameover', s.w, s.h, t, { wearing });
-  const k = smooth(t / 0.4), w = Math.min(s.w - 32, 350), h = 206, x = (s.w - w) / 2;
-  const y = s.h - ins.bottom - h - 24 + (1 - k) * 260;
+export interface EndView {
+  won: boolean;
+  total: number;
+  /** Gifts in the whole run. */
+  of: number;
+  countries: Array<{ country: CountryId; done: number; of: number }>;
+  wearing: Record<ClothingId, boolean>;
+  seconds: number;
+  diehard: boolean;
+  /** What the mum took home, if she did. */
+  keepsake: ClothingId | null;
+  /** The name form or the high scores are open: no buttons on this card. */
+  form: boolean;
+}
+const KEEPSAKE: Record<ClothingId, string> = { hat: 'hat', beard: 'beard', coat: 'coat', gloves: 'gloves', boots: 'boots', trousers: 'trousers' };
+export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+/** Draws the end card; returns the place for the name form. */
+export function drawEnd(ui: Ui, s: Screen, v: EndView, t: number, ins: Insets): { x: number; y: number; w: number } {
+  const c = ui.ctx;
+  art.drawScene(c, v.won ? 'win' : 'gameover', s.w, s.h, t, { wearing: v.wearing });
+  const w = Math.min(s.w - 24, 360), h = v.keepsake ? 366 : 340, x = (s.w - w) / 2;
+  const y = s.h - ins.bottom - h - 14 + (1 - smooth(t / 0.4)) * (h + 60);
   ui.card(x, y, w, h);
-  ui.text(won ? 'Christmas is saved!' : 'Caught in your trunks!', s.w / 2, y + 34, 24, { color: won ? GREEN : RED, stroke: null, max: w - 30 });
-  const n = Math.round(total * clamp((t - 0.3) / 0.7, 0, 1));
-  ui.text(`You delivered ${gifts(n)}`, s.w / 2, y + 78, 26, { color: INK, stroke: null, max: w - 30 });
-  if (t > 0.5) ui.button('again', 'Play again', s.w / 2, y + 146, 230, 62, RED, 27);
+  ui.text(v.won ? 'Christmas is saved!' : 'Caught in your trunks!', s.w / 2, y + 28, 24, { color: v.won ? GREEN : RED, stroke: null, max: w - 30 });
+  const n = Math.round(v.total * clamp((t - 0.3) / 0.7, 0, 1));
+  ui.text(`${n} of ${gifts(v.of)} delivered`, s.w / 2, y + 60, 22, { color: INK, stroke: null, max: w - 30 });
+  const step = Math.min(66, (w - 24) / v.countries.length), x0 = s.w / 2 - (step * (v.countries.length - 1)) / 2;
+  v.countries.forEach((k, i) => {
+    const cx = x0 + i * step;
+    if (!k.done) c.globalAlpha = 0.45;
+    drawBadge(ui, s, k.country, cx - 18, y + 80, 36);
+    c.globalAlpha = 1;
+    for (let j = 0; j < k.of; j++) tick(c, cx + (j - (k.of - 1) / 2) * 15, y + 127, j < k.done);
+  });
+  drawClothes(ui, s, v.wearing, s.w / 2, y + 144, 32);
+  ui.text(`${clock(v.seconds)} in the houses  ·  ${v.diehard ? 'Die Hard' : 'Normal'}`, s.w / 2, y + 194, 16, { color: '#7a5a48', stroke: null, max: w - 30 });
+  let b = y + 212;
+  if (v.keepsake) { ui.text(`One mum kept your ${KEEPSAKE[v.keepsake]}...`, s.w / 2, y + 219, 17, { color: '#c2477c', stroke: null, max: w - 30 }); b += 26; }
+  if (!v.form && t > 0.5) {
+    ui.button('again', 'Play again', s.w / 2, b + 32, 230, 54, RED, 25);
+    ui.button('scores', 'High scores', s.w / 2, b + 92, 170, 38, '#b9772f', 17);
+  }
+  return { x: x + 16, y: b + 4, w: w - 32 };
+}
+
+function tick(c: CanvasRenderingContext2D, x: number, y: number, on: boolean) {
+  c.beginPath(); c.arc(x, y, 6.5, 0, Math.PI * 2); c.fillStyle = on ? GREEN : '#e3cfae'; c.fill();
+  c.strokeStyle = INK; c.lineWidth = 1.8; c.stroke();
+  if (!on) return;
+  c.beginPath(); c.moveTo(x - 3, y); c.lineTo(x - 0.6, y + 2.8); c.lineTo(x + 3.4, y - 2.8); c.strokeStyle = '#fff'; c.lineWidth = 2.2; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke();
+}
+
+export interface Board {
+  /** null = still asking. */
+  list: ScoreList | null;
+  offline: boolean;
+  /** The score sent from this end screen. */
+  mine: Score | null;
+  /** Opened from the title or from the end screen. */
+  from: 'title' | 'end';
+}
+const TOP = 10;
+export function drawBoard(ui: Ui, s: Screen, b: Board, t: number, ins: Insets) {
+  ui.hits = [];
+  ui.dim(s.w, s.h, 0.5);
+  const rowH = Math.min(33, (s.h - ins.top - ins.bottom - 220) / (TOP + 1)), w = Math.min(s.w - 20, 370), h = 84 + rowH * (TOP + 1) + 84;
+  const x = (s.w - w) / 2, y = Math.max(ins.top + 10, (s.h - h) / 2);
+  const cols = { gifts: x + w - 118, houses: x + w - 72, time: x + w - 14 }, grey = { color: '#7a5a48', stroke: null };
+  ui.card(x, y, w, h);
+  ui.text('High scores', s.w / 2, y + 32, 28, { color: RED, stroke: null });
+  const row = (n: number, q: Score, ry: number, mine: boolean) => {
+    if (mine) ui.round(x + 7, ry - rowH / 2 + 1, w - 14, rowH - 2, 10, '#ffd27a', INK, 2);
+    const o = { color: INK, stroke: null };
+    ui.text(`${n}`, x + 28, ry, 16, { ...o, color: n <= 3 ? RED : '#7a5a48' });
+    ui.text(q.name, x + 46, ry, 17, { ...o, align: 'left', max: w - 46 - (q.mode === 'diehard' ? 178 : 146) });
+    if (q.mode === 'diehard') { ui.round(cols.gifts - 52, ry - 8, 28, 16, 5, RED, null); ui.text('DH', cols.gifts - 38, ry + 0.5, 11, { stroke: null }); }
+    ui.text(`${q.gifts}`, cols.gifts, ry, 17, o);
+    ui.text(`${q.houses}`, cols.houses, ry, 16, grey);
+    ui.text(clock(q.time), cols.time, ry, 15, { ...grey, align: 'right' });
+  };
+  const top = y + 84, mid = top + (rowH * TOP) / 2 - 10;
+  if (b.offline) {
+    ui.text('No connection', s.w / 2, mid, 22, { color: INK, stroke: null });
+    if (b.mine) ui.text('Your score was not saved this time.', s.w / 2, mid + 30, 16, { ...grey, max: w - 30 });
+  } else if (!b.list) ui.text(`${b.mine ? 'Sending' : 'Loading'}${'.'.repeat(1 + (Math.floor(t * 3) % 3))}`, s.w / 2, mid, 20, grey);
+  else if (!b.list.scores.length) ui.text('Nobody here yet. Be the first!', s.w / 2, mid, 19, { ...grey, max: w - 30 });
+  else {
+    ui.text('Gifts', cols.gifts, y + 64, 13, grey); ui.text('Houses', cols.houses, y + 64, 13, grey); ui.text('Time', cols.time, y + 64, 13, { ...grey, align: 'right' });
+    const rank = b.mine ? b.list.rank : null;
+    b.list.scores.slice(0, TOP).forEach((q, i) => row(i + 1, q, top + rowH * (i + 0.5), rank === i + 1));
+    if (b.mine && rank && rank > TOP) row(rank, b.mine, top + rowH * (TOP + 0.6), true);
+    else if (b.mine && !rank) ui.text('Not on the list this time', s.w / 2, top + rowH * (TOP + 0.6), 15, grey);
+  }
+  if (b.from === 'end') ui.button('again', 'Play again', s.w / 2, y + h - 42, 220, 52, RED, 24);
+  else ui.button('close', 'Back', s.w / 2, y + h - 42, 170, 50, GREEN, 22);
 }
 
 export function drawPause(ui: Ui, s: Screen, muted: boolean) {

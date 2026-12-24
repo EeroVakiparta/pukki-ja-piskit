@@ -1,7 +1,7 @@
 // Easter egg: the mum of the house, still up by the tree in her bathrobe. She looks out
 // like a dog, hears badly, and hugs instead of biting: two quick jumps to wriggle free.
 import { TILE, type ClothingId, type LevelDef, type MomPose } from '../types';
-import { MOM, SANTA } from './config';
+import { MOM, SANTA, YAP } from './config';
 import { setDoor, tileRect } from './doors';
 import { DOOR as SHUT, NO_STAIRS, centre, rectDist, toTile, type House, type Pt } from './house';
 import { findPath, lineWalkable, smoothPath } from './pathfinding';
@@ -151,6 +151,14 @@ function settle(w: World, m: Mom) {
   w.house.collide(m, MOM.r, NO_STAIRS);
   const l = w.house.liftAt(toTile(m.x), toTile(m.y));
   if (l) m.y = (l.ty + 1) * TILE + MOM.r;
+}
+
+/** The chihuahua is making a scene: she looks up, and after a few yaps she comes. */
+export function hearYaps(w: World, x: number, y: number) {
+  const m = w.momHere, s = w.santa;
+  if (!m || m.calm > 0 || (m.state !== 'idle' && m.state !== 'return') || Math.hypot(x - m.x, y - m.y) > YAP.carry || !w.house.connected(m.x, m.y, x, y)) return;
+  m.aware = Math.min(1.05, m.aware + YAP.mom);
+  m.lastSeen.x = s.x; m.lastSeen.y = s.y;
 }
 
 function notice(w: World, m: Mom, dist: number, dt: number) {

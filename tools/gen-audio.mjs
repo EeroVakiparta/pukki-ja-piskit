@@ -41,6 +41,10 @@ function apiKey() {
   return k;
 }
 
+/** `e.layers`: Santa's voice mixed over an effect. Each layer is its own cached
+ *  download, or repeats another entry's download when it has a `source`. */
+const layerRaw = (e, i) => path.join(CACHE, `${e.layers[i].source ?? `${e.file}__layer${i + 1}`}.mp3`);
+
 async function post(url, body) {
   for (let attempt = 0; ; attempt++) {
     let res;
@@ -183,6 +187,18 @@ function trimShot(pcm, e) {
   const fo = Math.min(out.length, Math.round(SR * (capped ? 0.12 : 0.03)));
   for (let i = 0; i < fi; i++) out[i] *= i / fi;
   for (let i = 0; i < fo; i++) out[out.length - 1 - i] *= i / fo;
+  return out;
+}
+
+/** Put a layer on top, both levelled first; `at` in seconds, `gain` in dB against the base. */
+function mix(base, layer, { at = 0, gain = 0 }) {
+  const lin = (d) => 10 ** (d / 20);
+  const gb = lin(-20 - lufs(base, 1));
+  const gl = lin(-20 - lufs(layer, 1) + gain);
+  const off = Math.round(at * SR);
+  const out = new Float32Array(Math.max(base.length, off + layer.length));
+  base.forEach((v, i) => { out[i] = v * gb; });
+  layer.forEach((v, i) => { out[off + i] += v * gl; });
   return out;
 }
 
@@ -329,7 +345,8 @@ function processFile(e, raw, dest) {
   // Phone speakers cannot play rumble; cutting it leaves the loudness for what is heard.
   const pcm = decode(raw, 1, { lowCut: 90, pitch: e.pitch });
   if (peakOf(pcm) < 0.01) throw new Error('silent take');
-  const shot = trimShot(pcm, e);
+  let shot = trimShot(pcm, e);
+  (e.layers ?? []).forEach((l, i) => { shot = mix(shot, trimShot(decode(layerRaw(e, i), 1, { lowCut: 90 }), l), l); });
   // Very spiky sounds may not reach the target: never push the limiter more than 6 dB.
   const gain = Math.min(target - lufs(shot, 1), -1.5 - db(peakOf(shot)) + 6);
   encode(shot, 1, gain, settings.bitrate.mono, dest);
@@ -364,7 +381,7 @@ function writeTs() {
     if (e.type === 'music') music[e.id] = { url, ...(loops[e.id] ?? {}) };
     else {
       const s = (sfx[e.id] ??= { volume: e.volume ?? 1, pitchVar: e.pitchVar ?? 0, takes: [] });
-      s.takes.push({ url, ...(e.variant ? { variant: e.variant } : {}), ...(e.lang ? { lang: e.lang } : {}) });
+      s.takes.push({ url, ...(e.variant ? { variant: e.variant } : {}), ...(e.group ? { group: e.group } : e.lang ? { lang: e.lang } : {}) });
     }
   }
   const body = (o) => Object.entries(o).map(([k, v]) => `  ${k}: ${JSON.stringify(v)},`).join('\n');
@@ -372,8 +389,9 @@ function writeTs() {
 import type { MusicId, SfxId } from '../types';
 
 export type Lang = 'en' | 'fi' | 'de' | 'ja' | 'vi';
-/** A take without \`lang\` has no words and is shared by every country. */
-export interface SfxTake { url: string; variant?: string; lang?: Lang }
+/** A take without \`lang\` has no words and is shared by every country.
+ *  \`group: 'bonus'\` belongs to the bonus houses and is loaded only for them. */
+export interface SfxTake { url: string; variant?: string; lang?: Lang; group?: 'bonus' }
 export interface SfxEntry { volume: number; pitchVar: number; takes: SfxTake[] }
 export interface MusicEntry { url: string; loopStart?: number; loopEnd?: number }
 
@@ -392,15 +410,21 @@ let made = 0;
 if (!flag('check')) {
   for (const e of files.filter(wanted)) {
     const dest = path.join(OUT, `${e.file}.mp3`);
-    const raw = path.join(CACHE, `${e.file}.mp3`);
+    const raw = path.join(CACHE, `${e.source ?? e.file}.mp3`); // source: cut from another entry's download
     if (fs.existsSync(dest) && !flag('force') && !flag('reprocess')) continue;
     try {
       let cost = '';
-      if (flag('force') || !fs.existsSync(raw)) {
+      if ((flag('force') && !e.source) || !fs.existsSync(raw)) {
         const r = await generate(e);
         fs.mkdirSync(path.dirname(raw), { recursive: true });
         fs.writeFileSync(raw, r.data);
         cost = `${r.cost} credits`;
+      }
+      for (const [i, l] of (e.layers ?? []).entries()) {
+        if (l.source || (!flag('force') && fs.existsSync(layerRaw(e, i)))) continue;
+        const r = await generate({ type: 'voice', ...l });
+        fs.writeFileSync(layerRaw(e, i), r.data);
+        cost += ` + ${r.cost}`;
       }
       const note = processFile(e, raw, dest);
       made++;

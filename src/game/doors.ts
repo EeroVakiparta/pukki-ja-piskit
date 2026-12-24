@@ -1,24 +1,12 @@
 // Doors, the lift's sliding doors, and what the USE button would do right now.
-import { TILE, type BreedId, type CountryId, type SfxId } from '../types';
-import { BREEDS, DOOR, SANTA } from './config';
-import type { Dog } from './dog';
+import { TILE, type SfxId } from '../types';
+import { DOOR, SANTA } from './config';
 import { toTile, rectDist, type Door, type Lift, type Rect } from './house';
 import type { World } from './world';
 
 export type Usable = { kind: 'door'; door: Door } | { kind: 'lift'; lift: Lift };
 export const tileRect = (t: { tx: number; ty: number }): Rect => ({ x0: t.tx * TILE, y0: t.ty * TILE, x1: (t.tx + 1) * TILE, y1: (t.ty + 1) * TILE });
 export const slides = (w: World) => w.level.country === 'japan';
-
-/** Seconds this dog needs to get a closed door open; Infinity = it cannot. */
-export function openTime(w: World, d: Dog): number {
-  return doorTime(d.def.breed, w.level.country);
-}
-export function doorTime(b: BreedId, country: CountryId): number {
-  const size = BREEDS[b].size;
-  if (size === 'small') return Infinity;
-  if (b === 'labrador') return DOOR.labrador;
-  return country === 'japan' ? DOOR.sliding : size === 'large' ? DOOR.large : DOOR.medium;
-}
 
 export function setDoor(w: World, o: Door, open: boolean, how: 'normal' | 'quiet' | 'bang') {
   if (o.want === open) return;

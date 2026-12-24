@@ -82,8 +82,10 @@ function treeLights(W: number): Array<[number, number]> {
   }
   return pts;
 }
-function tree(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
+/** part: 0 = whole tree, 1 = skirt and tub only, 2 = trunk and branches without baubles and star. */
+function tree(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, _v = 0, part = 0) {
   const cx = W / 2, base = D - 22;
+  if (part !== 2) {
   // skirt
   ell(g, cx, base + 6, 50, 17); fs(g, c === 'japan' ? '#f1e8d2' : c === 'vietnam' ? '#f6d04d' : '#c23a32', 2.4);
   ell(g, cx, base + 6, 40, 12); g.strokeStyle = c === 'japan' ? '#c8473d' : '#fbf3e3'; g.lineWidth = 2; g.stroke();
@@ -91,6 +93,8 @@ function tree(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
   if (c === 'vietnam') { for (const s2 of [-1, 1]) limb(g, cx, base - 10, cx + s2 * 16, base + 6, 4, '#2f7d4a'); }
   else { smooth(g, [cx - 15, base - 12, cx + 15, base - 12, cx + 12, base + 8, cx - 12, base + 8]); fs(g, P.furn);
   line(g, [cx - 13, base - 4, cx + 13, base - 4], P.furnD, 1.8); }
+  }
+  if (part === 1) return;
   limb(g, cx, base - 12, cx, base - 26, 8, '#7a4a2a');
   const tiers: Array<[number, number, number]> = [[base - 14, 52, 48], [base - 44, 43, 44], [base - 74, 33, 40], [base - 102, 22, 36]];
   const green = c === 'vietnam' ? '#2f9460' : c === 'finland' ? '#2c6b4a' : c === 'japan' ? '#2f7a55' : '#2a7445', greenL = light(green, 0.22), greenD = dark(green, 0.25);
@@ -108,23 +112,85 @@ function tree(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
   if (c === 'vietnam') { // fat shiny tinsel
     for (const [y, half] of tiers) { g.beginPath(); g.moveTo(cx - half * 0.85, y - 24); g.quadraticCurveTo(cx, y - 6, cx + half * 0.85, y - 10); g.setLineDash([2.5, 3]); g.strokeStyle = '#e8eef6'; g.lineWidth = 6; g.stroke(); g.strokeStyle = '#e0332c'; g.lineWidth = 2.4; g.stroke(); g.setLineDash([]); }
   }
-  // baubles
-  const R = rng(99);
+  if (part === 2) return;
+  for (const bb of treeBaubles(c, cx, base)) baubleDraw(g, bb);
+  treeStar(g, c, cx, base - 146);
+}
+const TREE_TIERS = (base: number): Array<[number, number, number]> => [[base - 14, 52, 48], [base - 44, 43, 44], [base - 74, 33, 40], [base - 102, 22, 36]];
+type Bauble = { x: number; y: number; col: string; heart: boolean };
+function treeBaubles(c: CountryId, cx: number, base: number): Bauble[] {
+  const R = rng(99), out: Bauble[] = [];
   const cols = c === 'japan' ? ['#f6efe0', '#d9503f', '#f4c551'] : c === 'finland' ? ['#d8392f', '#f6efe0', '#f4c551'] : c === 'switzerland' ? ['#d8392f', '#f6efe0', '#d8392f'] : ['#d8392f', '#3f8fe0', '#f4c551', '#c050c8'];
-  for (const [y, half, h] of tiers) for (let i = 0; i < 4; i++) {
+  for (const [y, half, h] of TREE_TIERS(base)) for (let i = 0; i < 4; i++) {
     const x = cx + (R() * 2 - 1) * half * 0.7, yy = y - 4 - R() * h * 0.45;
     const col = cols[Math.floor(R() * cols.length)];
-    if (c === 'switzerland' && i === 0) { g.fillStyle = '#d8392f'; heart(g, x, yy, 4); fs(g, '#d8392f', 1.4); }
-    else { dot(g, x, yy, 4, col); g.strokeStyle = OUT; g.lineWidth = 1.4; g.beginPath(); g.arc(x, yy, 4, 0, 7); g.stroke(); dot(g, x - 1.2, yy - 1.3, 1.2, 'rgba(255,255,255,0.8)'); }
+    out.push({ x, y: yy, col, heart: c === 'switzerland' && i === 0 });
   }
+  return out;
+}
+function baubleDraw(g: Ctx, b: Bauble, x = b.x, y = b.y) {
+  if (b.heart) { g.fillStyle = '#d8392f'; heart(g, x, y, 4); fs(g, '#d8392f', 1.4); }
+  else { dot(g, x, y, 4, b.col); g.strokeStyle = OUT; g.lineWidth = 1.4; g.beginPath(); g.arc(x, y, 4, 0, 7); g.stroke(); dot(g, x - 1.2, y - 1.3, 1.2, 'rgba(255,255,255,0.8)'); }
+}
+function treeStar(g: Ctx, c: CountryId, x: number, y: number) {
   if (c === 'vietnam') { // den ong sao: star lantern in a hoop
-    g.beginPath(); g.arc(cx, base - 146, 14, 0, 7); g.strokeStyle = OUT; g.lineWidth = 5; g.stroke(); g.strokeStyle = '#e0332c'; g.lineWidth = 2.6; g.stroke();
-    star(g, cx, base - 146, 14); fs(g, '#e0332c', 2); star(g, cx, base - 146, 8); g.fillStyle = '#f8d24a'; g.fill();
-    for (const s2 of [-1, 1]) line(g, [cx + s2 * 6, base - 133, cx + s2 * 9, base - 122], '#f8d24a', 1.6);
+    g.beginPath(); g.arc(x, y, 14, 0, 7); g.strokeStyle = OUT; g.lineWidth = 5; g.stroke(); g.strokeStyle = '#e0332c'; g.lineWidth = 2.6; g.stroke();
+    star(g, x, y, 14); fs(g, '#e0332c', 2); star(g, x, y, 8); g.fillStyle = '#f8d24a'; g.fill();
+    for (const s2 of [-1, 1]) line(g, [x + s2 * 6, y + 13, x + s2 * 9, y + 24], '#f8d24a', 1.6);
   } else {
-  star(g, cx, base - 146, 11); fs(g, '#f8d24a', 2.2);
-  star(g, cx, base - 146, 5); g.fillStyle = '#fff3b0'; g.fill();
+    star(g, x, y, 11); fs(g, '#f8d24a', 2.2);
+    star(g, x, y, 5); g.fillStyle = '#fff3b0'; g.fill();
   }
+}
+
+/**
+ * The tree toppling to the right. Anchor: top-left of the tree's 2x2 footprint,
+ * as drawFurniture. p = 0 is the standing furniture piece itself.
+ */
+export function drawTreeFall(ctx: Ctx, country: CountryId, p: number, t: number): void {
+  const W = 2 * T, D = 2 * T, cx = W / 2, base = D - 22;
+  if (p <= 0) { drawFurniture(ctx, { kind: 'tree', tx: 0, ty: 0, w: 2, h: 2 }, country, t); return; }
+  p = Math.min(1, p);
+  const P = COUNTRY[country];
+  const part = (n: number) => sprite(`treefall_${n}_${country}`, -12, -TOP_M, W + 24, D + TOP_M + 10, (g) => tree(g, country, P, W, D, 0, n));
+  // slow start, fast finish, one small bounce on landing
+  const k = p < 0.82 ? Math.pow(p / 0.82, 2.3) : 1 - Math.sin(((p - 0.82) / 0.18) * Math.PI) * 0.045;
+  const a = k * 1.5, px = cx, py = base - 12;
+  const rot = (x: number, y: number, ang: number): [number, number] => { const dx = x - px, dy = y - py, co = Math.cos(ang), si = Math.sin(ang); return [px + dx * co - dy * si, py + dx * si + dy * co]; };
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // shadow of the lying tree grows along the floor
+  ctx.globalAlpha = 0.2 * k; ell(ctx, cx + 70 * k, base + 2, 30 + 62 * k, 12 + 8 * k); ctx.fillStyle = '#150a1e'; ctx.fill(); ctx.globalAlpha = 1;
+  blit(ctx, part(1), -12, -TOP_M);
+  const bs = treeBaubles(country, cx, base);
+  // baubles and the star let go one after another, top first
+  const free = (i: number) => 0.16 + (1 - i / bs.length) * 0.5;
+  const loose = (sx: number, sy: number, k0: number, i: number, drawIt: (x: number, y: number, r: number) => void) => {
+    const a0 = k0 * 1.5, [x0, y0] = rot(sx, sy, a0), tt = (k - k0) * 2.2 + Math.max(0, p - 0.82) * 2.5;
+    const fy = base + 2 + hash(i, 7) * 16, vx = 46 + hash(i, 3) * 50;
+    let y = y0 + 6 * tt + 420 * tt * tt, x = x0 + vx * tt;
+    if (y > fy) { const over = (y - fy) / 420; y = fy - Math.abs(Math.sin(over * 22)) * 10 * Math.max(0, 1 - over * 3); }
+    ctx.save(); ctx.globalAlpha = 0.2; ell(ctx, x, fy + 4, 5, 2); ctx.fillStyle = '#150a1e'; ctx.fill(); ctx.restore();
+    drawIt(x, y, x * 0.12);
+  };
+  ctx.save();
+  ctx.translate(px, py); ctx.rotate(a); ctx.translate(-px, -py);
+  blit(ctx, part(2), -12, -TOP_M);
+  bs.forEach((b, i) => { if (k <= free(i)) baubleDraw(ctx, b); });
+  if (p < 0.25) { ctx.globalAlpha = 1 - p * 4; treeAnim(ctx, W, D, t); ctx.globalAlpha = 1; }
+  const starFree = 0.5;
+  if (k <= starFree) treeStar(ctx, country, cx, base - 146);
+  ctx.restore();
+  bs.forEach((b, i) => { if (k > free(i)) loose(b.x, b.y, free(i), i, (x, y) => baubleDraw(ctx, b, x, y)); });
+  if (k > starFree) loose(cx, base - 146, starFree, 40, (x, y, r) => { ctx.save(); ctx.translate(x + 14, y - 6); ctx.rotate(r); treeStar(ctx, country, 0, 0); ctx.restore(); });
+  // needles and dust when it lands
+  if (p > 0.8) {
+    const q = (p - 0.8) / 0.2;
+    ctx.globalAlpha = 1 - q;
+    for (let i = 0; i < 9; i++) { const x = cx + 30 + i * 13, h = hash(i, 11); dot(ctx, x + (h - 0.5) * 20 * q, base + 6 - q * (10 + h * 22), 5 * (1 - q * 0.5), '#f1e8d8'); line(ctx, [x, base - 4 - q * 30 * h, x + 4, base - 8 - q * 30 * h], '#2a7445', 1.6); }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
 }
 let LIGHTS: Array<[number, number]> | null = null;
 function treeAnim(ctx: Ctx, W: number, D: number, t: number) {
@@ -206,7 +272,33 @@ function sofa(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, armchai
 }
 
 // --------------------------------------------------------------- tables ----
-function table(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
+/** Table variant that draws an office desk (monitor, papers, no plates). */
+export const DESK = 1;
+function desk(g: Ctx, P: CountryPal, W: number, D: number) {
+  const H = PLATFORM_Z, x0 = 7, x1 = W - 7, y0 = 12, y1 = D - 10, top = '#b9a58c', side = '#8c7a66';
+  floorShadow(g, 6, D - 16, W - 12, 14);
+  // panel legs and a drawer block
+  for (const x of [x0 + 4, x1 - 4]) limb(g, x, y1 - H + 4, x, y1 - 3, 7, '#5a5a66');
+  rr(g, x1 - 36, y1 - H + 6, 28, H - 8, 2); fs(g, side, 2.2); for (const y of [y1 - H + 12, y1 - H + 19]) line(g, [x1 - 28, y, x1 - 16, y], OUT, 1.4);
+  wob(g, x0, y1 - H, x1 - x0, 8, 2, 6, 0.6); fs(g, side);
+  wob(g, x0, y0 - H, x1 - x0, y1 - y0, 5, 1, 0.8); fs(g, top);
+  line(g, [x0 + 8, y0 - H + 6, x1 - 30, y0 - H + 6], light(top, 0.4), 2);
+  const cy = (y0 + y1) / 2 - H, mx = W / 2 - 4;
+  // keyboard, mouse, papers, mug
+  rr(g, mx - 20, cy + 14, 40, 13, 2.5); fs(g, '#e8e6e0', 2); for (let r = 0; r < 3; r++) line(g, [mx - 16, cy + 18 + r * 3.2, mx + 16, cy + 18 + r * 3.2], '#a8a8ae', 1.2);
+  ell(g, mx + 30, cy + 21, 4.2, 5.6); fs(g, '#e8e6e0', 1.8);
+  for (const [x, y, r] of [[x0 + 12, cy + 2, -0.2], [x0 + 16, cy + 6, 0.12]] as Array<[number, number, number]>) { g.save(); g.translate(x + 11, y + 14); g.rotate(r); rr(g, -11, -14, 22, 28, 1.5); fs(g, '#fbf8f0', 1.8); for (let i = 0; i < 5; i++) line(g, [-7, -9 + i * 4.4, 7 - (i % 2) * 4, -9 + i * 4.4], '#9aa4b8', 1.1); g.restore(); }
+  ell(g, x1 - 14, cy + 20, 6, 4.6); fs(g, '#c23a32', 2); ell(g, x1 - 14, cy + 19, 3.8, 2.6); g.fillStyle = '#5a3424'; g.fill();
+  // monitor on a stand, screen glowing
+  limb(g, mx, cy + 4, mx, cy - 8, 6, '#4a4a56'); ell(g, mx, cy + 5, 13, 4.5); fs(g, '#4a4a56', 2);
+  rr(g, mx - 27, cy - 44, 54, 36, 4); fs(g, '#3a3a46', 2.4);
+  rr(g, mx - 23, cy - 40, 46, 28, 2); fs(g, '#9fd0f0', 1.6);
+  g.fillStyle = '#f4f8fc'; g.fillRect(mx - 20, cy - 37, 26, 3); g.fillStyle = '#5f9fd8'; for (let i = 0; i < 4; i++) g.fillRect(mx - 20, cy - 31 + i * 4.4, 18 + ((i * 7) % 12), 2.4);
+  g.fillStyle = '#f4c551'; g.fillRect(mx + 10, cy - 30, 10, 14);
+  void P;
+}
+function table(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, v = 0) {
+  if (v === DESK) { desk(g, P, W, D); return; }
   if (c === 'japan') { // kotatsu
     floorShadow(g, 2, D - 14, W - 4, 14);
     wob(g, 4, 10, W - 8, D - 16, 16, 3, 2); fs(g, '#3b4f8a');
@@ -614,7 +706,7 @@ const PAINT: Partial<Record<FurnitureDef['kind'], Painter>> = {
   stove, scooter, altar, watertank, laundry, hay, cow, bench,
 };
 /** Which kinds have looks that depend on `variant` (others ignore it). */
-const VARIANTS: Partial<Record<FurnitureDef['kind'], number>> = { bed: 4, scooter: 4, special: 3, fireplace: 7 };
+const VARIANTS: Partial<Record<FurnitureDef['kind'], number>> = { bed: 4, scooter: 4, special: 3, fireplace: 7, table: 2 };
 
 export function drawFurniture(ctx: Ctx, f: FurnitureDef, country: CountryId, t: number): void {
   if (f.kind === 'rug') return; // rugs are baked into the floor
@@ -622,7 +714,9 @@ export function drawFurniture(ctx: Ctx, f: FurnitureDef, country: CountryId, t: 
   if (!paint) return;
   const W = f.w * T, D = f.h * T, nv = VARIANTS[f.kind] ?? 1;
   // entry style and signature piece default to 0; beds and scooters vary by position
-  const v = (f.variant ?? (f.kind === 'fireplace' || f.kind === 'special' ? 0 : Math.floor(hash(f.tx, f.ty) * 4))) % nv;
+  // `variant: 'desk'` is accepted too, should the contract grow that spelling
+  const fv = (f.variant as unknown) === 'desk' ? DESK : f.variant;
+  const v = (fv ?? (f.kind === 'fireplace' || f.kind === 'special' || f.kind === 'table' ? 0 : Math.floor(hash(f.tx, f.ty) * 4))) % nv;
   const key = `f_${f.kind}_${country}_${f.w}x${f.h}_${v}`;
   const top = Math.max(TOP_M, f.kind === 'scooter' ? 30 : 0);
   const spr = sprite(key, -12, -top, W + 24, D + top + 10, (g) => paint(g, country, COUNTRY[country], W, D, v));

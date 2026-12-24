@@ -2,8 +2,9 @@
 import type { MusicId, SfxId } from '../types';
 
 export type Lang = 'en' | 'fi' | 'de' | 'ja' | 'vi';
-/** A take without `lang` has no words and is shared by every country. */
-export interface SfxTake { url: string; variant?: string; lang?: Lang }
+/** A take without `lang` has no words and is shared by every country.
+ *  `group: 'bonus'` belongs to the bonus houses and is loaded only for them. */
+export interface SfxTake { url: string; variant?: string; lang?: Lang; group?: 'bonus' }
 export interface SfxEntry { volume: number; pitchVar: number; takes: SfxTake[] }
 export interface MusicEntry { url: string; loopStart?: number; loopEnd?: number }
 
@@ -21,6 +22,7 @@ export const SFX: Partial<Record<SfxId, SfxEntry>> = {
   mom_spot: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/voice/en/mom_spot_1.mp3","lang":"en"},{"url":"/audio/voice/en/mom_spot_2.mp3","lang":"en"},{"url":"/audio/voice/fi/mom_spot_1.mp3","lang":"fi"},{"url":"/audio/voice/fi/mom_spot_2.mp3","lang":"fi"},{"url":"/audio/voice/de/mom_spot_1.mp3","lang":"de"},{"url":"/audio/voice/de/mom_spot_2.mp3","lang":"de"},{"url":"/audio/voice/ja/mom_spot_1.mp3","lang":"ja"},{"url":"/audio/voice/ja/mom_spot_2.mp3","lang":"ja"},{"url":"/audio/voice/vi/mom_spot_1.mp3","lang":"vi"},{"url":"/audio/voice/vi/mom_spot_2.mp3","lang":"vi"}]},
   mom_grab: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/voice/en/mom_grab_1.mp3","lang":"en"},{"url":"/audio/voice/en/mom_grab_2.mp3","lang":"en"},{"url":"/audio/voice/fi/mom_grab_1.mp3","lang":"fi"},{"url":"/audio/voice/fi/mom_grab_2.mp3","lang":"fi"},{"url":"/audio/voice/de/mom_grab_1.mp3","lang":"de"},{"url":"/audio/voice/de/mom_grab_2.mp3","lang":"de"},{"url":"/audio/voice/ja/mom_grab_1.mp3","lang":"ja"},{"url":"/audio/voice/ja/mom_grab_2.mp3","lang":"ja"},{"url":"/audio/voice/vi/mom_grab_1.mp3","lang":"vi"},{"url":"/audio/voice/vi/mom_grab_2.mp3","lang":"vi"}]},
   mom_lost: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/voice/en/mom_lost_1.mp3","lang":"en"},{"url":"/audio/voice/en/mom_lost_2.mp3","lang":"en"},{"url":"/audio/voice/fi/mom_lost_1.mp3","lang":"fi"},{"url":"/audio/voice/fi/mom_lost_2.mp3","lang":"fi"},{"url":"/audio/voice/de/mom_lost_1.mp3","lang":"de"},{"url":"/audio/voice/de/mom_lost_2.mp3","lang":"de"},{"url":"/audio/voice/ja/mom_lost_1.mp3","lang":"ja"},{"url":"/audio/voice/ja/mom_lost_2.mp3","lang":"ja"},{"url":"/audio/voice/vi/mom_lost_1.mp3","lang":"vi"},{"url":"/audio/voice/vi/mom_lost_2.mp3","lang":"vi"}]},
+  santa_clever: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/voice/en/santa_clever_1.mp3","lang":"en"},{"url":"/audio/voice/en/santa_clever_2.mp3","lang":"en"},{"url":"/audio/voice/fi/santa_clever_1.mp3","lang":"fi"},{"url":"/audio/voice/fi/santa_clever_2.mp3","lang":"fi"},{"url":"/audio/voice/de/santa_clever_1.mp3","lang":"de"},{"url":"/audio/voice/de/santa_clever_2.mp3","lang":"de"},{"url":"/audio/voice/ja/santa_clever_1.mp3","lang":"ja"},{"url":"/audio/voice/ja/santa_clever_2.mp3","lang":"ja"},{"url":"/audio/voice/vi/santa_clever_1.mp3","lang":"vi"},{"url":"/audio/voice/vi/santa_clever_2.mp3","lang":"vi"}]},
   mom_hum: {"volume":0.6,"pitchVar":0,"takes":[{"url":"/audio/voice/mom_hum_1.mp3"},{"url":"/audio/voice/mom_hum_2.mp3"}]},
   bark_small: {"volume":1,"pitchVar":0.07,"takes":[{"url":"/audio/sfx/bark_small_1.mp3"},{"url":"/audio/sfx/bark_small_2.mp3"},{"url":"/audio/sfx/bark_small_3.mp3"}]},
   bark_medium: {"volume":1,"pitchVar":0.06,"takes":[{"url":"/audio/sfx/bark_medium_1.mp3"},{"url":"/audio/sfx/bark_medium_2.mp3"},{"url":"/audio/sfx/bark_medium_3.mp3"}]},
@@ -53,6 +55,23 @@ export const SFX: Partial<Record<SfxId, SfxEntry>> = {
   elevator_ding: {"volume":0.6,"pitchVar":0,"takes":[{"url":"/audio/sfx/elevator_ding_1.mp3"}]},
   elevator_move: {"volume":0.45,"pitchVar":0,"takes":[{"url":"/audio/sfx/elevator_move_1.mp3"}]},
   stairs_steps: {"volume":0.6,"pitchVar":0.05,"takes":[{"url":"/audio/sfx/stairs_steps_1.mp3"},{"url":"/audio/sfx/stairs_steps_2.mp3"}]},
+  trap_slide: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/sfx/bonus/trap_slide_1.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/trap_slide_2.mp3","group":"bonus"}]},
+  trap_crash: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/sfx/bonus/trap_crash_1.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/trap_crash_2.mp3","group":"bonus"}]},
+  trap_paint: {"volume":1,"pitchVar":0.04,"takes":[{"url":"/audio/sfx/bonus/trap_paint_1.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/trap_paint_2.mp3","group":"bonus"}]},
+  trap_hot: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/sfx/bonus/trap_hot_1.mp3","group":"bonus"}]},
+  trap_spider: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/sfx/bonus/trap_spider_1.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/trap_spider_2.mp3","group":"bonus"}]},
+  light_switch: {"volume":0.7,"pitchVar":0,"takes":[{"url":"/audio/sfx/bonus/light_switch_1.mp3","group":"bonus"}]},
+  clock_midnight: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/sfx/bonus/clock_midnight_1.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/clock_midnight_first.mp3","variant":"first","group":"bonus"}]},
+  pet_coo: {"volume":0.7,"pitchVar":0.05,"takes":[{"url":"/audio/sfx/bonus/pet_coo_1.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/pet_coo_2.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/pet_coo_3.mp3","group":"bonus"}]},
+  pet_split: {"volume":0.9,"pitchVar":0.06,"takes":[{"url":"/audio/sfx/bonus/pet_split_1.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/pet_split_2.mp3","group":"bonus"}]},
+  pet_turn: {"volume":0.8,"pitchVar":0.05,"takes":[{"url":"/audio/sfx/bonus/pet_turn_1.mp3","group":"bonus"}]},
+  biter_cackle: {"volume":0.8,"pitchVar":0.07,"takes":[{"url":"/audio/sfx/bonus/biter_cackle_1.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/biter_cackle_2.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/biter_cackle_3.mp3","group":"bonus"}]},
+  biter_hiss: {"volume":0.8,"pitchVar":0.06,"takes":[{"url":"/audio/sfx/bonus/biter_hiss_1.mp3","group":"bonus"},{"url":"/audio/sfx/bonus/biter_hiss_2.mp3","group":"bonus"}]},
+  tree_fall: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/sfx/bonus/tree_fall_1.mp3","group":"bonus"}]},
+  herder_spot: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/voice/bonus/herder_spot_1.mp3","group":"bonus"},{"url":"/audio/voice/bonus/herder_spot_2.mp3","group":"bonus"},{"url":"/audio/voice/bonus/herder_spot_boy.mp3","variant":"boy","group":"bonus"}]},
+  herder_grab: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/voice/bonus/herder_grab_1.mp3","group":"bonus"},{"url":"/audio/voice/bonus/herder_grab_2.mp3","group":"bonus"}]},
+  herder_lost: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/voice/bonus/herder_lost_1.mp3","group":"bonus"},{"url":"/audio/voice/bonus/herder_lost_2.mp3","group":"bonus"}]},
+  grinch_laugh: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/voice/bonus/grinch_laugh_1.mp3","group":"bonus"},{"url":"/audio/voice/bonus/grinch_laugh_2.mp3","group":"bonus"}]},
   ui_tap: {"volume":0.6,"pitchVar":0.03,"takes":[{"url":"/audio/sfx/ui_tap_1.mp3"},{"url":"/audio/sfx/ui_tap_2.mp3"}]},
   house_done: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/sfx/house_done_1.mp3"}]},
   country_done: {"volume":1,"pitchVar":0,"takes":[{"url":"/audio/sfx/country_done_1.mp3"}]},

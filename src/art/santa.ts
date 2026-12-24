@@ -21,6 +21,9 @@ type Eyes = 'open' | 'shut' | 'happy' | 'wide';
 type Mouth = 'smile' | 'o' | 'grin' | 'grit';
 
 const ARM = 21;
+/** Grinch night: set while drawSanta runs. */
+let GR = false;
+const GRINCH = { skin: '#8fc257', skinD: '#6a9a3c', cheek: '#6fa844', nose: '#6a9a3c' };
 
 function leg(ctx: Ctx, hx: number, hy: number, fx: number, fy: number, w: W) {
   limb(ctx, hx, hy, fx, fy - 8, w.trousers ? 11 : 8.5, w.trousers ? C.red : C.skin);
@@ -128,6 +131,11 @@ function torso(ctx: Ctx, w: W, away: boolean) {
 function eyesFront(ctx: Ctx, eyes: Eyes, t: number) {
   const ex = [4, 12], ey = -77;
   for (const x of ex) {
+    if (GR && eyes !== 'shut') { // yellow, narrowed, with a slit pupil
+      ell(ctx, x, ey, 3.4, eyes === 'wide' ? 3.4 : 2.5); fs(ctx, '#ffe23a', 1.5);
+      ell(ctx, x + 0.6, ey, 0.9, eyes === 'wide' ? 2.2 : 1.7); ctx.fillStyle = OUT; ctx.fill();
+      continue;
+    }
     if (eyes === 'open') { dot(ctx, x, ey, 2, OUT); dot(ctx, x + 0.6, ey - 0.7, 0.7, '#fff'); }
     else if (eyes === 'shut') line(ctx, x < 8 ? [x - 2.2, ey - 1.8, x + 1.6, ey, x - 2.2, ey + 1.8] : [x + 2.2, ey - 1.8, x - 1.6, ey, x + 2.2, ey + 1.8], OUT, 1.7);
     else if (eyes === 'happy') { ctx.beginPath(); ctx.arc(x, ey + 1, 2.4, Math.PI * 1.1, Math.PI * 1.9); ctx.strokeStyle = OUT; ctx.lineWidth = 1.8; ctx.stroke(); }
@@ -152,8 +160,11 @@ function headFront(ctx: Ctx, w: W, eyes: Eyes, mouth: Mouth, sway: number, t: nu
   dot(ctx, -3, -69.5, 3.6 + blush, C.cheek); dot(ctx, 14, -69.5, 3.2 + blush, C.cheek);
   ctx.globalAlpha /= 0.55 + blush * 0.45;
   eyesFront(ctx, eyes, t);
+  if (GR) { limb(ctx, 0.5, -84.5, 7, -80.8, 2.4, C.fur, 0, OUT, 1.3); limb(ctx, 10.5, -80.8, 16, -84, 2.4, C.fur, 0, OUT, 1.3); }
+  else {
   limb(ctx, 1, -82 - (eyes === 'wide' ? 1.5 : 0), 7, -83, 2.4, C.fur, 0, OUT, 1.3);
   limb(ctx, 10.5, -83, 15, -81.5 - (eyes === 'wide' ? 1.5 : 0), 2.4, C.fur, 0, OUT, 1.3);
+  }
   if (w.beard) {
     const s = sway * 0.5;
     smooth(ctx, [-13, -72, -15.5 + s, -60, -9 + s, -49, 2 + s, -43.5, 13 + s, -49, 19.5 + s, -60, 17.5, -72, 13, -66, 8, -67.5, 2, -66, -4, -67.5, -9, -66.5]);
@@ -164,6 +175,7 @@ function headFront(ctx: Ctx, w: W, eyes: Eyes, mouth: Mouth, sway: number, t: nu
     if (mouth === 'o') { ell(ctx, 8.5, -63.5, 3, 3.6); fs(ctx, '#7a2a26', 1.6); }
     else if (mouth === 'grin') { smooth(ctx, [3.5, -65, 8.5, -60, 13.5, -65]); fs(ctx, '#7a2a26', 1.6); }
     else if (mouth === 'grit') { rr(ctx, 4, -65.5, 9, 4.5, 1.5); fs(ctx, '#fff', 1.5); line(ctx, [8.5, -65.5, 8.5, -61], OUT, 1); }
+    else if (GR) { smooth(ctx, [1.5, -64.5, 8, -62.6, 17, -67, 9, -58.6]); fs(ctx, '#5a1a2a', 1.5); ctx.fillStyle = '#fff8e0'; ctx.fillRect(5, -63.4, 8, 1.8); }
     ell(ctx, 3.5, -68, 5.8, 3.1, -0.28); fs(ctx, C.fur, 2);
     ell(ctx, 13.5, -68, 5.6, 3.1, 0.28); fs(ctx, C.fur, 2);
   } else {
@@ -173,6 +185,7 @@ function headFront(ctx: Ctx, w: W, eyes: Eyes, mouth: Mouth, sway: number, t: nu
     if (mouth === 'o') { ell(ctx, 8.5, -66.5, 2.6, 3); fs(ctx, '#7a2a26', 1.5); }
     else if (mouth === 'grin') { smooth(ctx, [4, -68, 8.5, -64, 13, -68]); fs(ctx, '#7a2a26', 1.5); }
     else if (mouth === 'grit') { rr(ctx, 4, -68.5, 9, 4, 1.5); fs(ctx, '#fff', 1.4); line(ctx, [8.5, -68.5, 8.5, -64.5], OUT, 1); }
+    else if (GR) { smooth(ctx, [1.5, -67.5, 8, -66, 17, -70, 9, -62]); fs(ctx, '#5a1a2a', 1.5); ctx.fillStyle = '#fff8e0'; ctx.fillRect(5, -66.6, 8, 1.7); }
     else { ctx.beginPath(); ctx.arc(8.5, -69, 3.6, 0.3, Math.PI - 0.3); ctx.strokeStyle = OUT; ctx.lineWidth = 1.6; ctx.stroke(); }
   }
   ell(ctx, 9, -72.2, 3.7, 3.3); fs(ctx, C.nose, 2);
@@ -197,6 +210,13 @@ function headBack(ctx: Ctx, w: W, sway: number) {
 }
 
 export function drawSanta(ctx: Ctx, p: SantaPose): void {
+  if (!p.grinch) { santa(ctx, p); return; }
+  // same suit, green skin: swap the skin tones for the length of this call
+  const keep = { skin: C.skin, skinD: C.skinD, cheek: C.cheek, nose: C.nose };
+  Object.assign(C, GRINCH); GR = true;
+  try { santa(ctx, p); } finally { Object.assign(C, keep); GR = false; }
+}
+function santa(ctx: Ctx, p: SantaPose): void {
   const t = p.animT;
   const w = p.wearing;
   ctx.save();
@@ -273,6 +293,13 @@ export function drawSanta(ctx: Ctx, p: SantaPose): void {
     }
   }
   if (p.boosted && p.anim !== 'shame') eyes = eyes === 'open' ? 'happy' : eyes;
+  if (p.slipping) { // sliding on toy cars: leaning back, feet shooting forward, arms windmilling
+    const wv = t * 17;
+    lean = -0.34 + Math.sin(t * 9) * 0.06; dx = Math.sin(t * 38) * 1.2; bob = 2; sx = 1; sy = 1; crouch = 0;
+    fF = 19; fB = 8; liftF = 7 + Math.sin(wv) * 3; liftB = 1 + Math.max(0, Math.cos(wv)) * 3;
+    aF = wv; aB = wv + Math.PI; bendF = 2; bendB = -2; handF = null; handB = null;
+    eyes = 'wide'; mouth = 'o'; sway = -4; headTilt = -0.08;
+  }
 
   // boost sparkles trail behind (drawn before flip so they stay behind the movement)
   if (p.boosted) {
@@ -291,7 +318,7 @@ export function drawSanta(ctx: Ctx, p: SantaPose): void {
   const SF: [number, number] = [14, -55], SB: [number, number] = [-14, -55];
   const hf: [number, number] = handF ?? [SF[0] + Math.sin(aF) * ARM, SF[1] + Math.cos(aF) * ARM];
   let hb: [number, number] = handB ?? [SB[0] + Math.sin(aB) * ARM, SB[1] + Math.cos(aB) * ARM];
-  const carrying = p.sack && p.anim !== 'cheer' && p.anim !== 'climb' && p.anim !== 'shame' && p.anim !== 'hurt';
+  const carrying = p.sack && !p.slipping && p.anim !== 'cheer' && p.anim !== 'climb' && p.anim !== 'shame' && p.anim !== 'hurt';
   if (carrying && !handB) { hb = [-11, -62]; bendB = -8; }
 
   if (!p.away) {

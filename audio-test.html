@@ -18,6 +18,7 @@ $('unlock').onclick = async () => {
   await audio.unlock();
   await audio.preload('core');
   $('state').textContent = 'loaded';
+  void audio.preload('bonus');
 };
 $('int').oninput = (e) => audio.setIntensity(+e.target.value);
 $('lang').onchange = (e) => audio.setLanguage(e.target.value);
@@ -27,4 +28,6 @@ for (const id of Object.keys(MUSIC)) btn('music', id, () => audio.unlock().then(
 btn('music', 'stop', () => audio.music(null));
 for (const id of Object.keys(SFX)) btn('sfx', `${id} (${SFX[id].takes.length})`, () => audio.unlock().then(() => audio.play(id)));
 for (const v of ['hat', 'beard', 'coat', 'gloves', 'boots', 'trousers']) btn('lost', v, () => audio.play('santa_lostclothes', { variant: v }));
+btn('sfx', 'herder_spot: boy', () => audio.play('herder_spot', { variant: 'boy' }));
+btn('sfx', 'clock_midnight: first', () => audio.play('clock_midnight', { variant: 'first' }));
 </script>

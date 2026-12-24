@@ -15,8 +15,8 @@ export function validateLevel(L: LevelDef): Problem[] {
   const warn = (text: string) => out.push({ level: L.id, severity: 'warning', text });
   const errors = () => out.filter((p) => p.severity === 'error').length;
 
-  if (L.id !== 'demo' && L.id !== `${L.country}-${L.house}`) err(`id should be "${L.country}-${L.house}"`);
-  if (L.house < 1 || L.house > 5) err(`house ${L.house} is not 1..5`);
+  if (L.id !== 'demo' && !L.bonus && L.id !== `${L.country}-${L.house}`) err(`id should be "${L.country}-${L.house}"`);
+  if (!L.bonus && (L.house < 1 || L.house > 5)) err(`house ${L.house} is not 1..5`);
   if (L.gifts < 1 || L.gifts > 4) err(`gifts ${L.gifts} is not 1..4`);
   if (!L.storeys.length) { err('no storeys'); return out; }
 
@@ -111,9 +111,9 @@ export function validateLevel(L: LevelDef): Problem[] {
   if (!fronts.length) return out;
 
   /** Everything he can walk to: doors count as open, stairs and lifts carry him over. */
-  const flood = (start: Array<[number, number, number]>) => {
+  const flood = (start: Array<[number, number, number]>, shut?: ReadonlySet<string>) => {
     const seen = new Set<string>(), q: Array<[number, number, number]> = [];
-    const visit = (s: number, x: number, y: number) => { const k = `${s}:${x},${y}`; if (!seen.has(k)) { seen.add(k); q.push([s, x, y]); } };
+    const visit = (s: number, x: number, y: number) => { const k = `${s}:${x},${y}`; if (!seen.has(k) && !shut?.has(k)) { seen.add(k); q.push([s, x, y]); } };
     for (const [s, x, y] of start) if (free(s, x, y)) visit(s, x, y);
     while (q.length) {
       const [s, x, y] = q.pop()!, c = at(s, x, y);
@@ -173,6 +173,24 @@ export function validateLevel(L: LevelDef): Problem[] {
       if (s === fs && Math.hypot(m.tx - F.tx - 0.5, m.ty - F.ty - 1) < 3) warn(`${W}the mum stands very close to the fireplace`);
       if (arrivals.some((p) => Math.hypot(m.tx - p.tx, m.ty - p.ty) < 2)) warn(`${W}the mum stands right where Santa arrives`);
     }
+    // Special houses: traps, the pet and the herders
+    for (const { kind, at: p } of L.traps ?? []) if (p.storey === s) {
+      const c = at(s, p.tx, p.ty), door = c === 'D' || c === 'd';
+      if (kind === 'hotknob') { if (!door) err(`${W}hotknob at ${p.tx},${p.ty} is not on a door`); }
+      else if (kind === 'paintcan' && door) { if (!ok(s, p.tx, p.ty)) err(`${W}paintcan at ${p.tx},${p.ty} cannot be reached`); }
+      else place(kind, p.tx, p.ty);
+      if (kind === 'lightswitch' && !SIDES.some(([dx, dy]) => isWallChar(at(s, p.tx + dx, p.ty + dy)))) err(`${W}lightswitch at ${p.tx},${p.ty} is not next to a wall`);
+      if (kind !== 'lightswitch' && kind !== 'puddle' && s === fs && fronts.some((x) => x === p.tx && p.ty === F.ty + F.h)) err(`${W}${kind} at ${p.tx},${p.ty} is right where Santa lands`);
+      for (const l of L.links) for (const e of [l.a, l.b]) if (kind !== 'lightswitch' && kind !== 'puddle' && e.storey === s) {
+        const [dx, dy] = stairExit((ax, ay) => free(s, ax, ay) && at(s, ax, ay) !== 'S', e.tx, e.ty);
+        if (e.tx + dx === p.tx && e.ty + dy === p.ty) err(`${W}${kind} at ${p.tx},${p.ty} hits Santa as he steps off the stairs`);
+      }
+    }
+    if (L.pet?.storey === s) place('the pet', L.pet.tx, L.pet.ty);
+    for (const p of L.herders ?? []) if (p.storey === s) {
+      place('a herder', p.tx, p.ty);
+      if (s === fs && Math.hypot(p.tx - F.tx - 0.5, p.ty - F.ty - 1) < 4) warn(`${W}a herder at ${p.tx},${p.ty} starts very close to the way in`);
+    }
     for (const p of S.pickups) {
       if (p.kind !== 'cookie' && !CLOTHING.includes(p.kind)) err(`${W}unknown pickup ${p.kind}`);
       place(p.kind, p.tx, p.ty);
@@ -182,7 +200,19 @@ export function validateLevel(L: LevelDef): Problem[] {
     if (L.mom.storey !== ts) err(`the mum is on storey "${L.storeys[L.mom.storey]?.name}", but the tree is on "${L.storeys[ts].name}"`);
     if (L.house === 1 && L.id !== 'demo') warn('the first house of a country should not have the mum');
   }
-  if (!L.storeys.some((S) => S.dogs.length)) warn('no dogs');
+  if (!L.special && !L.storeys.some((S) => S.dogs.length)) warn('no dogs');
+  if ((L.special === 'pet') !== !!L.pet) err('special "pet" and the pet position go together');
+  if ((L.special === 'herders') !== !!L.herders?.length) err('special "herders" and the herder positions go together');
+  if (L.special === 'traps' && !L.traps?.length) err('special "traps" needs traps');
+  if (L.midnight !== undefined && L.special !== 'pet') warn('midnight only matters in the pet house');
+  for (const p of [...(L.traps ?? []).map((t) => t.at), ...(L.pet ? [L.pet] : []), ...(L.herders ?? [])]) if (!L.storeys[p.storey]) err(`a trap, pet or herder is on storey ${p.storey}, which does not exist`);
+  // Everything must stay reachable without touching a trap; only paint cans may be timed instead.
+  const shut = new Set((L.traps ?? []).filter((t) => ['hotknob', 'toycars'].includes(t.kind)).map((t) => `${t.at.storey}:${t.at.tx},${t.at.ty}`));
+  if (shut.size) {
+    const safe = flood([[fs, fronts[0], F.ty + F.h]], shut);
+    for (const k of reach) if (!shut.has(k) && !safe.has(k)) warn(`floor tile ${k} can only be reached across a trap`);
+    if (!sides.some((p) => safe.has(p.join(':').replace(/:(\d+)$/, ',$1')))) err('the tree can only be reached across a trap');
+  }
   return out;
 }
 

@@ -11,7 +11,7 @@ import { checkStairs, updateTrip, type Trip } from './travel';
 import { findUsable, updateDoors, use, type Usable } from './doors';
 import { ENTRY_INFO, type EntryInfo } from './entry';
 import { Fx } from './fx';
-import { House, centre, rectDist, type Pt, type Rect } from './house';
+import { House, centre, rectDist, type Pt, type Rect, type Door } from './house';
 import type { Controls } from './input';
 import { fullWardrobe, makeSanta, setAnim, shakeOff, updateGifts, updateSanta, wornList, type Santa } from './santa';
 import { clamp, lerp, smooth } from './util';
@@ -24,7 +24,9 @@ export interface Pickup { kind: PickupKind; x: number; y: number; taken: boolean
 /** Everything that lives on one storey. */
 export interface Floor { house: House; dogs: Dog[]; pickups: Pickup[] }
 export interface PlacedGift { x: number; y: number; variant: number; t: number; x0: number; y0: number }
-export interface WorldOpts { wearing?: Record<ClothingId, boolean>; god?: boolean; onGift?: () => void }
+/** Things Santa says or does once per run, not once per house. */
+export interface RunMemory { clever: boolean }
+export interface WorldOpts { memory?: RunMemory; wearing?: Record<ClothingId, boolean>; god?: boolean; onGift?: () => void }
 
 const NOWHERE: Rect = { x0: 0, y0: 0, x1: 0, y1: 0 };
 const FAR_VOLUME = 0.22;
@@ -70,6 +72,9 @@ export class World {
   bites = 0; latches = 0; shakes = 0;
   lastLost: { id: ClothingId; t: number } | null = null;
   message: { text: string; t: number } | null = null;
+  /** What Santa says out loud, in a bubble over him. */
+  speech: { text: string; t: number } | null = null;
+  private memory: RunMemory;
   private timers: Array<{ t: number; fn: () => void }> = [];
   private gaps = new Map<SfxId, number>();
   private onGift: () => void;
@@ -84,7 +89,7 @@ export class World {
     this.treeStorey = Math.max(0, this.floors.findIndex((f) => f.house.tree));
     this.storey = this.entryStorey;
     this.mom = level.mom ? new Mom(level, this.floors[level.mom.storey].house) : null;
-    this.god = !!o.god;
+    this.god = !!o.god; this.memory = o.memory ?? { clever: false };
     this.entry = ENTRY_INFO[this.house.entry];
     this.onGift = o.onGift ?? (() => {});
     this.santa = makeSanta(this.spawn.x, this.spawn.y, o.wearing ?? fullWardrobe());
@@ -127,6 +132,14 @@ export class World {
   private jingle(list: EntryInfo['inSfx']) {
     for (const [t, id, volume] of list) { if (t) this.later(t, () => audio.play(id, { volume })); else audio.play(id, { volume }); }
   }
+  /** A dog is opening door `o`. The first time he sees that, he has to admit it. */
+  cleverDog(o: Door) {
+    const s = this.santa, x = centre(o.tx), y = centre(o.ty), k = TILE / 2 + 8;
+    if (this.memory.clever || this.phase !== 'play' || this.away || this.hidden || Math.hypot(x - s.x, y - s.y) > 5.5 * TILE) return;
+    if (!this.house.lineOfSight(s.x, s.y, o.axis === 'v' ? x + Math.sign(s.x - x) * k : x, o.axis === 'h' ? y + Math.sign(s.y - y) * k : y)) return;
+    this.memory.clever = true;
+    this.later(0.45, () => { if (this.phase !== 'play') return; this.speech = { text: 'Clever girl...', t: 0 }; audio.play('santa_clever'); });
+  }
   say(text: string) { this.message = { text, t: 0 }; }
 
   /** Sound with distance fade and stereo; `gap` = minimum seconds between plays. */
@@ -150,6 +163,7 @@ export class World {
     const due = this.timers.filter((t) => t.t <= 0);
     if (due.length) { this.timers = this.timers.filter((t) => t.t > 0); for (const t of due) t.fn(); }
     for (const g of this.gifts) g.t += dt;
+    if (this.speech && (this.speech.t += dt) > 2.4) this.speech = null;
     if (this.message && (this.message.t += dt) > 1.8) this.message = null;
 
     const s = this.santa;
@@ -277,6 +291,7 @@ export class World {
       x: Math.round(s.x), y: Math.round(s.y), tx: Math.floor(s.x / TILE), ty: Math.floor(s.y / TILE), z: Math.round(s.z),
       wearing: wornList(s.wearing), latched: s.latched.length, on: s.on ? s.on.f.kind : null, perchT: +this.perchT.toFixed(2), mounts: this.mounts, boost: +s.boost.toFixed(1), inv: +s.inv.toFixed(2),
       giftsPlaced: this.placed, giftsLeft: this.giftsLeft, exitOpen: this.exitOpen,
+      speech: this.speech?.text ?? null,
       bites: this.bites, latches: this.latches, shakes: this.shakes,
       mom: this.mom && { state: this.mom.state, storey: this.mom.storey, x: Math.round(this.mom.x), y: Math.round(this.mom.y), t: +this.mom.t.toFixed(2), aware: +this.mom.aware.toFixed(2), sees: this.mom.sees, hears: this.mom.hears, loose: +this.mom.loose.toFixed(2), keepsake: this.mom.keepsake, grabs: this.grabs },
       doors: this.house.doors.map((d) => ({ tx: d.tx, ty: d.ty, open: +d.open.toFixed(2), shake: +d.shake.toFixed(2) })),

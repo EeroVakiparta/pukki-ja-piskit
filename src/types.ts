@@ -323,7 +323,7 @@ export interface LevelDef {
   /** special 'pet': where the pet waits. special 'herders': where each herder starts. */
   pet?: StoreyPos;
   herders?: StoreyPos[];
-  /** Seconds until the clock strikes midnight in the pet house (default 35). */
+  /** Seconds until the clock strikes midnight in the pet house (default 14). */
   midnight?: number;
   /** Bonus house outside the country pools (e.g. the Die Hard mode tower). */
   bonus?: boolean;

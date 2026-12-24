@@ -3,8 +3,7 @@
 import { PLATFORM_Z, type BreedId, type ClothingId, type CountryId, type DogPose, type SantaPose } from '../types';
 import { art } from '../art';
 import { put } from '../levels/helpers';
-import { BREEDS, BULLDOG, LEAPERS, PERCH, SANTA } from './config';
-import { doorTime } from './doors';
+import { BREEDS, BULLDOG, DOOR, LEAPERS, PERCH, SANTA } from './config';
 import type { Insets } from './hud';
 import type { Screen } from './render';
 import { CREAM, GOLD, GREEN, INK, RED, type Ui } from './ui';
@@ -48,10 +47,16 @@ function bites(c: Ctx, b: BreedId, t: number) {
   else if (!hit) dog(c, b, 52 - 66 * ((q - 0.45) / 0.3), 3, { anim: 'lunge', animT: q, facing: -1, z: 12 });
   else dog(c, b, -10 + (q - 0.75) * 75, 3, { anim: 'run', animT: q, facing: 1, carrying: 'hat' });
 }
-function atDoor(c: Ctx, b: BreedId, country: CountryId, t: number, need: number) {
-  const q = need < Infinity ? cycle(t, need + 1.8) : t, open = need < Infinity ? clamp((q - need) / 0.2, 0, 1) : 0;
-  c.save(); c.translate(-32, -58); art.drawDoor(c, country, 'h', open, open ? 0 : 0.5 + 0.5 * Math.sin(t * 9)); c.restore();
-  if (need < Infinity) dog(c, b, 0, open < 1 ? 12 : 12 - Math.min(50, (q - need - 0.2) * 90), { anim: open < 1 ? 'bark' : 'run', animT: q, away: true, bubble: open < 1 ? 'alert' : undefined });
+function yaps(c: Ctx, b: BreedId, t: number) {
+  const x = Math.sin(t * 1.1) * 14;
+  santa(c, -58 + x, 0, { anim: 'walk', animT: t * 0.6, facing: x > 0 ? 1 : -1 });
+  dog(c, b, 44 + x, 3, { anim: 'bark', animT: t, facing: -1, z: Math.abs(Math.sin(t * 8)) * 7 });
+}
+function atDoor(c: Ctx, b: BreedId, country: CountryId, t: number, need: number | null) {
+  // One failed try, then the lucky one.
+  const q = need ? cycle(t, need + 1.8) : t, open = need ? clamp((q - need) / 0.2, 0, 1) : 0, oops = need ? clamp(1 - Math.abs(q - need + DOOR.tryEvery - 0.3) / 0.3, 0, 1) : 0;
+  c.save(); c.translate(-32, -58); art.drawDoor(c, country, 'h', open, open ? 0 : need ? oops : 0.5 + 0.5 * Math.sin(t * 9)); c.restore();
+  if (need) dog(c, b, 0, open < 1 ? 12 : 12 - Math.min(50, (q - need - 0.2) * 90), { anim: open < 1 ? 'bark' : 'run', animT: q, away: true, bubble: oops ? 'confused' : open < 1 ? 'alert' : undefined });
   else { dog(c, b, 30, 14, { anim: 'bark', animT: t, facing: -1, bubble: 'confused' }); santa(c, -66, 6, { anim: 'cheer', animT: t }); }
 }
 function onChair(c: Ctx, b: BreedId, t: number) {
@@ -65,7 +70,13 @@ function onChair(c: Ctx, b: BreedId, t: number) {
 function special(b: BreedId): Panel | null {
   const B = BREEDS[b];
   switch (b) {
-    case 'chihuahua': return { title: 'Never comes alone', text: 'One spots you and its friends in the room come too.', draw: (c, t) => { [-58, 0, 58].forEach((x, i) => dog(c, b, x, i % 2 ? 6 : -4, { anim: 'bark', animT: t + i * 0.21, facing: i ? -1 : 1, bubble: cycle(t + i * 0.3, 2) < 1.4 ? 'alert' : undefined })); } };
+    case 'chihuahua': return { title: 'Calls every dog in earshot', text: 'Sleepers wake up, the others come running.', draw: (c, t) => {
+      const q = cycle(t, 3.4), k = smooth((q - 1.4) / 1);
+      for (let i = 0; i < 2; i++) { const r = (t * 1.3 + i / 2) % 1; c.strokeStyle = `rgba(255,150,60,${1 - r})`; c.lineWidth = 5; c.beginPath(); c.ellipse(-56, -8, 24 + 120 * r, 12 + 54 * r, 0, 0, 7); c.stroke(); }
+      dog(c, b, -56, 2, { anim: 'bark', animT: t, z: Math.abs(Math.sin(t * 8)) * 6 });
+      dog(c, 'yorkie', 92 - 66 * k, 6, { anim: k > 0 && k < 1 ? 'run' : 'bark', animT: q, facing: -1, bubble: 'alert' });
+      dog(c, 'bulldog', 62 - 40 * smooth((q - 2) / 1), -14, { anim: q < 1.8 ? 'sleep' : 'run', animT: q, facing: -1, bubble: q < 1.8 ? 'sleep' : undefined });
+    } };
     case 'labrador': return { title: 'Loves cookies', text: 'Finds a cookie, forgets all about you.', draw: (c, t) => {
       const q = cycle(t, 3.6), k = smooth(q / 1);
       if (q < 1.9) { c.save(); c.translate(46, 0); art.drawPickup(c, 'cookie', t); c.restore(); }
@@ -116,15 +127,16 @@ function special(b: BreedId): Panel | null {
 
 /** Three panels: how it attacks, its trick (or the furniture), and doors. */
 function panels(b: BreedId, country: CountryId): Panel[] {
-  const B = BREEDS[b], need = doorTime(b, country), out: Panel[] = [];
-  if (B.attack === 'latch') out.push(B.size === 'small'
+  const B = BREEDS[b], need = B.opensDoors ? (B.firstTry ?? DOOR.firstTry) + DOOR.tryEvery : null, out: Panel[] = [];
+  if (B.attack === 'bark') out.push({ title: 'All bark, no bite', text: 'It never touches you. It keeps its distance and yaps.', draw: (c, t) => yaps(c, b, t) });
+  else if (B.attack === 'latch') out.push(B.size === 'small'
     ? { title: 'Hangs on!', text: 'JUMP to shake it off, or it rips a piece away.', draw: (c, t) => hangs(c, b, t) }
     : { title: 'Grabs and drags', text: 'Heavy as an anchor. JUMP to get loose.', draw: (c, t) => drags(c, b, t) });
   else out.push({ title: 'Bites and runs', text: 'Jump over the leap, or it takes a piece of clothing.', draw: (c, t) => bites(c, b, t) });
   out.push(special(b) ?? { title: 'Too small for the sofa...', text: `...for ${sec(PERCH.safe)}. Then it scrambles up!`, zoom: 0.5, draw: (c, t) => onChair(c, b, t) });
-  out.push(need < Infinity
-    ? { title: 'Opens doors', text: `A closed door holds it for ${sec(need)}.`, draw: (c, t) => atDoor(c, b, country, t, need) }
-    : { title: 'Stopped by doors', text: 'Shut the door behind you!', draw: (c, t) => atDoor(c, b, country, t, need) });
+  out.push(need
+    ? { title: 'Opens doors', text: `Paws at it: ${Math.round(DOOR.tryChance * 100)} % each second.`, draw: (c, t) => atDoor(c, b, country, t, need) }
+    : { title: 'Stopped by doors', text: B.attack === 'bark' ? 'Shut one between you and it goes quiet.' : 'Shut the door behind you!', draw: (c, t) => atDoor(c, b, country, t, need) });
   return out;
 }
 
@@ -174,7 +186,7 @@ export function drawDogIntro(ui: Ui, s: Screen, b: BreedId, country: CountryId, 
   c.translate(W / 2, gy);
   if (q < 1.6) { c.scale(sc, sc); dog(c, b, (-150 + 150 * smooth(q / 1.6)) / sc * 1.2, 0, { anim: 'walk', animT: q }); }
   else if (q < 3.6) { c.scale(sc, sc); dog(c, b, 0, 0, { anim: 'bark', animT: q - 1.6 }); }
-  else { c.scale(1.08, 1.08); (B.attack === 'bite' ? bites : B.size === 'small' ? hangs : drags)(c, b, q - 3.6); }
+  else { c.scale(1.08, 1.08); (B.attack === 'bark' ? yaps : B.attack === 'bite' ? bites : B.size === 'small' ? hangs : drags)(c, b, q - 3.6); }
   c.restore();
   c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.roundRect(14, 104, W - 28, 164, 20); c.stroke();
 
@@ -189,7 +201,7 @@ export function drawDogIntro(ui: Ui, s: Screen, b: BreedId, country: CountryId, 
     c.fillStyle = '#d3a468'; c.fillRect(22, y + 56, 146, 40);
     c.translate(95, y + 80); const z = p.zoom ?? 0.6; c.scale(z, z); p.draw(c, t + i * 0.4); c.restore();
     c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.roundRect(22, y + 8, 146, 86, 12); c.stroke();
-    ui.text(p.title, 180, y + 25, 18, { color: i === 2 && doorTime(b, country) === Infinity ? GREEN : RED, stroke: null, align: 'left', max: 188 });
+    ui.text(p.title, 180, y + 25, 18, { color: i === 2 && !B.opensDoors ? GREEN : RED, stroke: null, align: 'left', max: 188 });
     wrap(ui, p.text, 180, y + 48, 14.5, 188);
     c.restore();
   });

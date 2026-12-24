@@ -1,7 +1,6 @@
 // The flow: title -> rooftop -> house -> rooftop ... -> end screen.
 import { COUNTRY_ORDER, ENTRY, type BreedId, type ClothingId, type CountryId, type EntryStyle, type LevelDef, type MusicId } from '../types';
 import { audio } from '../audio';
-import { LEVELS } from '../levels';
 import { DEMO } from '../levels/demo';
 import { Bot } from './bot';
 import { barkSfx, MODE, STEP } from './config';
@@ -10,19 +9,20 @@ import { drawHud, type Insets } from './hud';
 import { Hints } from './hints';
 import type { Controls, Input } from './input';
 import { Renderer, type Screen } from './render';
+import { allHouses, clothesAfter, clothesFor, drawRun, newSeed } from './run';
+import { NameForm } from './nameform';
 import { fullWardrobe } from './santa';
-import { drawCountryDone, drawEnd, drawMap, drawPause, drawRoof, drawTitle } from './screens';
+import { loadScores, sendScore, type Score } from './scores';
+import { drawBoard, drawCountryDone, drawEnd, drawMap, drawPause, drawRoof, drawTitle, type Board } from './screens';
 import type { Ui } from './ui';
 import { clamp, damp, smooth } from './util';
 import { rideTo, liftStops } from './travel';
-import { CLIMB_TIME, DROP_TIME, LOST_TIME, World } from './world';
+import { CLIMB_TIME, DROP_TIME, LOST_TIME, World, type RunMemory } from './world';
 
 type Mode = 'title' | 'dogs' | 'roof-out' | 'roof-in' | 'country' | 'map' | 'house' | 'gameover' | 'win';
-export interface Flags { level: string | null; debug: boolean; god: boolean; bot: boolean; skill: number; speed: number; /** Leave out the pages about new breeds. */ skipIntros: boolean; /** With `level`: begin on its roof instead of inside. */ roof: boolean }
+export interface Flags { level: string | null; debug: boolean; god: boolean; bot: boolean; skill: number; speed: number; /** Leave out the pages about new breeds. */ skipIntros: boolean; /** With `level`: begin on its roof instead of inside. */ roof: boolean; /** Fixes the draw of houses, for tests. */ seed: number | null }
 /** Seconds of Santa's hop into the chimney; new breeds shown before one house. */
 const HOP_TIME = 1.2, MAX_INTROS = 2;
-
-const LEVEL_LIST = [...LEVELS].sort((a, b) => COUNTRY_ORDER.indexOf(a.country) - COUNTRY_ORDER.indexOf(b.country) || a.house - b.house);
 
 export class Game {
   mode: Mode = 'title';
@@ -31,6 +31,18 @@ export class Game {
   paused = false;
   total = 0;
   index = 0;
+  /** The houses of this run, in order. */
+  run: LevelDef[] = [];
+  /** Jumped straight into a house: every house in a row, never on the high-score list. */
+  private practice = false;
+  private seed = 0;
+  private done = new Map<CountryId, number>();
+  /** Seconds spent inside houses. */
+  private played = 0;
+  private keepsake: ClothingId | null = null;
+  private memory: RunMemory = { clever: false };
+  private form = new NameForm();
+  private board: Board | null = null;
   wearing: Record<ClothingId, boolean> = fullWardrobe();
   world: World | null = null;
   private view: Renderer | null = null;
@@ -57,13 +69,13 @@ export class Game {
     input.onPress = (x, y) => this.press(ui.hit(x, y));
     input.onKey = (k) => this.key(k);
     void audio.preload('core');
-    const i = this.demo ? 0 : LEVEL_LIST.findIndex((l) => l.id === flags.level);
-    if (i >= 0) { this.index = i; if (flags.roof) this.approach(); else { for (const b of this.breeds) this.seen.add(b); this.startHouse(); } } else this.go('title');
+    this.reset();
+    if (this.practice) { if (flags.roof) this.approach(); else { for (const b of this.breeds) this.seen.add(b); this.startHouse(); } } else this.go('title');
   }
 
   /** ?level=demo plays the feature test house, over and over. */
   private get demo() { return this.flags.level === DEMO.id; }
-  get level(): LevelDef { return this.demo ? DEMO : LEVEL_LIST[this.index]; }
+  get level(): LevelDef { return this.run[this.index]; }
   private get entry(): EntryStyle {
     const v = this.level.storeys.flatMap((s) => s.furniture).find((f) => f.kind === 'fireplace')?.variant ?? 0;
     return (Object.keys(ENTRY) as EntryStyle[]).find((k) => ENTRY[k] === v) ?? 'fireplace';
@@ -71,7 +83,32 @@ export class Game {
 
   private get breeds(): BreedId[] { return [...new Set(this.level.storeys.flatMap((s) => s.dogs).map((d) => d.breed))]; }
 
+  private get place() { return this.demo ? 'Test' : `${this.index + 1}/${this.run.length}`; }
+
   // ------------------------------------------------------------- Flow ----
+
+  /** A fresh run: three houses per country, or all of them from ?level= on. */
+  private reset() {
+    this.total = 0; this.wearing = fullWardrobe(); this.seen.clear(); this.done.clear(); this.played = 0; this.keepsake = null; this.memory = { clever: false }; this.board = null;
+    const id = this.flags.level, all = id ? allHouses(id) : [], i = all.findIndex((l) => l.id === id);
+    this.practice = i >= 0;
+    this.seed = this.flags.seed ?? newSeed();
+    this.run = this.practice ? all : drawRun(this.seed);
+    this.index = Math.max(0, i);
+  }
+
+  /** Only a whole, honest run goes on the list. */
+  private get counts() { const f = this.flags; return !this.practice && !f.bot && !f.god && f.speed === 1 && this.total > 0; }
+  private get result(): Omit<Score, 'name'> {
+    return { gifts: this.total, houses: [...this.done.values()].reduce((a, b) => a + b, 0), clothes: Object.values(this.wearing).filter(Boolean).length, time: Math.max(1, Math.round(this.played)), mode: MODE.diehard ? 'diehard' : 'normal' };
+  }
+  private openBoard(from: Board['from'], mine: Score | null = null) {
+    const b: Board = this.board = { list: null, offline: false, mine, from };
+    void (mine ? sendScore(mine) : loadScores()).then((r) => { if (r) b.list = r; else b.offline = true; });
+  }
+  private askName() {
+    this.form.show((name) => { audio.play('ui_tap'); this.openBoard('end', { name, ...this.result }); }, () => { audio.play('ui_tap'); this.openBoard('end'); });
+  }
 
   /** On to the next roof, past a page for every breed he has not met in this run. */
   private approach() {
@@ -84,6 +121,7 @@ export class Game {
   private go(m: Mode) {
     this.mode = m; this.t = 0; this.paused = false; this.leaving = false; this.acc = 0; this.jumpPending = this.usePending = false;
     this.input.playing = m === 'house';
+    this.form.hide(); this.board = null;
     this.input.release();
     if (m !== 'house') audio.setIntensity(0);
     if (m === 'title' || m === 'gameover' || m === 'win') audio.setLanguage?.('usa');
@@ -97,6 +135,7 @@ export class Game {
     if (m === 'dogs') { this.world = null; this.play('rooftop'); void audio.preload(this.level.country); this.showDog(); }
     if (m === 'map') { this.world = null; this.whooshed = false; this.play('rooftop'); audio.play('sleigh_bells'); void audio.preload(this.level.country); }
     if (m === 'country') audio.play('country_done');
+    if ((m === 'gameover' || m === 'win') && this.counts) this.askName();
     if (m === 'gameover') this.play('menu');
     if (m === 'win') { this.play('win'); audio.play('win_fanfare'); audio.play('santa_hoho'); }
   }
@@ -104,9 +143,7 @@ export class Game {
   private play(id: MusicId) { if (this.track !== id) { this.track = id; audio.music(id); } }
 
   private newRun() {
-    this.total = 0; this.index = 0; this.wearing = fullWardrobe(); this.seen.clear();
-    const i = LEVEL_LIST.findIndex((l) => l.id === this.flags.level);
-    if (i > 0) this.index = i;
+    this.reset();
     if (this.demo) this.approach(); else this.fly(this.level.country);
   }
 
@@ -118,9 +155,9 @@ export class Game {
     const L = this.level;
     void audio.preload(L.country);
     audio.setLanguage?.(L.country);
-    this.world = new World(L, { wearing: this.wearing, god: this.flags.god, onGift: () => { this.total++; } });
+    this.world = new World(L, { wearing: clothesFor(L, this.wearing), god: this.flags.god, memory: this.memory, onGift: () => { this.total++; } });
     this.view = new Renderer(this.world, this.ctx, this.screen);
-    this.hints = new Hints(() => this.input.touched || matchMedia('(pointer: coarse)').matches, L.id === 'usa-1', L.country === 'usa' || this.demo);
+    this.hints = new Hints(() => this.input.touched || matchMedia('(pointer: coarse)').matches, this.index === 0 && !this.demo, L.country === 'usa' || this.demo);
     this.bot = this.flags.bot ? new Bot(this.flags.skill) : null;
     this.hint = null;
     this.go('house');
@@ -129,7 +166,7 @@ export class Game {
 
   private afterRoofOut() {
     if (this.demo) { this.wearing = fullWardrobe(); this.approach(); return; }
-    const next = LEVEL_LIST[this.index + 1];
+    const next = this.run[this.index + 1];
     if (!next || next.country !== this.level.country) this.go('country');
     else { this.index++; this.approach(); }
   }
@@ -141,6 +178,8 @@ export class Game {
       return;
     }
     if (id) audio.play('ui_tap');
+    if (id === 'scores') { this.openBoard(m === 'title' ? 'title' : 'end'); return; }
+    if (id === 'close') { this.board = null; return; }
     if (id === 'mute') { audio.setMuted(!audio.isMuted()); return; }
     if (this.paused) {
       if (id === 'resume') this.resume();
@@ -149,7 +188,7 @@ export class Game {
     }
     if (id === 'play' || id === 'again') this.newRun();
     else if (id === 'next') {
-      if (this.index + 1 < LEVEL_LIST.length) { const from = this.level.country; this.index++; this.fly(from); } else this.go('win');
+      if (this.index + 1 < this.run.length) { const from = this.level.country; this.index++; this.fly(from); } else this.go('win');
     } else if (m === 'map') { if (this.t > 0.35) this.approach(); }
     else if (m === 'dogs') { if (this.t > 0.5) { if (++this.introAt < this.intros.length) this.showDog(); else this.go('roof-in'); } }
     else if (m === 'roof-in' && this.t > 0.35) this.leaving = true;
@@ -173,6 +212,8 @@ export class Game {
     }
     if (k === 'pause') { if (this.mode === 'house') { if (this.paused) this.resume(); else this.pause(); } return; }
     if (this.paused) { this.tap('resume'); return; }
+    if (this.form.open) return;
+    if (this.board?.from === 'title') { this.tap('close'); return; }
     if (this.mode === 'title') this.tap('play');
     else if (this.mode === 'country') this.tap('next');
     else if (this.mode === 'gameover' || this.mode === 'win') { if (this.t > 0.6) this.tap('again'); }
@@ -216,7 +257,7 @@ export class Game {
 
   private simulate(dt: number) {
     const w = this.world!;
-    this.acc += dt;
+    this.acc += dt; this.played += dt;
     let c: Controls = this.input.controls;
     if (this.bot) c = this.bot.think(w, dt);
     this.jumpPending ||= c.jumpPressed; this.usePending ||= c.usePressed;
@@ -231,8 +272,12 @@ export class Game {
     const n = w.hunters + (w.momHere?.hunting ? 1 : 0);
     this.intensity += (clamp(n / 3 + (n ? 0.25 : 0), 0, 1) - this.intensity) * damp(2.5, dt);
     audio.setIntensity(this.intensity);
-    if (w.phase === 'done') this.go('roof-out');
-    else if (w.phase === 'lost' && w.phaseT > LOST_TIME) this.go('gameover');
+    const over = w.phase === 'done' ? 'roof-out' : w.phase === 'lost' && w.phaseT > LOST_TIME ? 'gameover' : null;
+    if (!over) return;
+    this.keepsake = w.mom?.keepsake ?? this.keepsake;
+    const L = this.level, now = w.santa.wearing;
+    if (over === 'roof-out') { this.wearing = clothesAfter(L, this.wearing, now); this.done.set(L.country, (this.done.get(L.country) ?? 0) + 1); } else this.wearing = now;
+    this.go(over);
   }
 
   private draw(dt: number) {
@@ -242,14 +287,14 @@ export class Game {
     css();
     ctx.globalAlpha = 1;
     switch (this.mode) {
-      case 'title': drawTitle(ui, s, this.time, ins, audio.isMuted()); break;
+      case 'title': drawTitle(ui, s, this.time, ins, audio.isMuted()); if (this.board) drawBoard(ui, s, this.board, this.time, ins); break;
       case 'roof-out': case 'roof-in':
-        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry }, this.time, ins);
+        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry, place: this.demo ? 'Test house' : `House ${this.index + 1} / ${this.run.length}` }, this.time, ins);
         if (this.roofP > 0.8 && this.mode === 'roof-in') ui.dim(s.w, s.h, (this.roofP - 0.8) * 5);
         break;
       case 'dogs': drawDogIntro(ui, s, this.intros[Math.min(this.introAt, this.intros.length - 1)], this.level.country, this.introAt, this.intros.length, this.t, ins); break;
       case 'country': {
-        const next = LEVEL_LIST[this.index + 1];
+        const next = this.run[this.index + 1];
         drawCountryDone(ui, s, this.level.country, this.total, next ? next.country : null, this.time, this.wearing, this.entry);
         break;
       }
@@ -258,10 +303,18 @@ export class Game {
         drawMap(ui, s, this.from, to, smooth((this.t - 0.5) / (this.mapTime - 1.1)), COUNTRY_ORDER.slice(0, COUNTRY_ORDER.indexOf(to)), this.time, ins);
         break;
       }
-      case 'gameover': case 'win': drawEnd(ui, s, this.mode === 'win', this.total, this.t, this.wearing, ins); break;
+      case 'gameover': case 'win': this.drawEnd(); break;
       case 'house': this.drawHouse(dt, css); break;
     }
     if (this.mode !== 'house' && this.t < 0.25) { css(); ui.dim(s.w, s.h, 1 - this.t / 0.25); }
+  }
+
+  private drawEnd() {
+    const { ui, screen: s, ins } = this;
+    const countries = COUNTRY_ORDER.map((country) => { const done = this.done.get(country) ?? 0; return { country, done, of: this.practice ? done : this.run.filter((l) => l.country === country).length }; });
+    const at = drawEnd(ui, s, { won: this.mode === 'win', total: this.total, of: this.run.reduce((n, l) => n + l.gifts, 0), countries, wearing: this.wearing, seconds: this.played, diehard: MODE.diehard, keepsake: this.keepsake, form: this.form.open || !!this.board }, this.t, ins);
+    if (this.form.open) { const r = this.ctx.canvas.getBoundingClientRect(); this.form.place(r.left + at.x, r.top + at.y, at.w); }
+    if (this.board) drawBoard(ui, s, this.board, this.time, ins);
   }
 
   private drawHouse(dt: number, css: () => void) {
@@ -270,7 +323,7 @@ export class Game {
     v.draw(s, this.flags.debug);
     css();
     if (w.dark > 0) ui.dim(s.w, s.h, w.dark);
-    drawHud(ui, s, w, v, this.input, this.total, this.ins, this.hint, this.time);
+    drawHud(ui, s, w, v, this.input, this.total, this.ins, this.hint, this.time, this.place);
     // Iris in from the chimney, iris out when climbing or caught.
     const f = w.hearth, full = Math.hypot(s.w, s.h);
     let k = 1, p = v.toScreen((f.x0 + f.x1) / 2, f.y1 - 30);
@@ -295,6 +348,6 @@ export class Game {
   resized() { if (this.world && this.mode === 'house') this.view = new Renderer(this.world, this.ctx, this.screen); }
 
   snapshot() {
-    return { screen: this.mode, paused: this.paused, total: this.total, houseIndex: this.index, hardcore: MODE.hardcore, intro: this.mode === 'dogs' ? this.intros[this.introAt] : null, levelId: this.mode === 'title' ? null : this.level.id, ...(this.world?.snapshot() ?? {}) };
+    return { screen: this.mode, paused: this.paused, total: this.total, houseIndex: this.index, diehard: MODE.diehard, seed: this.seed, run: this.run.map((l) => l.id), practice: this.practice, played: +this.played.toFixed(1), clothes: Object.values(this.wearing).filter(Boolean).length, clever: this.memory.clever, board: this.board && { from: this.board.from, offline: this.board.offline, rank: this.board.list?.rank ?? null, rows: this.board.list?.scores.length ?? null }, nameForm: this.form.open, intro: this.mode === 'dogs' ? this.intros[this.introAt] : null, levelId: this.mode === 'title' ? null : this.level.id, ...(this.world?.snapshot() ?? {}) };
   }
 }
