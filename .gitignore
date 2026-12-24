@@ -5,3 +5,6 @@ dist/
 .vercel/
 *.log
 tools/.audio-cache/
+
+.vercel
+.env*
