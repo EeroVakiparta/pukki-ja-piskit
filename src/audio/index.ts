@@ -5,15 +5,19 @@ import type { AudioApi, ClothingId, CountryId, MusicId, SfxId } from '../types';
 import { MUSIC, SFX, type Lang, type SfxTake } from './manifest';
 
 /** What `variant` can pick: a garment for santa_lostclothes, 'boy' for the child's
- *  herder_spot line, 'first' for a single stroke of clock_midnight. */
-export type SfxVariant = ClothingId | 'boy' | 'first';
+ *  herder_spot line, 'first' for a single stroke of clock_midnight, '<houseId>:<moment>'
+ *  for bonus_quote (moment = enter, mid, hit or win; 'grinch:<moment>' on Grinch night). */
+export type SfxVariant = ClothingId | 'boy' | 'first' | (string & {});
+
+export type BonusMusic = Extract<MusicId, `bonus_${string}`>;
 
 /** play() also takes `variant`. For 'santa_lostclothes' pass the lost ClothingId and
  *  Santa names the piece ("My beard!"). Without it he uses a line that fits any piece. */
 export interface GameAudio extends AudioApi {
   play(id: SfxId, opts?: { volume?: number; rate?: number; pan?: number; variant?: SfxVariant }): void;
-  /** 'bonus' = sounds of the bonus houses and Grinch night. */
-  preload(what: CountryId | 'core' | 'bonus'): Promise<void>;
+  /** 'bonus' = effects and voices of the bonus houses and Grinch night. A bonus music id
+   *  loads those plus that one track; music() also loads a track on demand. */
+  preload(what: CountryId | 'core' | 'bonus' | BonusMusic): Promise<void>;
 }
 
 const MUTE_KEY = 'pukki.muted';
@@ -23,6 +27,8 @@ const MUSIC_GAIN = 0.75;
 const MAX_MUSIC_BUFFERS = 3;
 /** A sound that was not loaded yet may still play if it arrives within this time. */
 const LATE_MS = 200;
+/** A quote may come as a bonus house opens, while its files still load. */
+const LATE_QUOTE_MS = 1500;
 
 const LANG: Record<CountryId, Lang> = { usa: 'en', finland: 'fi', switzerland: 'de', japan: 'ja', vietnam: 'vi' };
 
@@ -32,6 +38,7 @@ interface Rule { group: Group; voices: number; gapMs: number }
 const DOG_IDS: readonly SfxId[] = [
   'bark_small', 'bark_medium', 'bark_large', 'growl_small', 'growl_large',
   'yap_yorkie', 'whine', 'snore', 'dog_tumble', 'pant', 'howl',
+  'husky_whine', 'husky_howl', 'puppy_yip', 'ghost_woo',
 ];
 const MAX_DOG_VOICES = 6;
 /** Grunts never cut off a spoken line; spoken lines cut off anything Santa was saying. */
@@ -75,6 +82,24 @@ const RULES: Partial<Record<SfxId, Partial<Rule>>> = {
   pet_turn: { voices: 3, gapMs: 150 },
   biter_cackle: { voices: 3, gapMs: 200 },
   biter_hiss: { voices: 2, gapMs: 150 },
+  bonus_quote: { group: 'santa', voices: 1, gapMs: 500 },
+  puppy_pile: { group: 'santa', gapMs: 800 },
+  husky_whine: { voices: 2, gapMs: 300 },
+  husky_howl: { voices: 3, gapMs: 250 },
+  impostor_reveal: { voices: 1, gapMs: 1500 },
+  impostor_screech: { voices: 2, gapMs: 400 },
+  generator_on: { voices: 1, gapMs: 1000 },
+  puppy_yip: { voices: 4, gapMs: 90 },
+  scissors_snip: { voices: 2, gapMs: 150 },
+  scissorman_sorry: { voices: 1, gapMs: 1500 },
+  ghost_woo: { voices: 2, gapMs: 600 },
+  ghost_pass: { voices: 2, gapMs: 250 },
+  // Play again every 2 s while it rolls: the takes fade into each other.
+  trike_roll: { voices: 2, gapMs: 1000 },
+  trike_bell: { voices: 1, gapMs: 500 },
+  cat_meow: { voices: 1, gapMs: 600 },
+  cat_hiss: { voices: 1, gapMs: 400 },
+  cat_pounce: { voices: 1, gapMs: 400 },
   herder_spot: { voices: 2, gapMs: 1200 },
   herder_grab: { voices: 1, gapMs: 1000 },
   herder_lost: { voices: 1, gapMs: 1500 },
@@ -368,6 +393,7 @@ function startSfx(id: SfxId, buf: AudioBuffer, o: { volume?: number; rate?: numb
     // One mouth each, one line at a time.
     for (const v of all.filter((x) => x.group === r.group)) {
       if (GRUNTS.includes(id) && !GRUNTS.includes(v.id)) return;
+      if (v.id === 'bonus_quote' && id !== 'bonus_quote') return; // let him finish the joke
       if (voices.has(v)) stopVoice(v);
     }
   }
@@ -393,6 +419,10 @@ function startSfx(id: SfxId, buf: AudioBuffer, o: { volume?: number; rate?: numb
     tail.disconnect();
   };
   src.start();
+}
+
+function isBonusMusic(id: string): id is BonusMusic {
+  return id.startsWith('bonus_');
 }
 
 function loadBonus(): Promise<unknown> {
@@ -423,13 +453,15 @@ export const audio: GameAudio = {
     } catch { /* stays silent */ }
   },
 
-  async preload(what: CountryId | 'core' | 'bonus') {
+  async preload(what: CountryId | 'core' | 'bonus' | BonusMusic) {
     const jobs: Promise<unknown>[] = [];
     if (what === 'core') {
       for (const e of Object.values(SFX)) for (const t of e.takes) if (!t.lang && !t.group) jobs.push(load(t.url));
       jobs.push(loadMusic('menu'), loadMusic('rooftop'));
     } else if (what === 'bonus') {
       jobs.push(loadBonus());
+    } else if (isBonusMusic(what)) {
+      jobs.push(loadBonus(), loadMusic(what));
     } else {
       jobs.push(loadMusic(what), loadVoices(LANG[what]));
     }
@@ -450,7 +482,7 @@ export const audio: GameAudio = {
         return;
       }
       void load(url).then((b) => {
-        if (b && !muted && performance.now() - now < LATE_MS) startSfx(id, b, opts);
+        if (b && !muted && performance.now() - now < (id === 'bonus_quote' ? LATE_QUOTE_MS : LATE_MS)) startSfx(id, b, opts);
       }).catch(() => {});
     } catch { /* sound must never break the game */ }
   },

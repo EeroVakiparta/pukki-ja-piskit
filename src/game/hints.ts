@@ -3,6 +3,7 @@ import { TILE, type FurnitureKind } from '../types';
 import { ENTRY_INFO } from './entry';
 import { PERCH } from './config';
 import { rectDist } from './house';
+import { specialHint } from './special';
 import type { World } from './world';
 
 const SEAT: Partial<Record<FurnitureKind, string>> = { sofa: 'sofa', armchair: 'armchair', table: 'table', bed: 'bed', bench: 'bench' };
@@ -46,9 +47,11 @@ export class Hints {
     if (w.phase !== 'play') return null;
     if (w.hugged) return wriggled ? null : 'Jump twice!';
     if (w.mom?.state === 'dizzy') wriggled = true;
+    const own = specialHint(w, this.touch());
+    if (own) return own;
     const seat = (this.seats ? this.seat(w, dt) : null) ?? this.house(w);
     if (seat) return seat;
-    if (!this.basics) return null;
+    if (!this.basics || w.grinch) return null;
     const s = w.santa;
     if (this.lx) this.moved += Math.hypot(s.x - this.lx, s.y - this.ly);
     this.lx = s.x; this.ly = s.y;

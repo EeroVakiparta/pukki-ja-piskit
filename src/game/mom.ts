@@ -2,21 +2,19 @@
 // like a dog, hears badly, and hugs instead of biting: two quick jumps to wriggle free.
 import { TILE, type ClothingId, type LevelDef, type MomPose } from '../types';
 import { MOM, SANTA, YAP } from './config';
-import { setDoor, tileRect } from './doors';
-import { DOOR as SHUT, NO_STAIRS, centre, rectDist, toTile, type House, type Pt } from './house';
-import { findPath, lineWalkable, smoothPath } from './pathfinding';
+import { NO_STAIRS, centre, toTile, type House, type Pt } from './house';
 import { biteSanta } from './santa';
-import { angDiff, clamp, damp, rand, turnTo } from './util';
+import { angDiff, clamp, rand, turnTo } from './util';
+import { Walker } from './walker';
 import type { World } from './world';
 
 export type MomState = 'idle' | 'spot' | 'chase' | 'hug' | 'dizzy' | 'happy' | 'return';
 
-export class Mom {
+export class Mom extends Walker {
   readonly storey: number;
   readonly home: Pt;
   /** Where she looks when nothing happens: a long view, never straight at the tree. */
   readonly rest: number;
-  x: number; y: number; vx = 0; vy = 0; dir: number;
   state: MomState = 'idle'; t = 0; animT = 0;
   facing: -1 | 1 = 1;
   aware = 0; sees = false; hears = false; lostT = 0; lastSeen: Pt = { x: 0, y: 0 };
@@ -26,10 +24,10 @@ export class Mom {
   loose = 0;
   /** What she took home. */
   keepsake: ClothingId | null = null;
-  path: Pt[] = []; private pathT = 0; private rawT = 0; private stuckT = 0; private ox = 0; private oy = 0;
   hushT = 0;
 
   constructor(L: LevelDef, house: House) {
+    super(MOM.r);
     const p = L.mom!;
     this.storey = p.storey;
     this.x = centre(p.tx); this.y = centre(p.ty);
@@ -38,42 +36,6 @@ export class Mom {
   }
   set(s: MomState) { if (this.state !== s) { this.state = s; this.t = 0; this.animT = 0; this.path = []; } }
   get hunting() { return this.state === 'spot' || this.state === 'chase' || this.state === 'hug'; }
-  get speed() { return Math.hypot(this.vx, this.vy); }
-
-  /** Walks round walls and furniture, opening doors on the way. True on arrival. */
-  walk(w: World, to: Pt, speed: number, dt: number): boolean {
-    if (Math.hypot(to.x - this.x, to.y - this.y) < (this.rawT > 0 ? 48 : 12)) { this.brake(dt); this.path = []; return true; }
-    this.pathT -= dt; this.rawT -= dt;
-    if (this.pathT <= 0 || !this.path.length) {
-      this.pathT = 0.22;
-      if (this.rawT <= 0 && lineWalkable(w.house, this.x, this.y, to.x, to.y, MOM.r)) this.path = [to];
-      else {
-        const p = findPath(w.house, this.x, this.y, to.x, to.y, { door: 1 });
-        if (!p) { this.brake(dt); return true; }
-        if (p.length > 1) p.shift();
-        this.path = this.rawT > 0 ? p : smoothPath(w.house, this.x, this.y, p, MOM.r);
-      }
-    }
-    while (this.path.length > 1 && Math.hypot(this.path[0].x - this.x, this.path[0].y - this.y) < 14) this.path.shift();
-    const n = this.path[0], tx = toTile(n.x), ty = toTile(n.y);
-    if (w.house.cell(tx, ty) === SHUT && rectDist(tileRect({ tx, ty }), this.x, this.y) < MOM.r + 14) setDoor(w, w.house.doorAt(tx, ty)!, true, 'normal');
-    const d = Math.hypot(n.x - this.x, n.y - this.y) || 1;
-    if (d < 12) { this.path = []; return this.path.length === 0 && Math.hypot(to.x - this.x, to.y - this.y) < 40; }
-    this.steer(((n.x - this.x) / d) * speed, ((n.y - this.y) / d) * speed, dt);
-    this.dir = turnTo(this.dir, Math.atan2(n.y - this.y, n.x - this.x), 10 * dt);
-    this.stuckT += dt;
-    if (this.stuckT > 0.5) {
-      if (Math.hypot(this.x - this.ox, this.y - this.oy) < speed * 0.12) { this.rawT = 0.9; this.path = []; }
-      this.stuckT = 0; this.ox = this.x; this.oy = this.y;
-    }
-    return false;
-  }
-  steer(vx: number, vy: number, dt: number) {
-    const k = damp(10, dt);
-    this.vx += (vx - this.vx) * k; this.vy += (vy - this.vy) * k;
-    this.x += this.vx * dt; this.y += this.vy * dt;
-  }
-  brake(dt: number) { this.steer(0, 0, dt); }
 
   pose(w: World): MomPose {
     const s = this.state, hug = s === 'hug';
@@ -190,11 +152,11 @@ function chase(w: World, m: Mom, dist: number, dt: number) {
 }
 
 /** The free floor next to his perch that is closest to him (and to her). */
-function beside(w: World, m: Mom): Pt {
-  const f = w.santa.on!.full, s = w.santa, o = MOM.r + 1, x = clamp(s.x, f.x0 + 8, f.x1 - 8), y = clamp(s.y, f.y0 + 8, f.y1 - 8);
+export function beside(w: World, m: Walker): Pt {
+  const f = w.santa.on!.full, s = w.santa, o = m.r + 1, x = clamp(s.x, f.x0 + 8, f.x1 - 8), y = clamp(s.y, f.y0 + 8, f.y1 - 8);
   let best: Pt = { x: m.x, y: m.y }, bs = 1e9;
   for (const k of [0, 40, -40, 80, -80]) for (const p of [{ x: x + k, y: f.y1 + o }, { x: f.x0 - o, y: y + k }, { x: f.x1 + o, y: y + k }, { x: x + k, y: f.y0 - o }]) {
-    if (!w.house.circleFree(p.x, p.y, MOM.r - 1, NO_STAIRS)) continue;
+    if (!w.house.circleFree(p.x, p.y, m.r - 1, NO_STAIRS)) continue;
     const sc = Math.hypot(p.x - s.x, p.y - s.y) + Math.hypot(p.x - m.x, p.y - m.y) * 0.3;
     if (sc < bs) { bs = sc; best = p; }
   }

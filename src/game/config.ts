@@ -91,6 +91,28 @@ export const MOM = {
   lose: 5, calm: 9,
   slow: 0.5, hush: 2.5,
 };
+/** The Trap House. World units and seconds. */
+export const TRAPS = { period: 2.4, /** The can only hits this near the middle of its swing... */ low: 30, /** ...and this close to him. */ can: 26, slide: 340, crawl: 44 };
+export const NEIGHBOURS = { crashes: 3, time: 40 };
+/** Grinch night: after the last gift the tree wobbles, then falls. */
+export const GRINCH = { fallAfter: 0.5, fall: 0.9 };
+/** The pet house. Speeds in world units, distances in tiles. */
+export const PET = {
+  r: 12, midnight: 14, max: 8, follow: 205, run: 250, split: 0.6, eat: 1.4, turn: 2, dry: 3, smell: 3.2, stairs: 4,
+  see: 6.5, range: 1.6, windup: 0.4, lungeV: 520, lungeT: 0.32, bait: 2.6, snack: 2.5,
+  /** Awake biters this close to the way out keep it shut (awake pets always do). */
+  exit: 7,
+  /** An old fuse: a lamp Santa switches on goes out again after this long, blinking first. */
+  lamp: 12, blink: 2.5,
+};
+/** The herders: old man, big son, boy. */
+export const HERDER = {
+  r: 18, reach: 42, walk: 1.35 * TILE, run: [160, 192, 226],
+  see: 6, fov: 74, /** Outside the lantern light. */ dim: 1.9, hear: 4.6,
+  spot: 0.7, hold: 1, stun: 2, safe: 2, calm: 2.2, lose: 4.5, /** Lost him for less than this: he saw which stairs. */ follow: 2.5,
+  /** How far from home they patrol. */
+  beat: 7,
+};
 /** Storeys without Santa are simulated at this step; roused sleepers stay up this long. */
 export const FAR = { step: 1 / 15, roused: 12 };
 export const TILE_WAKE = 6 * TILE;
@@ -197,7 +219,7 @@ const DIEHARD = {
   clothes: 1,
   mom: { run: 3.4 * TILE * 1.04, see: 9, fov: 170, hear: 4.5, spot: 0.35, hug: 3, loose: 1.2, dizzy: 1.5, lose: 12, calm: 3, slow: 0.4 },
 };
-export const MODE = { diehard: false, clothesPerHouse: Infinity };
+export const MODE = { diehard: false, clothesPerHouse: Infinity, /** Grinch night in every normal house (dev menu). */ grinch: false };
 
 /** Scales the numbers above. Once, at startup. */
 export function applyDieHard() {

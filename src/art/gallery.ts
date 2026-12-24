@@ -1,5 +1,5 @@
 // Dev-only art gallery: /art-gallery.html?s=santa|dogs|furn|floor|misc|scene-title|scene-rooftop|scene-gameover|scene-win&t=1.3&c=usa
-import { CLOTHING, COUNTRY_ORDER, TILE, type BreedId, type ClothingId, type CountryId, type DogAnim, type EntryStyle, type FurnitureKind, type FurnitureDef, type LatchSpot, type LevelDef, type MomPose, type StoreyDef, type SantaAnim, type SantaPose } from '../types';
+import { CLOTHING, COUNTRY_ORDER, TILE, type BreedId, type ClothingId, type CountryId, type DogAnim, type EntryStyle, type FurnitureKind, type FurnitureDef, type LatchSpot, type LevelDef, type MomPose, type StoreyDef, type SantaAnim, type SantaPose, type CritterPose, type HerderPose, type TrapKind, type CreatureKind, type CreaturePose } from '../types';
 import { art } from './index';
 
 const q = new URLSearchParams(location.search);
@@ -337,6 +337,139 @@ function scene(name: 'title' | 'rooftop' | 'gameover' | 'win' | 'worldmap', t: n
     visited: q.has('vis') ? (q.get('vis')!.split(',').filter(Boolean) as CountryId[]) : undefined });
 }
 
+// ---- film houses ----
+function traps(t: number) {
+  const zz = Number(q.get('z') ?? 2), cell = 150 * zz / 2, rows: Array<[TrapKind, number[], string[]]> = [
+    ['toycars', [0, 0.5, 1], ['lying', 'half', 'scattered']], ['paintcan', [-1, -0.4, 0, 0.6, 1], ['-1', '-0.4', '0', '0.6', '1']],
+    ['hotknob', [0, 0.5, 1], ['0', '0.5', '1']], ['tarantula', [t * 0.8, t * 0.8 + 0.25, t * 0.8 + 0.5], ['walk a', 'walk b', 'walk c']],
+    ['puddle', [0], ['puddle']], ['lightswitch', [0, 1], ['off', 'on']]];
+  const W = 5 * cell + 150, RH = cell + 70 * zz, H = rows.length * RH + 30; size(W, H); bg(W, H);
+  rows.forEach(([k, st, lb], r) => {
+    const y = 20 + r * RH + RH - 50 * zz / 2 - 20; ctx.textAlign = 'left'; label(k, 40, y); 
+    st.forEach((s0, i) => {
+      const x = 130 + i * cell + cell / 2;
+      at(x, y, () => {
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(-32, -32, 64, 64);
+        if (k === 'hotknob') { ctx.save(); ctx.translate(-32, -32); art.drawDoor(ctx, country, 'h', 0, 0); ctx.restore(); }
+        if (k === 'lightswitch') { ctx.fillStyle = '#d8c8a8'; ctx.fillRect(-32, -80, 64, 48); ctx.strokeRect(-32, -80, 64, 48); }
+        art.drawTrap(ctx, k, s0, t);
+        if ((k === 'toycars' && i === 0) || (k === 'tarantula' && i === 0) || (k === 'paintcan' && i === 2)) { ctx.save(); ctx.translate(44, 20); art.drawSanta(ctx, sp({ animT: t, facing: -1 })); ctx.restore(); }
+      }, zz);
+      label(lb[i], x, y + 40 * zz / 2 + 10);
+    });
+  });
+}
+function critters(t: number) {
+  const zz = Number(q.get('z') ?? 2);
+  const pet: Array<[string, CritterPose['anim'], number]> = [['idle', 'idle', t], ['walk', 'walk', t], ['adore', 'adore', t], ['split .15', 'split', 0.15], ['split .35', 'split', 0.35], ['split .6', 'split', 0.6], ['eat', 'eat', t], ['turn .5', 'turn', 0.5], ['turn 1.0', 'turn', 1.0], ['turn 1.3', 'turn', 1.3], ['turn 1.9', 'turn', 1.9], ['cower', 'cower', t]];
+  const bit: Array<[string, CritterPose['anim'], number]> = [['idle', 'idle', t], ['walk', 'walk', t], ['run', 'run', t], ['run b', 'run', t + 0.1], ['cower', 'cower', t]];
+  const cw = 62 * zz, W = 12 * cw + 40, H = 3 * 90 * zz + 110 * zz; size(W, H); bg(W, H);
+  const row = (list: typeof pet, form: CritterPose['form'], y: number, facing: 1 | -1) => list.forEach(([lb, an, tt], i) => {
+    const x = 30 + i * cw + cw / 2;
+    at(x, y, () => { art.drawShadow(ctx, 11, 0); art.drawCritter(ctx, { form, anim: an, animT: tt, facing, speed: 1 }); }, zz);
+    label(lb, x, y + 16);
+  });
+  row(pet, 'pet', 70 * zz, 1); row(pet, 'pet', 150 * zz, -1); row(bit, 'biter', 230 * zz, 1);
+  // scale: next to a yorkie and Santa, and latched on
+  const y = 350 * zz;
+  at(70 * zz, y, () => { art.drawDog(ctx, { breed: 'yorkie', anim: 'idle', animT: t, facing: 1, away: false, z: 0 }); }, zz);
+  at(110 * zz, y, () => { art.drawCritter(ctx, { form: 'pet', anim: 'adore', animT: t, facing: 1, speed: 0 }); }, zz);
+  at(160 * zz, y, () => { art.drawSanta(ctx, sp({ animT: t, facing: -1, sack: true })); }, zz);
+  at(215 * zz, y, () => { art.drawCritter(ctx, { form: 'biter', anim: 'idle', animT: t, facing: -1, speed: 0 }); }, zz);
+  ([[1, 0], [-1, 0], [1, 30]] as Array<[1 | -1, number]>).forEach(([fc, z], i) => at((300 + i * 90) * zz, y, () => {
+    art.drawSanta(ctx, sp({ anim: z ? 'jump' : 'walk', animT: t, facing: fc, z }));
+    ctx.save(); ctx.translate(0, -z); art.drawCritter(ctx, { form: 'biter', anim: 'latched', animT: t, facing: fc, speed: 0 }); ctx.restore();
+  }, zz));
+  label('yorkie / pet / Santa / biter / latched (facing 1, -1, jumping)', 300 * zz, y + 16);
+}
+function herders(t: number) {
+  const zz = Number(q.get('z') ?? 2);
+  const cols: Array<[string, Partial<HerderPose>]> = [['idle', { anim: 'idle' }], ['walk', { anim: 'walk' }], ['walk left', { anim: 'walk', facing: -1 }], ['spot', { anim: 'spot', animT: 0.15 }], ['run', { anim: 'run' }], ['grab', { anim: 'grab' }], ['stunned', { anim: 'stunned' }], ['idle away', { anim: 'idle', away: true }], ['walk away', { anim: 'walk', away: true }], ['no lantern', { anim: 'idle', lantern: false }]];
+  const cw = 60 * zz, rh = 135 * zz, W = (cols.length + 1) * cw + 40, H = 3 * rh + 30; size(W, H); bg(W, H);
+  for (let who = 0; who < 3; who++) {
+    const y = 20 + who * rh + 112 * zz;
+    cols.forEach(([lb, o], i) => {
+      const x = 30 + i * cw + cw / 2;
+      at(x, y, () => { art.drawShadow(ctx, 20, 0); art.drawHerder(ctx, { anim: 'idle', animT: t, facing: 1, away: false, speed: 1, who, lantern: who === 2 ? true : lb === 'idle', ...o } as HerderPose); }, zz);
+      label(lb, x, y + 16);
+    });
+    at(30 + cols.length * cw + cw / 2, y, () => { art.drawShadow(ctx, 22, 0); art.drawSanta(ctx, sp({ animT: t, facing: -1 })); }, zz);
+  }
+}
+function grinch(t: number) {
+  const zz = Number(q.get('z') ?? 2), lost: ClothingId[][] = [[], ['hat'], ['hat', 'beard'], ['hat', 'beard', 'coat', 'gloves'], [...CLOTHING]];
+  const cols: Array<[string, Partial<SantaPose>]> = [['idle', {}], ['walk + sack', { anim: 'walk', sack: true }], ['place', { anim: 'place', animT: 0.3 }], ['jump', { anim: 'jump', z: 20 }], ['hurt', { anim: 'hurt', animT: 0.1 }], ['cheer', { anim: 'cheer' }], ['away', { anim: 'walk', away: true, sack: true }], ['left', { facing: -1 }]];
+  const slip: Array<[string, Partial<SantaPose>]> = [0, 0.09, 0.18, 0.27].map((d, i) => ['slip ' + i, { anim: 'walk', animT: t + d, slipping: true }] as [string, Partial<SantaPose>]).concat([['slip away', { anim: 'walk', slipping: true, away: true }], ['slip sack', { anim: 'walk', slipping: true, sack: true }], ['slip left', { anim: 'walk', slipping: true, facing: -1 }], ['slip grinch', { anim: 'walk', slipping: true, grinch: true }]]);
+  const cw = 66 * zz, rh = 128 * zz, W = cols.length * cw + 40, H = (lost.length * 2) * rh + 30; size(W, H); bg(W, H);
+  lost.forEach((ls, r) => {
+    const y = 20 + r * rh + 112 * zz;
+    cols.forEach(([lb, o], i) => { const x = 30 + i * cw + cw / 2; at(x, y, () => { art.drawShadow(ctx, 22, 0); art.drawSanta(ctx, sp({ animT: t, wearing: wear(...ls), grinch: true, ...o })); }, zz); label(lb, x, y + 16); });
+    const y2 = 20 + (lost.length + r) * rh + 112 * zz;
+    slip.forEach(([lb, o], i) => { const x = 30 + i * cw + cw / 2; at(x, y2, () => { art.drawShadow(ctx, 22, 0); art.drawSanta(ctx, sp({ animT: t, wearing: wear(...ls), ...o })); }, zz); label(lb, x, y2 + 16); });
+  });
+}
+function treefall(t: number) {
+  const ps = q.has('p') ? [Number(q.get('p'))] : [0, 0.001, 0.3, 0.5, 0.65, 0.8, 0.9, 1], zz = Number(q.get('z') ?? 1);
+  const cw = 300 * zz, rh = 290 * zz, W = ps.length * cw + 20, H = COUNTRY_ORDER.length * rh + 20; size(W, H); bg(W, H);
+  COUNTRY_ORDER.forEach((c, r) => ps.forEach((p, i) => {
+    const x = 20 + i * cw, y = 20 + r * rh + 130 * zz;
+    at(x, y, () => {
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(0, 0, 128, 128);
+      if (i === 0 && ps.length > 1) art.drawFurniture(ctx, { kind: 'tree', tx: 0, ty: 0, w: 2, h: 2 }, c, t); else art.drawTreeFall(ctx, c, p, t);
+    }, zz);
+    label(i === 0 && ps.length > 1 ? c + ' furniture' : 'p ' + p, x + 64 * zz, y + 150 * zz);
+  }));
+}
+function desks(t: number) {
+  grid([{ kind: 'table', w: 2, h: 2, label: 'table' }, { kind: 'table', w: 2, h: 2, variant: 1, label: 'table variant 1 = desk' }, { kind: 'table', w: 2, h: 1, variant: 1, label: 'desk 2x1' }, { kind: 'table', w: 3, h: 1, variant: 1, label: 'desk 3x1' }], COUNTRY_ORDER, 470, 520, t, (f, _c, W, D) => {
+    if (f.w === 2 && f.h === 2 && f.variant === 1) { ctx.save(); ctx.translate(W + 30, D); art.drawSanta(ctx, sp({ animT: t, facing: -1 })); ctx.restore(); }
+  });
+}
+
+function creatures(t: number) {
+  const zz = Number(q.get('z') ?? 2), only = q.get('k');
+  type CP = Partial<CreaturePose>;
+  const rows: Array<[CreatureKind, number, Array<[string, CP]>]> = [
+    ['husky', 62, [['idle', { anim: 'idle', breath: true, animT: 0.4 }], ['walk 1', { anim: 'walk', look: 1, breath: true, animT: 2.5 }], ['run 2', { anim: 'run', look: 2 }], ['sleep 3', { anim: 'sleep', look: 3, breath: true, animT: 0.5 }], ['alert', { anim: 'alert' }], ['idle left', { anim: 'idle', facing: -1, look: 1, breath: true, animT: 0.2 }], ['away', { anim: 'walk', away: true }], ['no breath', { anim: 'idle', look: 2 }]]],
+    ['impostor', 84, [['phase .2', { anim: 'run', phase: 0.2 }], ['phase .5', { anim: 'run', phase: 0.5 }], ['phase .7', { anim: 'run', phase: 0.7 }], ['run', { anim: 'run' }], ['attack', { anim: 'attack', animT: 0.22 }], ['stunned', { anim: 'stunned' }], ['idle left', { anim: 'idle', facing: -1 }]]],
+    ['puppy', 48, [['idle', { anim: 'idle' }], ['walk 1', { anim: 'walk', look: 1 }], ['run 2', { anim: 'run', look: 2 }], ['sleep 3', { anim: 'sleep', look: 3 }], ['idle 4', { anim: 'idle', look: 4 }], ['left 5', { anim: 'walk', look: 5, facing: -1 }], ['away 6', { anim: 'walk', look: 6, away: true }], ['alert 7', { anim: 'alert', look: 7 }]]],
+    ['scissorman', 62, [['idle', { anim: 'idle' }], ['walk', { anim: 'walk' }], ['alert', { anim: 'alert' }], ['attack .2', { anim: 'attack', animT: 0.2 }], ['attack .45', { anim: 'attack', animT: 0.45 }], ['stunned', { anim: 'stunned' }], ['special', { anim: 'special' }], ['away', { anim: 'walk', away: true }], ['left', { anim: 'idle', facing: -1 }]]],
+    ['ghostdog', 70, [['idle', { anim: 'idle' }], ['walk', { anim: 'walk' }], ['run', { anim: 'run' }], ['attack', { anim: 'attack', animT: 0.25 }], ['phase .5', { anim: 'walk', phase: 0.5 }], ['phase 1', { anim: 'walk', phase: 1 }], ['away', { anim: 'walk', away: true }], ['left', { anim: 'run', facing: -1 }]]],
+    ['trike', 62, [['walk', { anim: 'walk' }], ['run', { anim: 'run' }], ['run left', { anim: 'run', facing: -1 }], ['away', { anim: 'walk', away: true }], ['walk b', { anim: 'walk', animT: t + 0.3 }]]],
+    ['cat', 56, [['idle', { anim: 'idle' }], ['walk', { anim: 'walk' }], ['run', { anim: 'run' }], ['alert', { anim: 'alert' }], ['attack z30', { anim: 'attack', animT: 0.2, z: 30 }], ['attack z8', { anim: 'attack', animT: 0.5, z: 8 }], ['stunned', { anim: 'stunned' }], ['sleep', { anim: 'sleep' }], ['idle away', { anim: 'idle', away: true }], ['on table', { anim: 'idle', z: 26, facing: -1 }]]],
+  ];
+  const show = rows.filter((r) => !only || only.split(',').includes(r[0]));
+  const rh = (k: CreatureKind) => (k === 'scissorman' || k === 'impostor' ? 135 : 118) * zz;
+  const W = 40 + 11 * 70 * zz, H = show.reduce((a, r) => a + rh(r[0]), 0) + 30 + 140 * zz; size(W, H); bg(W, H);
+  ctx.fillStyle = '#4a3a52'; ctx.fillRect(0, 0, W, H); // dim room, as in play
+  let y = 10;
+  for (const [kind, cw0, cols] of show) {
+    const cw = cw0 * zz; y += rh(kind); ctx.textAlign = 'left'; label(kind, 6, y - rh(kind) + 24);
+    cols.forEach(([lb, o], i) => {
+      const x = 40 + i * cw + cw / 2;
+      at(x, y - 22, () => {
+        if (kind !== 'ghostdog' && kind !== 'trike' && kind !== 'cat') art.drawShadow(ctx, kind === 'puppy' ? 8 : 16, 0);
+        if (lb === 'on table') { ctx.fillStyle = '#8a6a4a'; ctx.fillRect(-20, -26, 40, 26); }
+        art.drawCreature(ctx, { kind, anim: 'idle', animT: t, facing: 1, away: false, speed: 1, ...o });
+      }, zz);
+      label(lb, x, y - 4);
+    });
+    at(40 + cols.length * cw + 30 * zz, y - 22, () => { art.drawShadow(ctx, 22, 0); art.drawSanta(ctx, sp({ animT: t, facing: -1 })); }, zz);
+  }
+  // scenes: impostor latched, puppies tugging at the feet
+  y += 132 * zz;
+  ([[1, 0], [-1, 0], [1, 28]] as Array<[1 | -1, number]>).forEach(([fc, z], i) => at((80 + i * 110) * zz, y, () => {
+    art.drawSanta(ctx, sp({ anim: z ? 'jump' : 'walk', animT: t, facing: fc, z }));
+    art.drawCreature(ctx, { kind: 'impostor', anim: 'latched', animT: t, facing: fc, away: false, speed: 0, z });
+  }, zz));
+  at(440 * zz, y, () => {
+    art.drawSanta(ctx, sp({ anim: 'walk', animT: t, speed: 0.3 }));
+    ([[-22, 4, 1, 0], [24, 6, -1, 1], [34, -8, -1, 2], [-34, -6, 1, 3], [4, 12, 1, 5]] as Array<[number, number, 1 | -1, number]>).forEach(([x, yy, fc, lk]) => { ctx.save(); ctx.translate(x, yy); art.drawCreature(ctx, { kind: 'puppy', anim: lk % 2 ? 'special' : 'run', animT: t + lk, facing: fc, away: false, speed: 1, look: lk }); ctx.restore(); });
+  }, zz);
+  at(560 * zz, y, () => { art.drawDog(ctx, { breed: 'yorkie', anim: 'idle', animT: t, facing: 1, away: false, z: 0 }); ctx.translate(34, 0); art.drawCreature(ctx, { kind: 'puppy', anim: 'idle', animT: t, facing: 1, away: false, speed: 0, look: 2 }); ctx.translate(40, 0); art.drawDog(ctx, { breed: 'labrador', anim: 'idle', animT: t, facing: 1, away: false, z: 0 }); ctx.translate(62, 0); art.drawCreature(ctx, { kind: 'husky', anim: 'idle', animT: t, facing: 1, away: false, speed: 0, breath: true }); }, zz);
+  ctx.textAlign = 'center'; label('impostor latched (facing 1, -1, jumping)  ·  puppy swarm  ·  yorkie / puppy / labrador / husky', 380 * zz, y + 16);
+}
+
 function frame(t: number) {
   if (section === 'santa') santa(t);
   else if (section === 'dogs') dogs(t);
@@ -348,6 +481,13 @@ function frame(t: number) {
   else if (section === 'doors') doors(t);
   else if (section === 'mom') mom(t);
   else if (section === 'lifts') lifts();
+  else if (section === 'traps') traps(t);
+  else if (section === 'critter') critters(t);
+  else if (section === 'herders') herders(t);
+  else if (section === 'grinch') grinch(t);
+  else if (section === 'treefall') treefall(t);
+  else if (section === 'desk') desks(t);
+  else if (section === 'creatures') creatures(t);
   else if (section === 'misc') misc(t);
   else if (section.startsWith('scene-')) scene(section.slice(6) as 'title', t);
 }

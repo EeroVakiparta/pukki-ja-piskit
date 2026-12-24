@@ -8,11 +8,16 @@ type Ear = 'prick' | 'flop' | 'bat' | 'rose' | 'half';
 type Tail = 'curl' | 'plume' | 'whip' | 'stub' | 'bushy' | 'sickle';
 type Mark = 'none' | 'yorkie' | 'urajiro' | 'tricolor' | 'patches' | 'spectacles' | 'bulldog' | 'ridge' | 'chest';
 
+/** Set by drawDogAs: draws the rig with a breed that is not in BREEDS. */
+let OVR: Breed | null = null;
+export type DogBreed = Breed;
 interface Breed {
   len: number; h: number; leg: number; legW: number; head: number; snout: number; snoutH: number;
   ear: Ear; tail: Tail; mark: Mark;
   body: string; headC: string; legC: string; under: string; muzzle: string; earC: string;
   fluff: number;
+  /** Custom looks only: never shows the angry eyes or bared teeth. */
+  friendly?: boolean;
 }
 
 const tan = '#d2924a', steel = '#66778f';
@@ -32,7 +37,7 @@ export const BREEDS: Record<BreedId, Breed> = {
 
 /** Approximate height of the dog's top above the floor (for bubbles etc.). */
 export function dogHeight(breed: BreedId): number {
-  const b = BREEDS[breed];
+  const b = OVR ?? BREEDS[breed];
   return b.leg + b.h + b.head * 1.5;
 }
 
@@ -352,8 +357,13 @@ function bubble(ctx: Ctx, kind: NonNullable<DogPose['bubble']>, y: number, t: nu
   ctx.restore();
 }
 
+/** The dog rig with a custom look (husky, puppy). `p.breed` is ignored. */
+export function drawDogAs(ctx: Ctx, b: Breed, p: DogPose): void {
+  OVR = b;
+  try { drawDog(ctx, p); } finally { OVR = null; }
+}
 export function drawDog(ctx: Ctx, p: DogPose): void {
-  const b = BREEDS[p.breed];
+  const b = OVR ?? BREEDS[p.breed];
   const t = p.animT;
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -439,6 +449,8 @@ export function drawDog(ctx: Ctx, p: DogPose): void {
       break;
     }
   }
+
+  if (b.friendly) { if (r.eye === 'angry') r.eye = 'happy'; r.teeth = false; }
 
   if (p.anim === 'latched') {
     const spot = LATCH[p.latchSpot ?? 'coat'];

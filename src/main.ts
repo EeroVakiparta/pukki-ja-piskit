@@ -8,9 +8,9 @@ import { Ui } from './game/ui';
 import { LEVELS } from './levels';
 import { DEMO } from './levels/demo';
 import { validateAll } from './levels/validate';
-import { devGod, devDieHard, devSkipIntros, initDev } from './dev';
-import { BONUS, drawRun } from './game/run';
-import { applyDieHard } from './game/config';
+import { devGod, devDieHard, devGrinch, devSkipIntros, initDev } from './dev';
+import { EXTRA, drawRun } from './game/run';
+import { applyDieHard, MODE } from './game/config';
 
 const q = new URLSearchParams(location.search);
 const seed = /^[0-9]+$/.test(q.get('seed') ?? '') ? Number(q.get('seed')) : null;
@@ -19,13 +19,13 @@ const probe = document.getElementById('insets')!;
 const ctx = canvas.getContext('2d', { alpha: false })!;
 
 if (q.has('validate') || import.meta.env.DEV) {
-  const bad = validateAll([...LEVELS, ...BONUS, DEMO]);
+  const bad = validateAll([...LEVELS, ...EXTRA, DEMO]);
   for (const p of bad) console.warn(`[levels] ${p.level}: ${p.severity}: ${p.text}`);
-  if (q.has('validate')) report(`${LEVELS.length + BONUS.length} houses and the demo checked, ${bad.length} problems\n\n` + bad.map((p) => `${p.severity.toUpperCase()}  ${p.level}  ${p.text}`).join('\n'));
+  if (q.has('validate')) report(`${LEVELS.length + EXTRA.length} houses and the demo checked, ${bad.length} problems\n\n` + bad.map((p) => `${p.severity.toUpperCase()}  ${p.level}  ${p.text}`).join('\n'));
 }
 if (q.has('sim')) void import('./game/sim').then((m) => {
   const only = q.get('level');
-  report(m.simReport((seed === null || only ? [...LEVELS, ...BONUS, DEMO] : drawRun(seed)).filter((l) => !only || l.id === only), Number(q.get('sim')) || 20, Number(q.get('skill') ?? 0.4)));
+  report(m.simReport((seed === null || only ? [...LEVELS, ...EXTRA, DEMO] : drawRun(seed)).filter((l) => !only || l.id === only), Number(q.get('sim')) || 20, Number(q.get('skill') ?? 0.4)));
 });
 
 function report(text: string) {
@@ -36,6 +36,7 @@ function report(text: string) {
 }
 
 if (devDieHard()) applyDieHard();
+MODE.grinch = devGrinch() || q.get('grinch') === '1';
 
 const screen: Screen = { w: 0, h: 0, dpr: 1 };
 const ins: Insets = { top: 0, bottom: 0 };
@@ -73,7 +74,7 @@ document.addEventListener('visibilitychange', () => game.setHidden(document.hidd
 Object.defineProperty(window, '__game', { get: () => game.snapshot(), configurable: true });
 if (q.get('debug') === '1') Object.assign(window, { __engine: game, __audio: audio });
 
-initDev(LEVELS, BONUS, [DEMO]);
+initDev(LEVELS, EXTRA, [DEMO]);
 
 let last = performance.now();
 function tick(now: number) {

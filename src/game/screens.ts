@@ -5,6 +5,7 @@ import { ENTRY_INFO } from './entry';
 import { drawBadge, drawClothes, type Insets } from './hud';
 import type { Screen } from './render';
 import type { Score, ScoreList } from './scores';
+import { specialOf } from './special';
 import { CREAM, GREEN, INK, RED, type Ui } from './ui';
 import { clamp, smooth } from './util';
 
@@ -47,6 +48,8 @@ export interface RoofView {
   wearing: Record<ClothingId, boolean>;
   placed: number;
   entry: EntryStyle;
+  /** What was left at the tree, or taken from it, and an extra line. */
+  grinch?: boolean; note?: string | null;
   /** "House 4 / 15" */
   place: string;
 }
@@ -57,13 +60,14 @@ export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Inse
   const w = Math.min(s.w - 32, 360), x = (s.w - w) / 2;
   const slide = (1 - smooth(v.t / 0.3)) * -60, y = ins.top + 22 + slide;
   if (v.stage === 'out') {
-    ui.card(x, y, w, 96);
+    ui.card(x, y, w, v.note ? 124 : 96);
     ui.text('House done!', s.w / 2, y + 34, 28, { color: GREEN, stroke: null });
-    ui.text(`${gifts(v.placed)} under the tree`, s.w / 2, y + 68, 18, { color: INK, stroke: null });
+    ui.text(v.grinch ? `${gifts(v.placed)} in the sack` : `${gifts(v.placed)} under the tree`, s.w / 2, y + 68, 18, { color: INK, stroke: null });
+    if (v.note) ui.text(v.note, s.w / 2, y + 98, 18, { color: '#b9772f', stroke: null, max: w - 30 });
     return;
   }
   const dogs = L.storeys.flatMap((d) => d.dogs), breeds = [...new Set(dogs.map((d) => d.breed))];
-  const more = L.real ? 40 : 0, h = 198 + more;
+  const sp = specialOf(L), own = sp?.card, more = L.real ? 40 : 0, h = 198 + more + (own ? 14 : 0) + (v.grinch ? 26 : 0);
   ui.card(x, y, w, h);
   drawBadge(ui, s, L.country, x + 16, y + 14, 48);
   ui.text(COUNTRY_NAME[L.country], x + 76, y + 28, 24, { color: RED, stroke: null, align: 'left' });
@@ -75,8 +79,10 @@ export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Inse
     ui.text(L.real.facts, s.w / 2, y + 128, 15, { color: '#7a5a48', stroke: null, max: w - 30, weight: 600 });
   }
   const floors = L.storeys.length;
-  ui.text(`${gifts(L.gifts)} to deliver  ·  ${floors} ${floors === 1 ? 'floor' : 'floors'}${L.elevators?.length ? ' + lift' : ''}`, s.w / 2, y + 112 + more, 17, { color: GREEN, stroke: null, max: w - 30 });
-  drawDogRow(ui, breeds, dogs.length, s.w / 2, y + 174 + more, w - 40, time);
+  ui.text(`${gifts(L.gifts)} ${v.grinch ? 'to take' : 'to deliver'}  ·  ${floors} ${floors === 1 ? 'floor' : 'floors'}${L.elevators?.length ? ' + lift' : ''}`, s.w / 2, y + 112 + more, 17, { color: GREEN, stroke: null, max: w - 30 });
+  if (v.grinch) ui.text('Grinch night: take the gifts!', s.w / 2, y + 138 + more, 19, { color: '#4d8a2f', stroke: null, max: w - 30 });
+  if (own) own.forEach((l, i) => ui.text(l, s.w / 2, y + 142 + more + i * 24, 17, { color: i >= sp!.warn ? RED : INK, stroke: null, max: w - 30 }));
+  else drawDogRow(ui, breeds, dogs.length, s.w / 2, y + 174 + more + (v.grinch ? 26 : 0), w - 40, time);
   // Low, over the button: on a short phone it would cover his hat under the card.
   const cy = s.h - ins.bottom - 172;
   ui.round(s.w / 2 - 121, cy, 242, 40, 20, 'rgba(255,246,227,0.85)', INK, 2.5);
@@ -121,6 +127,8 @@ export function drawMap(ui: Ui, s: Screen, from: CountryId, to: CountryId, p: nu
 
 export interface EndView {
   won: boolean;
+  /** Something other than his clothes ended it. */
+  why?: string | null;
   total: number;
   /** Gifts in the whole run. */
   of: number;
@@ -143,7 +151,7 @@ export function drawEnd(ui: Ui, s: Screen, v: EndView, t: number, ins: Insets): 
   const w = Math.min(s.w - 24, 360), h = v.keepsake ? 366 : 340, x = (s.w - w) / 2;
   const y = s.h - ins.bottom - h - 14 + (1 - smooth(t / 0.4)) * (h + 60);
   ui.card(x, y, w, h);
-  ui.text(v.won ? 'Christmas is saved!' : 'Caught in your trunks!', s.w / 2, y + 28, 24, { color: v.won ? GREEN : RED, stroke: null, max: w - 30 });
+  ui.text(v.won ? 'Christmas is saved!' : v.why ?? 'Caught in your trunks!', s.w / 2, y + 28, 24, { color: v.won ? GREEN : RED, stroke: null, max: w - 30 });
   const n = Math.round(v.total * clamp((t - 0.3) / 0.7, 0, 1));
   ui.text(`${n} of ${gifts(v.of)} delivered`, s.w / 2, y + 60, 22, { color: INK, stroke: null, max: w - 30 });
   const step = Math.min(66, (w - 24) / v.countries.length), x0 = s.w / 2 - (step * (v.countries.length - 1)) / 2;

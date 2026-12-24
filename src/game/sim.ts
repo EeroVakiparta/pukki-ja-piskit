@@ -4,6 +4,7 @@ import type { LevelDef } from '../types';
 import { Bot } from './bot';
 import { clothesFor, random } from './run';
 import { fullWardrobe } from './santa';
+import { isGrinch } from './special';
 import { World } from './world';
 
 export interface SimRow { level: string; won: number; lost: number; stuck: number; seconds: number; piecesLost: number; latches: number; mounts: number; shakes: number; dogStuck: number }
@@ -11,7 +12,7 @@ export interface SimRow { level: string; won: number; lost: number; stuck: numbe
 export function simulate(L: LevelDef, runs: number, skill: number): SimRow {
   const row: SimRow = { level: L.id, won: 0, lost: 0, stuck: 0, seconds: 0, piecesLost: 0, latches: 0, mounts: 0, shakes: 0, dogStuck: 0 };
   for (let i = 0; i < runs; i++) {
-    const w = new World(L, { wearing: clothesFor(L, fullWardrobe()) }), bot = new Bot(skill);
+    const w = new World(L, { wearing: clothesFor(L, fullWardrobe()), grinch: isGrinch(L) }), bot = new Bot(skill);
     const still = new Map<object, { x: number; y: number; t: number }>();
     while (w.phase !== 'done' && w.phase !== 'lost' && w.time < 240) {
       const c = bot.think(w, 1 / 60);

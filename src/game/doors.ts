@@ -2,9 +2,11 @@
 import { TILE, type SfxId } from '../types';
 import { DOOR, SANTA } from './config';
 import { toTile, rectDist, type Door, type Lift, type Rect } from './house';
+import type { Zone } from './lights';
+import type { Thing } from './rules';
 import type { World } from './world';
 
-export type Usable = { kind: 'door'; door: Door } | { kind: 'lift'; lift: Lift };
+export type Usable = { kind: 'door'; door: Door } | { kind: 'lift'; lift: Lift } | { kind: 'light'; zone: Zone; at: { tx: number; ty: number } } | Thing;
 export const tileRect = (t: { tx: number; ty: number }): Rect => ({ x0: t.tx * TILE, y0: t.ty * TILE, x1: (t.tx + 1) * TILE, y1: (t.ty + 1) * TILE });
 export const slides = (w: World) => w.level.country === 'japan';
 
@@ -20,7 +22,8 @@ export function setDoor(w: World, o: Door, open: boolean, how: 'normal' | 'quiet
 /** Somebody whose middle is in the doorway stops it from closing. */
 function blocked(w: World, o: Door): boolean {
   const r = tileRect(o), s = w.santa;
-  return rectDist(r, s.x, s.y) < SANTA.r - 9 || w.dogs.some((d) => d.state !== 'latched' && rectDist(r, d.x, d.y) < 2) || (!!w.momHere && rectDist(r, w.momHere.x, w.momHere.y) < 2);
+  return rectDist(r, s.x, s.y) < SANTA.r - 9 || w.dogs.some((d) => d.state !== 'latched' && rectDist(r, d.x, d.y) < 2) || (!!w.momHere && rectDist(r, w.momHere.x, w.momHere.y) < 2)
+    || !!w.rules?.bodies.some((b) => rectDist(r, b.x, b.y) < 2);
 }
 
 export function updateDoors(w: World, dt: number) {
@@ -56,7 +59,7 @@ export function updateDoors(w: World, dt: number) {
 /** The thing the USE button acts on: the lift he stands in, else the nearest door, in front first. */
 export function findUsable(w: World): Usable | null {
   const s = w.santa, H = w.house;
-  if (w.phase !== 'play' || w.trip || s.airT >= 0 || s.on) return null;
+  if (w.phase !== 'play' || w.trip || w.held || s.push || s.airT >= 0 || s.on) return null;
   const lift = H.liftAt(toTile(s.x), toTile(s.y));
   if (lift) return { kind: 'lift', lift };
   let best: Door | null = null, bs = 1e9;
@@ -69,13 +72,25 @@ export function findUsable(w: World): Usable | null {
     const score = d + (d > 0 && facing < 0 ? 60 : 0) - facing * 12;
     if (score < bs) { bs = score; best = o; }
   }
-  return best && { kind: 'door', door: best };
+  let other: Usable | null = null;
+  const lamps = (w.lights?.here ?? []).map((zone): Usable => ({ kind: 'light', zone, at: zone.at }));
+  for (const u of [...lamps, ...(w.rules?.things ?? [])]) {
+    if (u.kind !== 'light' && u.kind !== 'thing') continue;
+    const r = tileRect(u.at), d = rectDist(r, s.x, s.y);
+    if (d > DOOR.reach - 12 || !H.lineOfSight(s.x, s.y, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)) continue;
+    const cx = (r.x0 + r.x1) / 2 - s.x, cy = r.y0 - s.y, score = d - ((cx * s.lx + cy * s.ly) / (Math.hypot(cx, cy) || 1)) * 12;
+    if (score < bs) { bs = score; other = u; }
+  }
+  return other ?? (best && { kind: 'door', door: best });
 }
 
 export function use(w: World) {
   const u = w.usable;
   if (!u) return;
   if (u.kind === 'lift') { w.liftPanel = !w.liftPanel; return; }
+  if (u.kind === 'light') { w.lights!.toggle(u.zone); return; }
+  if (u.kind === 'thing') { u.use(); return; }
+  if (w.rules?.usesDoor(u.door)) return;
   const o = u.door, quiet = w.santa.sneaking || Math.hypot(w.santa.vx, w.santa.vy) < 12;
   if (!o.want) { setDoor(w, o, true, quiet ? 'quiet' : 'normal'); }
   else if (o.queue > 0) o.queue = 0;

@@ -13,6 +13,7 @@ import { COUNTRY } from './palette';
 import { drawButtonIcon, drawDoor, drawElevator } from './doors';
 import { drawMom } from './mom';
 import { drawCritter, drawHerder, drawTrap } from './film';
+import { drawCreature } from './creatures';
 
 const AMBIENCE: Record<CountryId, { darkness: string; lightWarm: string; accent: string }> = {
   usa: { darkness: 'rgba(14,18,54,0.50)', lightWarm: 'rgba(255,196,120,0.9)', accent: COUNTRY.usa.accent },
@@ -37,6 +38,7 @@ export const art: ArtApi = {
   drawTrap,
   drawCritter,
   drawHerder,
+  drawCreature,
   drawTreeFall,
   drawGift,
   drawClothing,

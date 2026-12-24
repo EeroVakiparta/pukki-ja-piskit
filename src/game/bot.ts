@@ -2,11 +2,20 @@
 import type { Controls } from './input';
 import { TILE } from '../types';
 import { MOM, PERCH } from './config';
+import { canX, swing } from './traps';
 import { angDiff } from './util';
 import { centre, rectDist, toTile, type Door } from './house';
 import { findPath, smoothPath } from './pathfinding';
 import { rideTo } from './travel';
+import { Pets } from './critters';
+import { Herders } from './herders';
+import { Traps } from './traps';
 import type { World } from './world';
+
+// He knows the film houses from the inside.
+const trapsOf = (w: World) => (w.rules instanceof Traps ? w.rules : null);
+const petsOf = (w: World) => (w.rules instanceof Pets ? w.rules : null);
+const herdersOf = (w: World) => (w.rules instanceof Herders ? w.rules : null);
 
 export class Bot {
   private c: Controls = { x: 0, y: 0, jumpPressed: false, usePressed: false };
@@ -18,6 +27,8 @@ export class Bot {
   private rest = 0;
   private seatCd = 2;
   private useCd = 0;
+  /** Running past a paint can until then. */
+  private dash = 0;
   /** Doors he has already decided about: shut it behind him or not. */
   private passed = new Set<Door>();
   private treeSpot: { x: number; y: number } | null = null;
@@ -30,15 +41,16 @@ export class Bot {
     c.x = c.y = 0; c.jumpPressed = c.usePressed = false;
     if (w.phase !== 'play') return c;
     // Jump 0.3 s after a dog latches on, or shortly after a close dog leaps.
-    const mom = w.momHere, held = s.latched.length > 0 || w.hugged;
-    const danger = held || w.dogs.some((d) => (d.state === 'lunge' || (d.state === 'windup' && d.t > d.b.windup - 0.12)) && Math.hypot(d.x - s.x, d.y - s.y) < 3 * TILE);
+    const mom = w.momHere, held = s.latched.length > 0 || w.hugged || w.held || !!petsOf(w)?.latched.length;
+    const danger = held || !!petsOf(w)?.here.some((k) => k.state === 'lunge' && Math.hypot(k.x - s.x, k.y - s.y) < 2 * TILE)
+      || !!trapsOf(w)?.here.some((p) => p.kind === 'tarantula' && Math.hypot(p.x - s.x, p.y - s.y) < 58) || w.dogs.some((d) => (d.state === 'lunge' || (d.state === 'windup' && d.t > d.b.windup - 0.12)) && Math.hypot(d.x - s.x, d.y - s.y) < 3 * TILE);
     if (danger && !this.wasDanger) this.dodges = Math.random() < this.skill;
     this.wasDanger = danger;
     this.react = danger ? this.react + dt : 0;
     if (held ? this.react > 1.1 - 0.8 * this.skill : this.dodges && this.react > 0.13) { c.jumpPressed = true; this.react = 0; }
     if (w.trip) return c;
     // Round her view while she dozes, a wide berth when she comes.
-    const extra = !mom ? undefined : (tx: number, ty: number) => {
+    const extra = w.special ? this.wary(w) : !mom ? undefined : (tx: number, ty: number) => {
       const dx = centre(tx) - mom.x, dy = centre(ty) - mom.y, d = Math.hypot(dx, dy);
       if (mom.state === 'dizzy' || mom.state === 'happy') return 0;
       if (mom.state === 'spot' || mom.state === 'chase') return d < 2 * TILE ? 4 : 0;
@@ -82,6 +94,8 @@ export class Bot {
     // The tree or the way out, or the stairs or lift that lead there.
     const hop = w.router.next(w.target);
     let goal: { x: number; y: number };
+    // A dog barks at the other end: wait until it gives up.
+    if (hop && !w.threats && w.floors[hop.to.storey].dogs.some((d) => d.state === 'foot')) return c;
     if (hop) {
       goal = hop;
       if (hop.kind === 'lift' && w.usable?.kind === 'lift') {
@@ -90,7 +104,13 @@ export class Bot {
       }
     } else if (w.exitOpen) {
       goal = w.spawn;
-      if (Math.hypot(goal.x - s.x, goal.y - s.y) < 26) { c.y = -1; return c; }
+      if (Math.hypot(goal.x - s.x, goal.y - s.y) < 26 && !petsOf(w)?.blockExit()) { c.y = -1; return c; }
+      // The pets first: the switch of this room.
+      const z = petsOf(w)?.blockExit() ? w.lights!.at(w.storey, goal.x, goal.y) : null;
+      if (z && !z.lit) {
+        goal = { x: centre(z.at.tx), y: centre(z.at.ty) };
+        if (w.usable?.kind === 'light' && w.usable.zone === z) { if (this.useCd <= 0) { c.usePressed = true; this.useCd = 0.5; } return c; }
+      }
     } else {
       goal = this.treeSpot ?? w.target;
       if (w.atTree && !s.on && rectDist(w.tree, s.x, s.y) < 38) return c;
@@ -100,13 +120,46 @@ export class Bot {
       (p.kind === 'cookie' || Object.values(s.wearing).some((v) => !v))) goal = p;
     const path = findPath(H, s.x, s.y, goal.x, goal.y, { door: 2, extra }) ?? [];
     this.doors(w, path);
-    if (path.length > 1 && !s.on) path.shift();
+    // Among traps he walks from tile to tile, without cutting corners.
+    if (path.length > 1 && !s.on && !(trapsOf(w) && this.crosses(w, path[1]) && !this.crosses(w, path[0]))) path.shift();
     path.push({ x: goal.x, y: goal.y });
-    const n = s.on || mom?.state === 'idle' ? path[0] : smoothPath(H, s.x, s.y, path, 18)[0] ?? goal;
+    if (trapsOf(w) && this.wait(w, path)) return c;
+    const n = s.on || mom?.state === 'idle' || w.special ? path[0] : smoothPath(H, s.x, s.y, path, 18)[0] ?? goal;
     const dx = n.x - s.x, dy = n.y - s.y, d = Math.hypot(dx, dy) || 1;
     const sneak = !w.hunters && !yapped && w.dogs.some((o) => o.state === 'sleep' && Math.hypot(o.x - s.x, o.y - s.y) < 3.5 * TILE) || (mom?.state === 'idle' && Math.hypot(mom.x - s.x, mom.y - s.y) < 2.4 * TILE);
     c.x = (dx / d) * (sneak ? 0.42 : 1); c.y = (dy / d) * (sneak ? 0.42 : 1);
     return c;
+  }
+
+  /** Would the straight way there run over toys? */
+  private crosses(w: World, to: { x: number; y: number }): boolean {
+    const s = w.santa, dx = to.x - s.x, dy = to.y - s.y, L = dx * dx + dy * dy || 1;
+    return trapsOf(w)!.here.some((p) => { const k = Math.min(1, Math.max(0, ((p.x - s.x) * dx + (p.y - s.y) * dy) / L)); return p.kind === 'toycars' && p.t < 0 && Math.hypot(s.x + dx * k - p.x, s.y + dy * k - p.y) < 34; });
+  }
+  /** Costs of the tiles he would rather not step on. */
+  private wary(w: World) {
+    const T = trapsOf(w)?.here ?? [], H = herdersOf(w)?.here ?? [];
+    return (tx: number, ty: number) => {
+      let c = 0;
+      for (const p of T) if (p.tx === tx && p.ty === ty && (p.kind !== 'toycars' || p.t < 0)) c += p.kind === 'hotknob' ? 900 : p.kind === 'toycars' ? 12 : p.kind === 'paintcan' ? 3 : 0;
+      const x = centre(tx), y = centre(ty);
+      for (const p of petsOf(w)?.puddles ?? []) if (p.storey === w.storey && Math.hypot(p.x - x, p.y - y) < 40) c += 8;
+      for (const h of H) { const d = Math.hypot(h.x - x, h.y - y); if (h.state !== 'stunned' && d < 5.5 * TILE && (d < 90 || (Math.abs(angDiff(Math.atan2(y - h.y, x - h.x), h.dir)) < 0.8 && w.house.lineOfSight(h.x, h.y, x, y)))) c += h.hunting ? 5 : 10; }
+      return c;
+    };
+  }
+  /** Stands before a paint can until it has swung through, then follows it. */
+  private wait(w: World, path: Array<{ x: number; y: number }>): boolean {
+    const s = w.santa, p = trapsOf(w)!.here.find((k) => k.kind === 'paintcan' && Math.hypot(k.x - s.x, k.y - s.y) < 2 * TILE && path.slice(0, 3).some((q) => toTile(q.x) === k.tx && toTile(q.y) === k.ty));
+    if (!p) return false;
+    const dx = s.x - p.x, dy = s.y - p.y, away = Math.max(Math.abs(dx), Math.abs(dy));
+    if (away < 44 || away > 74) return false; // already on his way through, or still far
+    const v = Math.cos((w.time / 2.4) * Math.PI * 2 + p.tx), k = swing(w, p), side = Math.sign(dx) || 1;
+    if (w.time < this.dash) return false;
+    // From the side: the can has passed the middle and moves away from him. From above or below: it is out at one end.
+    const stay = Math.abs(dx) > Math.abs(dy) ? !(v * side < 0 && (canX(w, p) - p.x) * side < 8 && Math.abs(k) < 0.7) : Math.abs(k) < 0.6 || k * v > 0;
+    if (!stay) this.dash = w.time + 0.9;
+    return stay;
   }
 
   /** Opens the closed door in the way; better players shut the one behind them when chased. */

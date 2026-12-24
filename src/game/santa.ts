@@ -3,6 +3,7 @@ import { audio } from '../audio';
 import { GIFT, HITSTOP, LATCH, MOM, PERCH, SANTA } from './config';
 import type { Dog } from './dog';
 import { isHeavyLatcher, tumbleDog } from './dogs';
+import { takeGift } from './grinch';
 import { wriggle } from './mom';
 import type { Controls } from './input';
 import { clamp, pick, rand } from './util';
@@ -32,7 +33,10 @@ export interface Santa {
   squash: number;
   puff: number;
   sneaking: boolean;
+  /** Thrown or sliding: he has no say in it until `t` runs out. */
+  push: Push | null;
 }
+export interface Push { vx: number; vy: number; t: number; slide: boolean; done?: () => void }
 
 export const fullWardrobe = (): Record<ClothingId, boolean> =>
   ({ hat: true, beard: true, coat: true, gloves: true, boots: true, trousers: true });
@@ -42,7 +46,7 @@ export function makeSanta(x: number, y: number, wearing: Record<ClothingId, bool
   return {
     x, y, vx: 0, vy: 0, z: 0, facing: 1, away: false, anim: 'idle', animT: 0, wearing,
     airT: -1, base: 0, arc: 0, arcT: 1, target: null, targetOn: null, on: null, aimed: null, jumpCd: 0, jumpBuf: 0, inv: 0, boost: 0, hurtT: 0, cheerT: 0, latched: [],
-    stepD: 0, lx: 0, ly: 1, squash: 0, puff: 0, sneaking: false,
+    stepD: 0, lx: 0, ly: 1, squash: 0, puff: 0, sneaking: false, push: null,
   };
 }
 
@@ -64,6 +68,14 @@ export function updateSanta(w: World, c: Controls, dt: number) {
     else if (Math.random() < dt * 22) w.fx.sparkle(s.x + rand(-12, 12), s.y, rand(10, 60), 1);
   }
 
+  if (w.held) {
+    // In somebody's grip: only a jump helps.
+    s.vx = s.vy = 0; s.jumpBuf = 0; setAnim(s, 'hurt');
+    if (c.jumpPressed) w.rules!.breakFree();
+    return;
+  }
+  if (s.push) c = { x: 0, y: 0, jumpPressed: false, usePressed: false };
+
   // --- steering ---------------------------------------------------------
   const mag = Math.min(1, Math.hypot(c.x, c.y));
   const top = s.boost > 0 ? SANTA.boost : SANTA.run;
@@ -76,6 +88,7 @@ export function updateSanta(w: World, c: Controls, dt: number) {
   }
   let slow = 1;
   for (const d of s.latched) slow -= isHeavyLatcher(d) ? LATCH.heavySlow : LATCH.smallSlow;
+  slow -= (w.rules?.hanging ?? 0) * LATCH.smallSlow;
   if (w.hugged) slow *= MOM.slow;
   want *= Math.max(SANTA.minSpeedFactor, slow);
   const air = s.airT >= 0;
@@ -89,6 +102,8 @@ export function updateSanta(w: World, c: Controls, dt: number) {
   if (!air && speed0 > 150 && dd > 260 && s.puff <= 0) { w.fx.dust(s.x, s.y, 4); s.puff = 0.25; }
   s.puff -= dt;
   if (dd <= rate) { s.vx = tvx; s.vy = tvy; } else { s.vx += (dx / dd) * rate; s.vy += (dy / dd) * rate; }
+
+  if (s.push) { s.vx = s.push.vx; s.vy = s.push.vy; }
 
   // --- jump -------------------------------------------------------------
   if (c.jumpPressed) s.jumpBuf = SANTA.jumpBuffer;
@@ -116,6 +131,7 @@ export function updateSanta(w: World, c: Controls, dt: number) {
   const px = s.x, py = s.y;
   s.x += s.vx * dt; s.y += s.vy * dt;
   if (mag > 0.12) { s.lx = nx; s.ly = ny; }
+  const push = s.push;
   const passLow = (s.airT >= 0 || s.on ? OVER_LOW | OVER_PLAT : 0) | cabin(w);
   if (w.house.collide(s, SANTA.r, passLow) && want > 0) {
     const moved = ((s.x - px) * nx + (s.y - py) * ny) / dt;
@@ -133,6 +149,12 @@ export function updateSanta(w: World, c: Controls, dt: number) {
     const ax = (s.x - px) / dt, ay = (s.y - py) / dt;
     if (Math.abs(ax) < Math.abs(s.vx)) s.vx = ax;
     if (Math.abs(ay) < Math.abs(s.vy)) s.vy = ay;
+  }
+
+  if (push) {
+    // Over when the time is up or something solid is in the way.
+    push.t -= dt;
+    if (push.t <= 0 || Math.hypot(s.x - px, s.y - py) < Math.hypot(push.vx, push.vy) * dt * 0.4) { s.push = null; s.vx *= 0.3; s.vy *= 0.3; push.done?.(); }
   }
 
   if (s.on && s.airT < 0) stayOrStep(w, px, py);
@@ -205,6 +227,7 @@ function startJump(w: World, nx: number, ny: number) {
   w.sfx('santa_jump', s.x, s.y, 0.8, 0.2);
   w.sfx('whoosh', s.x, s.y, 0.35, 0.2);
   if (s.latched.length) shakeOff(w);
+  w.rules?.jumped();
   wriggle(w);
 }
 
@@ -237,8 +260,8 @@ function land(w: World, on: Collider | null) {
   w.sfx('santa_land', s.x, s.y, big ? 0.6 : 0.35);
 }
 
-/** One piece of clothing gone (dog = null: the mum took it). Returns it, or null when nothing was taken. */
-export function biteSanta(w: World, dog: Dog | null, piece?: ClothingId): ClothingId | null {
+/** One piece of clothing gone (dog = null: a person or a trap took it; quiet = the sound of it is already playing). Returns it, or null when nothing was taken. */
+export function biteSanta(w: World, dog: Dog | null, piece?: ClothingId, quiet = false): ClothingId | null {
   const s = w.santa;
   const hanging = new Set(s.latched.filter((d) => d !== dog).map((d) => d.piece));
   const worn = wornList(s.wearing);
@@ -254,9 +277,10 @@ export function biteSanta(w: World, dog: Dog | null, piece?: ClothingId): Clothi
   if (!w.god) s.wearing[id] = false;
   w.fx.scraps(s.x, s.y, 45);
   w.sfx('rip', s.x, s.y);
-  w.sfx(Math.random() < 0.5 ? 'santa_ouch' : 'santa_yelp', s.x, s.y);
+  if (!quiet) w.sfx(Math.random() < 0.5 ? 'santa_ouch' : 'santa_yelp', s.x, s.y);
   w.lastLost = { id, t: w.time };
   if (!w.god && !wornList(s.wearing).length) w.lose();
+  else if (w.rules?.winces !== false && w.quote('hit', 0.8)) return id;
   else if (Math.random() < 0.4) w.later(0.9, () => audio.play('santa_lostclothes', { variant: id }));
   return id;
 }
@@ -264,12 +288,12 @@ export function biteSanta(w: World, dog: Dog | null, piece?: ClothingId): Clothi
 export function updateGifts(w: World, dt: number) {
   const s = w.santa, left = w.level.gifts - w.placed;
   w.placing = false;
-  if (left <= 0 || w.hugged) { w.atTree = false; w.placeP = 0; return; }
+  if (left <= 0 || w.hugged || w.held || s.push) { w.atTree = false; w.placeP = 0; return; }
   const near = !!w.house.tree && rectDist(w.house.tree, s.x, s.y) < GIFT.reach;
   w.atTree = near && !s.on;
   if (near && s.airT < 0 && !s.on && s.hurtT <= 0 && Math.hypot(s.vx, s.vy) < GIFT.maxSpeed) {
     w.placing = true;
     w.placeP += dt / GIFT.time;
-    if (w.placeP >= 1) { w.placeP = 0; w.placeGift(); }
+    if (w.placeP >= 1) { w.placeP = 0; if (w.grinch) takeGift(w); else w.placeGift(); }
   } else w.placeP = Math.max(0, w.placeP - dt * 2);
 }

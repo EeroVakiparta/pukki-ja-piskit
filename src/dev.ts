@@ -8,6 +8,7 @@ import type { LevelDef } from './types';
 const ON = 'pukki.dev';
 const GOD = 'pukki.dev.god';
 const HARD = 'pukki.dev.diehard';
+const GRINCH = 'pukki.dev.grinch';
 const NO_INTROS = 'pukki.dev.nointros';
 
 function get(key: string): boolean {
@@ -17,7 +18,7 @@ function set(key: string, v: boolean): void {
   try { if (v) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch { /* private mode */ }
 }
 
-function allOff(): void { for (const k of [ON, GOD, HARD, NO_INTROS]) set(k, false); }
+function allOff(): void { for (const k of [ON, GOD, HARD, GRINCH, NO_INTROS]) set(k, false); }
 
 const q = new URLSearchParams(location.search);
 if (q.get('dev') === '1') set(ON, true);
@@ -29,6 +30,8 @@ export const devGod = (): boolean => devOn() && get(GOD);
 
 /** Die Hard mode: harder dogs and mum, one more house (DIEHARD in game/config.ts). Dev menu only for now. */
 export const devDieHard = (): boolean => devOn() && get(HARD);
+/** Grinch night in every normal house: Santa takes the gifts. */
+export const devGrinch = (): boolean => devOn() && get(GRINCH);
 /** Leaves out the pages that introduce new breeds. */
 export const devSkipIntros = (): boolean => devOn() && get(NO_INTROS);
 
@@ -77,6 +80,11 @@ function buildMenu(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): HT
   panel.append(hard);
   panel.append(el('div', 'dev-note', 'Die Hard mode: dogs run faster, see and hear further, wake easily, rip sooner and open doors faster. Cookies last shorter and only one piece of clothing can be found per house. The mum outruns Santa (she is in the Test house, Finland 4 and Japan 3). A bonus house ends the USA.'));
 
+  const grinch = el('button', 'dev-toggle' + (get(GRINCH) ? ' on' : ''), `Grinch night: ${get(GRINCH) ? 'ON' : 'off'}`);
+  grinch.addEventListener('click', () => { set(GRINCH, !get(GRINCH)); go({}); });
+  panel.append(grinch);
+  panel.append(el('div', 'dev-note', 'Grinch night: in every normal house a green Santa takes the gifts. After the last one the tree falls and all the dogs wake up. No high scores. The three houses with rules of their own (traps, pet, herders) stay as they are.'));
+
   const intros = el('button', 'dev-toggle' + (get(NO_INTROS) ? ' on' : ''), `Skip dog intros: ${get(NO_INTROS) ? 'ON' : 'off'}`);
   intros.addEventListener('click', () => { set(NO_INTROS, !get(NO_INTROS)); go({}); });
   panel.append(intros);
@@ -93,7 +101,7 @@ function buildMenu(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): HT
     for (const l of list) {
       const storeys = l.storeys.length;
       const b = el('button', 'dev-house' + (l.id === current ? ' on' : ''));
-      b.append(el('b', '', title === 'Test' ? l.id : String(l.house)));
+      b.append(el('b', '', title === 'Test' ? l.id : l.bonus ? '★' : String(l.house)));
       b.append(el('span', '', l.name));
       b.append(el('i', '', `${storeys} ${storeys === 1 ? 'floor' : 'floors'}${l.elevators?.length ? ' · lift' : ''}`));
       b.addEventListener('click', () => go({ level: l.id }));
@@ -102,7 +110,7 @@ function buildMenu(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): HT
     panel.append(row);
   };
   for (const [c, list] of groups) section(COUNTRY_NAMES[c] ?? c, list);
-  if (bonus.length) section('Die Hard bonus', bonus);
+  if (bonus.length) section('Bonus', bonus);
   if (extra.length) section('Test', extra);
 
   const off = el('button', 'dev-off', 'Turn development mode off');
@@ -122,7 +130,7 @@ export function initDev(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]
   }, { capture: true });
 
   if (!devOn()) return;
-  const tab = el('button', 'dev-tab', ['DEV', get(GOD) ? 'GOD' : '', get(HARD) ? 'DIE HARD' : ''].filter(Boolean).join(' · '));
+  const tab = el('button', 'dev-tab', ['DEV', get(GOD) ? 'GOD' : '', get(HARD) ? 'DIE HARD' : '', get(GRINCH) ? 'GRINCH' : ''].filter(Boolean).join(' · '));
   const stop = (e: Event) => e.stopPropagation();
   for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend']) tab.addEventListener(ev, stop);
   tab.addEventListener('click', () => {

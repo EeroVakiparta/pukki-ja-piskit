@@ -14,6 +14,8 @@ import { NameForm } from './nameform';
 import { fullWardrobe } from './santa';
 import { loadScores, sendScore, type Score } from './scores';
 import { drawBoard, drawCountryDone, drawEnd, drawMap, drawPause, drawRoof, drawTitle, type Board } from './screens';
+import { tongueOf } from './quotes';
+import { isGrinch, trackOf } from './special';
 import type { Ui } from './ui';
 import { clamp, damp, smooth } from './util';
 import { rideTo, liftStops } from './travel';
@@ -40,6 +42,8 @@ export class Game {
   /** Seconds spent inside houses. */
   private played = 0;
   private keepsake: ClothingId | null = null;
+  /** Extra line on the rooftop afterwards; why the run ended, when it was not the clothes. */
+  private note: string | null = null; private why: string | null = null;
   private memory: RunMemory = { clever: false };
   private form = new NameForm();
   private board: Board | null = null;
@@ -83,7 +87,7 @@ export class Game {
 
   private get breeds(): BreedId[] { return [...new Set(this.level.storeys.flatMap((s) => s.dogs).map((d) => d.breed))]; }
 
-  private get place() { return this.demo ? 'Test' : `${this.index + 1}/${this.run.length}`; }
+  private get place() { return this.demo ? 'Test' : this.level.special ? 'Bonus' : `${this.index + 1}/${this.run.length}`; }
 
   // ------------------------------------------------------------- Flow ----
 
@@ -98,7 +102,7 @@ export class Game {
   }
 
   /** Only a whole, honest run goes on the list. */
-  private get counts() { const f = this.flags; return !this.practice && !f.bot && !f.god && f.speed === 1 && this.total > 0; }
+  private get counts() { const f = this.flags; return !this.practice && !MODE.grinch && !f.bot && !f.god && f.speed === 1 && this.total > 0; }
   private get result(): Omit<Score, 'name'> {
     return { gifts: this.total, houses: [...this.done.values()].reduce((a, b) => a + b, 0), clothes: Object.values(this.wearing).filter(Boolean).length, time: Math.max(1, Math.round(this.played)), mode: MODE.diehard ? 'diehard' : 'normal' };
   }
@@ -129,7 +133,7 @@ export class Game {
     if (m === 'roof-out') { this.roofP = 1; this.play('rooftop'); audio.play('house_done'); }
     if (m === 'roof-in') {
       this.roofP = 0; this.world = null; this.play('rooftop');
-      void audio.preload(this.level.country);
+      void audio.preload(this.level.country); this.loadBonus();
       audio.play('sleigh_bells', { volume: 0.7 });
     }
     if (m === 'dogs') { this.world = null; this.play('rooftop'); void audio.preload(this.level.country); this.showDog(); }
@@ -139,6 +143,9 @@ export class Game {
     if (m === 'gameover') this.play('menu');
     if (m === 'win') { this.play('win'); audio.play('win_fanfare'); audio.play('santa_hoho'); }
   }
+
+  /** Sounds of the film houses and Grinch night come in their own package. */
+  private loadBonus() { if (this.level.bonus || isGrinch(this.level)) void audio.preload('bonus'); }
 
   private play(id: MusicId) { if (this.track !== id) { this.track = id; audio.music(id); } }
 
@@ -153,15 +160,15 @@ export class Game {
 
   private startHouse() {
     const L = this.level;
-    void audio.preload(L.country);
-    audio.setLanguage?.(L.country);
-    this.world = new World(L, { wearing: clothesFor(L, this.wearing), god: this.flags.god, memory: this.memory, onGift: () => { this.total++; } });
+    void audio.preload(L.country); this.loadBonus();
+    audio.setLanguage?.(tongueOf(L));
+    this.world = new World(L, { wearing: clothesFor(L, this.wearing), god: this.flags.god, memory: this.memory, grinch: isGrinch(L), onGift: () => { this.total++; } });
     this.view = new Renderer(this.world, this.ctx, this.screen);
     this.hints = new Hints(() => this.input.touched || matchMedia('(pointer: coarse)').matches, this.index === 0 && !this.demo, L.country === 'usa' || this.demo);
     this.bot = this.flags.bot ? new Bot(this.flags.skill) : null;
     this.hint = null;
     this.go('house');
-    this.play(L.country);
+    this.play(trackOf(L));
   }
 
   private afterRoofOut() {
@@ -269,13 +276,15 @@ export class Game {
       w.update(c, STEP);
     }
     this.hint = this.hints?.update(w, dt) ?? null;
-    const n = w.hunters + (w.momHere?.hunting ? 1 : 0);
+    const n = w.threats;
     this.intensity += (clamp(n / 3 + (n ? 0.25 : 0), 0, 1) - this.intensity) * damp(2.5, dt);
     audio.setIntensity(this.intensity);
     const over = w.phase === 'done' ? 'roof-out' : w.phase === 'lost' && w.phaseT > LOST_TIME ? 'gameover' : null;
     if (!over) return;
     this.keepsake = w.mom?.keepsake ?? this.keepsake;
     const L = this.level, now = w.santa.wearing;
+    if (w.grinch && over === 'roof-out') this.total += w.placed; // only what he got out with
+    this.why = w.lostWhy; this.note = w.rules?.note() ?? null;
     if (over === 'roof-out') { this.wearing = clothesAfter(L, this.wearing, now); this.done.set(L.country, (this.done.get(L.country) ?? 0) + 1); } else this.wearing = now;
     this.go(over);
   }
@@ -289,7 +298,7 @@ export class Game {
     switch (this.mode) {
       case 'title': drawTitle(ui, s, this.time, ins, audio.isMuted()); if (this.board) drawBoard(ui, s, this.board, this.time, ins); break;
       case 'roof-out': case 'roof-in':
-        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry, place: this.demo ? 'Test house' : `House ${this.index + 1} / ${this.run.length}` }, this.time, ins);
+        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry, grinch: isGrinch(this.level), note: this.note, place: this.demo ? 'Test house' : this.level.special ? 'Bonus house' : `House ${this.index + 1} / ${this.run.length}` }, this.time, ins);
         if (this.roofP > 0.8 && this.mode === 'roof-in') ui.dim(s.w, s.h, (this.roofP - 0.8) * 5);
         break;
       case 'dogs': drawDogIntro(ui, s, this.intros[Math.min(this.introAt, this.intros.length - 1)], this.level.country, this.introAt, this.intros.length, this.t, ins); break;
@@ -312,7 +321,7 @@ export class Game {
   private drawEnd() {
     const { ui, screen: s, ins } = this;
     const countries = COUNTRY_ORDER.map((country) => { const done = this.done.get(country) ?? 0; return { country, done, of: this.practice ? done : this.run.filter((l) => l.country === country).length }; });
-    const at = drawEnd(ui, s, { won: this.mode === 'win', total: this.total, of: this.run.reduce((n, l) => n + l.gifts, 0), countries, wearing: this.wearing, seconds: this.played, diehard: MODE.diehard, keepsake: this.keepsake, form: this.form.open || !!this.board }, this.t, ins);
+    const at = drawEnd(ui, s, { won: this.mode === 'win', why: this.why, total: this.total, of: this.run.reduce((n, l) => n + l.gifts, 0), countries, wearing: this.wearing, seconds: this.played, diehard: MODE.diehard, keepsake: this.keepsake, form: this.form.open || !!this.board }, this.t, ins);
     if (this.form.open) { const r = this.ctx.canvas.getBoundingClientRect(); this.form.place(r.left + at.x, r.top + at.y, at.w); }
     if (this.board) drawBoard(ui, s, this.board, this.time, ins);
   }
@@ -348,6 +357,6 @@ export class Game {
   resized() { if (this.world && this.mode === 'house') this.view = new Renderer(this.world, this.ctx, this.screen); }
 
   snapshot() {
-    return { screen: this.mode, paused: this.paused, total: this.total, houseIndex: this.index, diehard: MODE.diehard, seed: this.seed, run: this.run.map((l) => l.id), practice: this.practice, played: +this.played.toFixed(1), clothes: Object.values(this.wearing).filter(Boolean).length, clever: this.memory.clever, board: this.board && { from: this.board.from, offline: this.board.offline, rank: this.board.list?.rank ?? null, rows: this.board.list?.scores.length ?? null }, nameForm: this.form.open, intro: this.mode === 'dogs' ? this.intros[this.introAt] : null, levelId: this.mode === 'title' ? null : this.level.id, ...(this.world?.snapshot() ?? {}) };
+    return { screen: this.mode, music: this.track, paused: this.paused, total: this.total, houseIndex: this.index, diehard: MODE.diehard, seed: this.seed, run: this.run.map((l) => l.id), practice: this.practice, played: +this.played.toFixed(1), clothes: Object.values(this.wearing).filter(Boolean).length, clever: this.memory.clever, board: this.board && { from: this.board.from, offline: this.board.offline, rank: this.board.list?.rank ?? null, rows: this.board.list?.scores.length ?? null }, nameForm: this.form.open, intro: this.mode === 'dogs' ? this.intros[this.introAt] : null, levelId: this.mode === 'title' ? null : this.level.id, ...(this.world?.snapshot() ?? {}) };
   }
 }

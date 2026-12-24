@@ -1,6 +1,6 @@
 // Checks every house for mistakes. Runs in dev (console warnings), at
 // ?validate in the browser, and with `node src/levels/validate-cli.mjs`.
-import { CLOTHING, ENTRY, FURNITURE_HEIGHT, type LevelDef, type StoreyPos } from '../types';
+import { CLOTHING, ENTRY, FURNITURE_HEIGHT, type CreatureKind, type LevelDef, type StoreyPos } from '../types';
 import { isWallChar, stairExit } from '../game/house';
 import { ALT_FOOTPRINT, FOOTPRINT } from './helpers';
 
@@ -191,6 +191,14 @@ export function validateLevel(L: LevelDef): Problem[] {
       place('a herder', p.tx, p.ty);
       if (s === fs && Math.hypot(p.tx - F.tx - 0.5, p.ty - F.ty - 1) < 4) warn(`${W}a herder at ${p.tx},${p.ty} starts very close to the way in`);
     }
+    for (const c of L.creatures ?? []) {
+      if (c.at.storey === s) {
+        place(c.kind, c.at.tx, c.at.ty);
+        if (s === fs && !c.asleep && Math.hypot(c.at.tx - F.tx - 0.5, c.at.ty - F.ty - 1) < 3) warn(`${W}${c.kind} at ${c.at.tx},${c.at.ty} starts very close to the way in`);
+        if (!c.asleep && arrivals.some((p) => Math.hypot(c.at.tx - p.tx, c.at.ty - p.ty) < 2)) warn(`${W}${c.kind} at ${c.at.tx},${c.at.ty} is awake right where Santa arrives`);
+      }
+      for (const p of c.route ?? []) if (p.storey === s && !ok(s, p.tx, p.ty)) err(`${W}${c.kind} route point ${p.tx},${p.ty} cannot be reached`);
+    }
     for (const p of S.pickups) {
       if (p.kind !== 'cookie' && !CLOTHING.includes(p.kind)) err(`${W}unknown pickup ${p.kind}`);
       place(p.kind, p.tx, p.ty);
@@ -204,6 +212,23 @@ export function validateLevel(L: LevelDef): Problem[] {
   if ((L.special === 'pet') !== !!L.pet) err('special "pet" and the pet position go together');
   if ((L.special === 'herders') !== !!L.herders?.length) err('special "herders" and the herder positions go together');
   if (L.special === 'traps' && !L.traps?.length) err('special "traps" needs traps');
+  const cast: Partial<Record<NonNullable<LevelDef['special']>, [CreatureKind, number]>> = { outpost: ['husky', 6], puppies: ['puppy', 15], scissors: ['scissorman', 1], ghosts: ['ghostdog', 4], hotel: ['trike', 1], cat: ['cat', 1] };
+  const [who, many] = (L.special && cast[L.special]) ?? [null, 0], crew = L.creatures ?? [];
+  if (crew.length !== many || crew.some((c) => c.kind !== who)) err(who ? `special "${L.special}" needs ${many} x ${who} and no other creatures` : 'creatures without a special house that uses them');
+  for (const c of crew) {
+    if (!L.storeys[c.at.storey]) err(`${c.kind} is on storey ${c.at.storey}, which does not exist`);
+    // Storey -1 divides a route into two loops. Each loop must run over walkable tiles, and in the
+    // trike's case in straight lines, as nothing steers it round furniture.
+    const loops: StoreyPos[][] = [[]];
+    for (const p of c.route ?? []) if (p.storey === -1) loops.push([]); else loops[loops.length - 1].push(p);
+    for (const loop of loops) loop.forEach((p, i) => {
+      if (!L.storeys[p.storey]) { err(`${c.kind} route point ${p.tx},${p.ty} is on storey ${p.storey}, which does not exist`); return; }
+      if (c.kind !== 'trike') return;
+      const q = loop[(i + 1) % loop.length], dx = Math.sign(q.tx - p.tx), dy = Math.sign(q.ty - p.ty);
+      if (q.storey !== p.storey || (dx && dy)) err(`trike route ${p.tx},${p.ty} - ${q.tx},${q.ty} is not a straight line`);
+      else for (let x = p.tx, y = p.ty; x !== q.tx || y !== q.ty; x += dx, y += dy) if (!free(p.storey, x, y)) err(`trike route is blocked at ${x},${y}`);
+    });
+  }
   if (L.midnight !== undefined && L.special !== 'pet') warn('midnight only matters in the pet house');
   for (const p of [...(L.traps ?? []).map((t) => t.at), ...(L.pet ? [L.pet] : []), ...(L.herders ?? [])]) if (!L.storeys[p.storey]) err(`a trap, pet or herder is on storey ${p.storey}, which does not exist`);
   // Everything must stay reachable without touching a trap; only paint cans may be timed instead.

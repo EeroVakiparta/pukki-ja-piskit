@@ -4,11 +4,15 @@ import { CLOTHING, COUNTRY_ORDER, type ClothingId, type LevelDef } from '../type
 import { LEVELS } from '../levels';
 import { DEMO } from '../levels/demo';
 import { DIEHARD_LEVELS } from '../levels/diehard';
+import { BONUS_LEVELS } from '../levels/bonus';
 import { MODE } from './config';
 
 export const HOUSES_PER_VISIT = 3;
 const pool = LEVELS.filter((l) => !l.bonus);
-export const BONUS: LevelDef[] = DIEHARD_LEVELS;
+/** Closes its country in Die Hard mode. */
+const BONUS: LevelDef[] = DIEHARD_LEVELS;
+/** Everything outside the normal draw; the film houses are only in the dev menu for now. */
+export const EXTRA: LevelDef[] = [...DIEHARD_LEVELS, ...BONUS_LEVELS];
 
 export function random(seed: number) {
   let a = seed >>> 0;
@@ -36,7 +40,7 @@ export function drawRun(seed: number, diehard = MODE.diehard): LevelDef[] {
 /** Every house in order, for jumping straight into one of them (dev menu, ?level=). */
 export function allHouses(id: string): LevelDef[] {
   if (id === DEMO.id) return [DEMO];
-  return COUNTRY_ORDER.flatMap((c) => [...pool, ...BONUS].filter((l) => l.country === c && (!l.bonus || l.id === id || MODE.diehard)).sort((a, b) => a.house - b.house));
+  return COUNTRY_ORDER.flatMap((c) => [...pool, ...EXTRA].filter((l) => l.country === c && (!l.bonus || l.id === id || (MODE.diehard && BONUS.includes(l)))).sort((a, b) => a.house - b.house));
 }
 
 type Wardrobe = Record<ClothingId, boolean>;

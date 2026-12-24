@@ -339,7 +339,7 @@ function processFile(e, raw, dest) {
     const { out, loopStart, loopEnd, score } = makeLoop(st, e);
     loops[e.id] = { loopStart: +loopStart.toFixed(5), loopEnd: +loopEnd.toFixed(5) };
     fs.writeFileSync(metaFile, JSON.stringify(loops, null, 1));
-    encode(out, 2, target - lufs(out, 2), settings.bitrate.music, dest);
+    encode(out, 2, target - lufs(out, 2), e.bitrate ?? settings.bitrate.music, dest);
     return `loop ${(loopEnd - loopStart).toFixed(1)} s, match ${score.toFixed(2)}`;
   }
   // Phone speakers cannot play rumble; cutting it leaves the loudness for what is heard.
@@ -347,9 +347,14 @@ function processFile(e, raw, dest) {
   if (peakOf(pcm) < 0.01) throw new Error('silent take');
   let shot = trimShot(pcm, e);
   (e.layers ?? []).forEach((l, i) => { shot = mix(shot, trimShot(decode(layerRaw(e, i), 1, { lowCut: 90 }), l), l); });
+  if (e.fade) {
+    // Long equal-power edges: repeats started `fade` seconds early melt into each other.
+    const n = Math.round(e.fade * SR);
+    for (let i = 0; i < n; i++) { const g = Math.sin((i / n) * Math.PI / 2); shot[i] *= g; shot[shot.length - 1 - i] *= g; }
+  }
   // Very spiky sounds may not reach the target: never push the limiter more than 6 dB.
   const gain = Math.min(target - lufs(shot, 1), -1.5 - db(peakOf(shot)) + 6);
-  encode(shot, 1, gain, settings.bitrate.mono, dest);
+  encode(shot, 1, gain, e.bitrate ?? settings.bitrate.mono, dest);
   return '';
 }
 

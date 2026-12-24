@@ -347,7 +347,7 @@ function hHat(ctx: Ctx, who: number, L: HLook, away: boolean) {
     limb(ctx, cx - 10, -84, cx + 15.5, -84, 5.4, L.trim, -2, OUT, 2);
     dot(ctx, cx, -98.5, 2.4, L.trim); ctx.strokeStyle = OUT; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(cx, -98.5, 2.4, 0, 7); ctx.stroke();
   } else { // parka hood with a fur rim, much too big
-    if (away) { smooth(ctx, [-17, -66, -18, -88, 0, -98, 18, -88, 17, -66, 0, -60]); fs(ctx, L.hat); }
+    if (away) { smooth(ctx, [-17, -66, -18, -88, 0, -98, 18, -88, 17, -66, 0, -60]); fs(ctx, L.hat); line(ctx, [0, -97, 0, -62], dark(L.hat, 0.3), 1.6); limb(ctx, -15, -64, 15, -64, 4.4, L.trim, 3, OUT, 1.8); }
     else {
       ctx.beginPath(); ctx.arc(cx, -75, 17.5, Math.PI * 0.72, Math.PI * 2.12); ctx.strokeStyle = OUT; ctx.lineWidth = 9.5; ctx.stroke(); ctx.strokeStyle = L.trim; ctx.lineWidth = 6; ctx.stroke();
       smooth(ctx, [cx - 16, -83, cx - 14, -95, cx, -100, cx + 13, -95, cx + 12, -90, cx, -93.5, cx - 10, -88]); fs(ctx, L.hat, 2.2);
@@ -413,6 +413,11 @@ export function drawHerder(ctx: Ctx, p: HerderPose): void {
     hTorso(ctx, who, L, true);
     hArm(ctx, L, SB[0], SB[1], hb[0], hb[1], bendB);
     ell(ctx, 0, -74, 14.5, 13.5); fs(ctx, who === 0 ? '#cfcfd2' : who === 1 ? '#8a5a34' : HSKIN);
+    if (who < 2) { // ears, neck and hair strands so the back of the head does not read as a blank face
+      for (const s of [-1, 1]) { ell(ctx, s * 14, -73, 2.8, 4); fs(ctx, HSKIN, 2); }
+      smooth(ctx, [-9, -64, 0, -61, 9, -64, 6, -59.5, -6, -59.5]); fs(ctx, HSKIN, 1.8);
+      for (const x of [-8, -3, 2, 7]) line(ctx, [x, -78, x + 1, -67 - (x & 1) * 2], who === 0 ? '#a8a8ae' : '#6a4426', 1.5);
+    }
     hHat(ctx, who, L, true);
   }
   if (stars) for (let i = 0; i < 3; i++) { const a = t * 4 + (i * Math.PI * 2) / 3; ctx.save(); star(ctx, 2 + Math.cos(a) * 18, -104 + Math.sin(a) * 5, 4.4, a); fs(ctx, '#ffd24d', 1.6); ctx.restore(); }

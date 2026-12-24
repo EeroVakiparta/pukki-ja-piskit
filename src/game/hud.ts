@@ -6,7 +6,8 @@ import type { Renderer, Screen } from './render';
 import { CREAM, GOLD, INK, type Ui } from './ui';
 import { liftStops } from './travel';
 import { clamp } from './util';
-import type { World } from './world';
+import type { Pill } from './rules';
+import { SPEECH, type World } from './world';
 
 export interface Insets { top: number; bottom: number }
 
@@ -39,15 +40,21 @@ function giftIcon(c: CanvasRenderingContext2D, x: number, y: number, sc: number,
 
 /** What Santa just said, in a bubble with its tail on him. */
 function drawSpeech(ui: Ui, s: Screen, at: { x: number; y: number }, say: { text: string; t: number }) {
-  const c = ui.ctx, k = Math.min(1, say.t / 0.15) * Math.min(1, (2.4 - say.t) / 0.2), h = 38;
+  const c = ui.ctx, k = Math.min(1, say.t / 0.15) * Math.min(1, (SPEECH - say.t) / 0.2);
   ui.text('', 0, 0, 19, { stroke: null });
-  const w = c.measureText(say.text).width + 30, x = clamp(at.x, w / 2 + 8, s.w - w / 2 - 8);
+  // Long lines are broken in the middle.
+  let lines = [say.text];
+  if (c.measureText(say.text).width > s.w - 60) {
+    const m = say.text.length / 2, at = [...say.text.matchAll(/ /g)].map((q) => q.index!).sort((a, b) => Math.abs(a - m) - Math.abs(b - m))[0];
+    if (at) lines = [say.text.slice(0, at), say.text.slice(at + 1)];
+  }
+  const h = 14 + 24 * lines.length, w = Math.min(s.w - 16, Math.max(...lines.map((l) => c.measureText(l).width)) + 30), x = clamp(at.x, w / 2 + 8, s.w - w / 2 - 8);
   c.save(); c.translate(at.x, at.y); c.scale(Math.max(0.01, k), Math.max(0.01, k)); c.translate(x - at.x, 0);
   const tx = at.x - x;
   c.beginPath(); c.moveTo(tx - 9, -14); c.lineTo(tx, 4); c.lineTo(tx + 9, -14); c.closePath(); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.lineJoin = 'round'; c.stroke();
   ui.round(-w / 2, -12 - h, w, h, 16, '#fff');
   c.fillStyle = '#fff'; c.fillRect(tx - 7, -16, 14, 4);
-  ui.text(say.text, 0, -12 - h / 2 + 1, 19, { color: INK, stroke: null });
+  lines.forEach((l, i) => ui.text(l, 0, -12 - h / 2 + 1 + (i - (lines.length - 1) / 2) * 24, 19, { color: INK, stroke: null, max: w - 20 }));
   c.restore();
 }
 
@@ -63,7 +70,7 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
   ui.round(gx, top, 132, 40, 20, 'rgba(255,246,227,0.92)');
   giftIcon(c, gx + 21, top + 31, 0.95);
   ui.text(w.giftsLeft > 0 ? `${w.giftsLeft} left` : 'done!', gx + 38, top + 21, 16, { color: w.giftsLeft ? INK : '#2f7a3a', stroke: null, align: 'left' });
-  ui.text(`${total}`, gx + 116, top + 21, 18, { color: '#b3261e', stroke: null });
+  ui.text(`${total + (w.grinch ? w.placed : 0)}`, gx + 116, top + 21, 18, { color: '#b3261e', stroke: null });
   c.fillStyle = '#d9c3a3'; c.fillRect(gx + 97, top + 9, 2, 22);
 
   const down = ui.area('pause', s.w - 64, top - 10, 64, 62);
@@ -75,12 +82,15 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
   ui.round(s.w / 2 - 121, top + 46, 242, 40, 20, 'rgba(255,246,227,0.8)', INK, 2.5);
   drawClothes(ui, s, w.santa.wearing, s.w / 2, top + 49, 34, lost);
 
-  if (w.speech && w.phase === 'play') drawSpeech(ui, s, r.toScreen(w.santa.x, w.santa.y - 118 - w.santa.z), w.speech);
-  if (L.storeys.length > 1) drawStoreys(ui, w, 10, top + 150, t);
+  if (L.storeys.length > 1) drawStoreys(ui, w, 10, top + 168, t);
 
-  const hug = w.hugged, hang = w.santa.latched.length > 0 || hug;
+  const pill = w.rules?.pill();
+  if (pill) drawRulePill(ui, s.w - 10, top + 168, pill);
+
+  const hug = w.hugged || w.held, hang = w.santa.latched.length > 0 || hug || !!w.rules?.hanging;
   const msg = hug ? hint : hang ? null : w.message ? w.message.text : hint;
   drawArrows(ui, s, w, r, top + (msg ? 114 + msg.split('\n').length * 24 : 100), ins.bottom, t);
+  if (w.speech && (w.phase === 'play' || w.phase === 'climb')) drawSpeech(ui, s, r.toScreen(w.santa.x, w.santa.y - 118 - (w.phase === 'climb' ? 0 : w.santa.z)), w.speech);
 
   // Stick
   if (input.stick.active) {
@@ -109,7 +119,7 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
 
   if (hang) {
     const p = r.toScreen(w.santa.x, w.santa.y);
-    ui.text(hug && w.mom!.loose > 0 ? 'AGAIN!' : 'JUMP!', clamp(p.x, 70, s.w - 70), Math.max(top + 120, p.y - 118 * r.scale - 24 - pulse * 6), 32 + pulse * 7, { color: GOLD });
+    ui.text(w.hugged && w.mom!.loose > 0 ? 'AGAIN!' : 'JUMP!', clamp(p.x, 70, s.w - 70), Math.max(top + 120, p.y - 118 * r.scale - 24 - pulse * 6), 32 + pulse * 7, { color: GOLD });
   }
 
   if (msg) {
@@ -119,6 +129,29 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
     ui.round((s.w - wd) / 2, y - 20, wd, h, 18, 'rgba(255,246,227,0.95)');
     lines.forEach((l, i) => ui.text(l, s.w / 2, y + i * 24, 18, { color: INK, stroke: null, max: wd - 24 }));
   }
+}
+
+/** Two short lines with a red edge when it is serious; `clock` adds a small clock face (1 = midnight). */
+export function drawRulePill(ui: Ui, right: number, y: number, { big, small, hot, clock }: Pill) {
+  const c = ui.ctx, wd = clock === null ? 96 : 132, x = right - wd;
+  ui.round(x, y, wd, 50, 14, 'rgba(255,246,227,0.92)', hot ? '#c9352f' : INK, hot ? 3.5 : 2.5);
+  const cx = x + wd - 48;
+  ui.text(big, cx, y + 19, 19, { color: hot ? '#c9352f' : INK, stroke: null, max: 84 });
+  ui.text(small, cx, y + 38, 12.5, { color: '#7a5a48', stroke: null, max: 86 });
+  if (clock === null) return;
+  const px = x + 22, py = y + 25;
+  c.beginPath(); c.arc(px, py, 15, 0, 7); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = INK; c.lineWidth = 2.5; c.stroke();
+  // The last quarter of an hour of the day.
+  const m = -Math.PI / 2 - (1 - clock) * (Math.PI / 2), hr = -Math.PI / 2 - (1 - clock) * 0.13;
+  c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(hr) * 7, py + Math.sin(hr) * 7); c.stroke();
+  c.strokeStyle = '#c9352f'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(m) * 12, py + Math.sin(m) * 12); c.stroke();
+}
+
+/** A small lamp for the USE button. */
+function bulb(g: CanvasRenderingContext2D, on: boolean) {
+  g.strokeStyle = INK; g.lineWidth = 2.4; g.lineJoin = 'round';
+  g.beginPath(); g.arc(18, 14, 9.5, 0.75 * Math.PI, 0.25 * Math.PI); g.lineTo(23, 26); g.lineTo(13, 26); g.closePath(); g.fillStyle = on ? '#ffe27a' : '#f4efe4'; g.fill(); g.stroke();
+  g.fillStyle = '#9aa0ad'; g.beginPath(); g.roundRect(13, 26, 10, 7, 2); g.fill(); g.stroke();
 }
 
 /** The house as a stack of storeys: where he is, where the tree and the way out are. */
@@ -147,8 +180,12 @@ function drawUse(ui: Ui, s: Screen, w: World, input: Input, ins: Insets, t: numb
   c.fillStyle = u ? '#3f7d46' : '#6d6a78'; c.strokeStyle = u ? `rgba(255,${Math.round(214 + 30 * k)},${Math.round(110 + 80 * k)},1)` : INK; c.lineWidth = u ? 4 : 3;
   c.beginPath(); c.arc(x, y + dy, r, 0, 7); c.fill(); c.stroke();
   if (u) {
-    const id = u.kind === 'door' ? 'use_door' : 'use_elevator';
-    c.drawImage(icon(id, 36, s.dpr, (g) => art.drawButtonIcon(g, id, 36)), x - 18, y + dy - 26, 36, 36);
+    if (u.kind === 'light') { const on = u.zone.lit; c.drawImage(icon(`bulb-${on}`, 36, s.dpr, (g) => bulb(g, on)), x - 18, y + dy - 28, 36, 36); }
+    else if (u.kind === 'thing') c.drawImage(icon(`thing-${u.id}`, 36, s.dpr, u.icon), x - 18, y + dy - 28, 36, 36);
+    else {
+      const id = u.kind === 'door' ? 'use_door' : 'use_elevator';
+      c.drawImage(icon(id, 36, s.dpr, (g) => art.drawButtonIcon(g, id, 36)), x - 18, y + dy - 26, 36, 36);
+    }
     ui.text('USE', x, y + dy + 19, 14);
   } else ui.text('USE', x, y + dy + 1, 16);
   c.globalAlpha = 1;
@@ -216,6 +253,7 @@ function drawArrows(ui: Ui, s: Screen, w: World, r: Renderer, top: number, botto
   for (const d of w.dogs) if (d.hunting && d.state !== 'latched') {
     edge(d.x, d.y, -4, (x, y, a) => { wedge(x, y, a, '#ff6b4a', k); ui.text('!', x, y + 1, 22); });
   }
+  for (const d of w.held ? [] : w.rules?.bodies ?? []) if (d.hunting) edge(d.x, d.y - 20, -4, (x, y, a) => { wedge(x, y, a, '#ff6b4a', k); ui.text('!', x, y + 1, 22); });
   const mum = w.momHere;
   if (mum?.hunting && mum.state !== 'hug') edge(mum.x, mum.y - 40, -4, (x, y, a) => {
     wedge(x, y, a, '#ff8fc0', k);

@@ -5,7 +5,8 @@ import type { Dog } from './dog';
 import { tileRect } from './doors';
 import { liftLabel } from './travel';
 import { centre, isDecor, isLow, isWallChar, toTile, type Lift, type Rect } from './house';
-import { GIFT, LATCH, MOM, PERCH } from './config';
+import { GIFT, GRINCH, LATCH, MOM, PERCH } from './config';
+import type { Brush } from './rules';
 import type { Mom } from './mom';
 import { clamp, damp } from './util';
 import type { World } from './world';
@@ -47,9 +48,14 @@ export class Renderer {
     for (const f of S.furniture) {
       if (f.kind === 'rug') continue; // part of the floor picture
       const x = f.tx * TILE, y = f.ty * TILE, fw = f.w * TILE, fh = f.h * TILE;
-      const draw = () => { ctx.save(); ctx.translate(x, y); art.drawFurniture(ctx, f, L.country, w.time); ctx.restore(); };
+      const draw = () => {
+        ctx.save(); ctx.translate(x, y);
+        if (f.kind === 'tree' && w.treeFall >= 0) { if (w.treeLeft) { ctx.translate(fw, 0); ctx.scale(-1, 1); } art.drawTreeFall(ctx, L.country, w.treeFall / GRINCH.fall, w.time); }
+        else art.drawFurniture(ctx, f, L.country, w.time);
+        ctx.restore();
+      };
       if (isDecor(f)) v.decor.push(draw);
-      else v.statics.push({ y: y + fh - (isLow(f) ? 10 : 6), draw, x0: x - 70, x1: x + fw + 70, y0: y - 200, y1: y + fh + 40, on: f, hide: isLow(f) || f.kind === 'fireplace' ? undefined : { x0: x - 8, x1: x + fw + 8, y0: y - 60, y1: y + 4 } });
+      else v.statics.push({ y: y + fh - (isLow(f) ? 10 : 6), draw, x0: x - (f.kind === 'tree' ? 210 : 70), x1: x + fw + (f.kind === 'tree' ? 210 : 70), y0: y - 200, y1: y + fh + 40, on: f, hide: isLow(f) || f.kind === 'fireplace' ? undefined : { x0: x - 8, x1: x + fw + 8, y0: y - 60, y1: y + 4 } });
       const mx = x + fw / 2, my = y + fh / 2;
       if (f.kind === 'fireplace') v.lights.push({ x: mx, y: y + fh + 10, r: 270, a: 1, warm: 0.26, flicker: 1 });
       if (f.kind === 'tree') v.lights.push({ x: mx, y: my, r: 250, a: 0.95, warm: 0.2, flicker: 0.3 });
@@ -104,18 +110,21 @@ export class Renderer {
     ctx.drawImage(V.floor as CanvasImageSource, 0, 0, V.floor.width / fs, V.floor.height / fs);
     this.drawLabels();
     for (const d of V.decor) d();
+    this.drawRoomLight();
+    const items: Item[] = [];
+    const add = (y: number, draw: () => void) => { items.push({ y, draw, x0: 0, x1: 0, y0: 0, y1: 0 }); };
+    const seen = (o: { x: number; y: number }) => o.x > vx0 - 70 && o.x < vx1 + 70 && o.y > vy0 - 30 && o.y < vy1 + 110;
+    const brush: Brush = { ctx, w, seen, add, shadow: (x, y, r, h) => this.shadow(x, y, r, h, false), cone: (d, fov, see, tint) => this.drawCone(d, fov, see, tint, 0.2) };
     for (const d of w.dogs) if (d.state === 'idle' || d.state === 'return') this.drawCone(d, d.b.fov, d.b.see);
     const mom = w.momHere;
     if (mom && mom.calm <= 0 && (mom.state === 'idle' || mom.state === 'return')) this.drawCone(mom, MOM.fov, MOM.see, '255,150,200', 0.2);
+    w.rules?.drawFloor(brush);
     if (w.exitOpen && w.storey === w.entryStorey) this.drawExitGlow();
     if (w.usable && w.phase === 'play') this.drawUsable();
     w.fx.drawGround(ctx);
     for (const d of w.dogs) if (d.state === 'windup') this.drawAim(d);
 
-    const items: Item[] = [];
     for (const i of V.statics) if (i.x1 > vx0 && i.x0 < vx1 && i.y1 > vy0 && i.y0 < vy1) items.push(i);
-    const add = (y: number, draw: () => void) => items.push({ y, draw, x0: 0, x1: 0, y0: 0, y1: 0 });
-    const seen = (o: { x: number; y: number }) => o.x > vx0 - 70 && o.x < vx1 + 70 && o.y > vy0 - 30 && o.y < vy1 + 110;
     for (const p of w.pickups) if (!p.taken && seen(p)) add(p.y, () => { ctx.save(); ctx.translate(p.x, p.y); art.drawPickup(ctx, p.kind, w.time); ctx.restore(); });
     for (const o of w.house.doors) {
       const r = tileRect(o);
@@ -137,6 +146,8 @@ export class Renderer {
         art.drawGift(ctx, g.variant); ctx.restore();
       });
     }
+    for (const z of w.lights?.here ?? []) { const x = centre(z.at.tx), y = centre(z.at.ty); add(y - TILE / 2 + 2, () => { ctx.save(); ctx.translate(x, y); art.drawTrap(ctx, 'lightswitch', z.lit ? 1 : 0, w.time); ctx.restore(); }); }
+    w.rules?.drawSprites(brush);
     for (const d of w.dogs) if (d.state !== 'latched' && seen(d)) {
       const over = d.up ? w.house.platAt(d.x, d.y) : d.z > 6 && d.def.breed === 'ridgeback' ? w.house.lowAt(d.x, d.y, 20) : null;
       add(over ? Math.max(d.y, over.full.y1 + 1 + d.y / 1e4) : d.y, () => this.drawDog(d));
@@ -153,10 +164,11 @@ export class Renderer {
       this.drawSanta();
       for (const d of small) this.drawDog(d);
       if (mom?.state === 'hug') this.drawMom(mom);
+      w.rules?.drawOnSanta(brush);
       ctx.restore();
     });
     // Whatever hides Santa or an awake dog turns see-through.
-    const bodies: Array<{ x: number; y: number }> = [...(sa.on ? [] : [sa]), ...w.dogs.filter((d) => d.state !== 'latched' && !d.up), ...(mom && mom.state !== 'hug' ? [mom] : [])];
+    const bodies: Array<{ x: number; y: number }> = [...(sa.on ? [] : [sa]), ...w.dogs.filter((d) => d.state !== 'latched' && !d.up), ...(mom && mom.state !== 'hug' ? [mom] : []), ...(w.rules?.bodies ?? [])];
     if (sa.aimed && w.phase === 'play') add(sa.aimed.full.y1 + 0.9, () => this.drawAimed());
     items.sort((a, b) => a.y - b.y);
     for (const i of items) {
@@ -189,7 +201,7 @@ export class Renderer {
 
   /** Quiet glow on the floor under whatever USE would act on. */
   private drawUsable() {
-    const { ctx, w } = this, u = w.usable!, r = tileRect(u.kind === 'door' ? u.door : u.lift), k = 0.5 + 0.5 * Math.sin(w.time * 6);
+    const { ctx, w } = this, u = w.usable!, r = tileRect(u.kind === 'door' ? u.door : u.kind === 'lift' ? u.lift : u.at), k = 0.5 + 0.5 * Math.sin(w.time * 6);
     ctx.save(); ctx.strokeStyle = `rgba(255,236,150,${0.4 + 0.3 * k})`; ctx.fillStyle = `rgba(255,236,150,${0.1 + 0.08 * k})`; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.roundRect(r.x0 + 3, r.y0 + 3, TILE - 6, TILE - 6, 10); ctx.fill(); ctx.stroke(); ctx.restore();
   }
@@ -223,7 +235,7 @@ export class Renderer {
     const { ctx, w } = this, s = w.santa;
     const pose: SantaPose = {
       anim: s.anim, animT: s.animT, facing: s.facing, away: s.away, speed: clamp(Math.hypot(s.vx, s.vy) / 218, 0, 1),
-      z: s.z, wearing: s.wearing, sack: w.giftsLeft > 0, boosted: s.boost > 0, invulnerable: s.inv > 0 && w.phase === 'play',
+      z: s.z, wearing: s.wearing, sack: w.grinch ? w.placed > 0 : w.giftsLeft > 0, grinch: w.grinch, slipping: !!s.push?.slide, boosted: s.boost > 0, invulnerable: s.inv > 0 && w.phase === 'play',
     };
     ctx.save(); ctx.translate(s.x, s.y);
     ctx.beginPath();
@@ -259,6 +271,16 @@ export class Renderer {
     } else if (d.hop > 0) ctx.rotate(-0.34 * Math.sin(clamp(d.hop / 0.42, 0, 1) * Math.PI) * d.facing);
     art.drawDog(ctx, d.pose());
     ctx.restore();
+  }
+
+  /** Lamp light on the floor of the lit rooms. */
+  private drawRoomLight() {
+    const { ctx, w } = this;
+    for (const z of w.lights?.here ?? []) if (z.glow > 0) {
+      ctx.fillStyle = `rgba(255,226,150,${0.2 * w.lights!.shine(z)})`;
+      ctx.beginPath(); for (const [x, y] of z.tiles) ctx.rect(x * TILE, y * TILE, TILE, TILE);
+      ctx.fill();
+    }
   }
 
   private drawMom(m: Mom) {
@@ -319,6 +341,25 @@ export class Renderer {
     };
     const fl = (l: Light) => 1 + (Math.sin(w.time * 9.3) * 0.04 + Math.sin(w.time * 23) * 0.025) * l.flicker;
     for (const l of this.v.lights) spot(n, this.hole, l.x, l.y, l.r * fl(l), l.a, q);
+    // Rooms with the lamp on, a little over their walls; at this resolution the edge is soft.
+    n.fillStyle = '#000';
+    for (const o of w.lights?.here ?? []) if (o.glow > 0) {
+      n.globalAlpha = 0.92 * w.lights!.shine(o); n.beginPath();
+      for (const [x, y] of o.tiles) n.rect(((x * TILE - 14) * z + ox) * q, ((y * TILE - 46) * z + oy) * q, (TILE + 28) * z * q, (TILE + 60) * z * q);
+      n.fill();
+    }
+    for (const o of w.lights?.here ?? []) if (!o.lit) spot(n, this.hole, centre(o.at.tx), centre(o.at.ty) - 46, 46, 0.7, q);
+    w.rules?.drawNight({
+      spot: (x, y, r, a) => spot(n, this.hole, x, y, r, a, q),
+      beam: (d, fov, see) => {
+        const half = (fov * Math.PI) / 360, R = see * TILE, P = (x: number, y: number): [number, number] => [(x * z + ox) * q, (y * z + oy) * q];
+        const [hx, hy] = P(d.x, d.y - 20), g = n.createRadialGradient(hx, hy, 0, hx, hy, R * z * q);
+        g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.6, 'rgba(0,0,0,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0.1)');
+        n.globalAlpha = 1; n.fillStyle = g; n.beginPath(); n.moveTo(hx, hy);
+        for (let i = 0; i <= 14; i++) { const a = d.dir - half + (2 * half * i) / 14, r = w.house.raycast(d.x, d.y, a, R) + 20; n.lineTo(...P(d.x + Math.cos(a) * r, d.y - 20 + Math.sin(a) * r)); }
+        n.fill();
+      },
+    });
     // Santa and hunting dogs always stay readable.
     spot(n, this.hole, w.santa.x, w.santa.y - 30, 185, 0.75, q);
     for (const d of w.dogs) spot(n, this.hole, d.x, d.y - 10, d.hunting ? 95 : 70, d.hunting ? 0.6 : 0.35, q);
@@ -343,7 +384,9 @@ export class Renderer {
       ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); ctx.stroke();
     };
     if (w.phase === 'play') {
-      if (w.placeP > 0 && w.giftsLeft > 0) arc(s.x, s.y - 122, 15, w.placeP, '#9be38a');
+      const grip = w.rules?.grip;
+      if (grip) arc(s.x, s.y - grip.y, 15, clamp(grip.left, 0, 1), '#ff7a5c');
+      else if (w.placeP > 0 && w.giftsLeft > 0) arc(s.x, s.y - 122, 15, w.placeP, '#9be38a');
       else if (w.hugged) arc(s.x, s.y - 134, 15, clamp(1 - w.mom!.t / MOM.hug, 0, 1), w.mom!.loose > 0 ? '#9be38a' : '#ff8fc0');
       else if (s.latched.length) {
         const m = Math.max(...s.latched.map((d) => d.hang));
@@ -354,6 +397,7 @@ export class Renderer {
         const k = clamp(1 - w.perchT / PERCH.safe, 0, 1);
         arc(s.x, s.y - 122 - PLATFORM_Z, 13, k || 1, k > 0.5 ? '#9be38a' : k > 0 ? '#ffca5f' : '#ff5a45');
       }
+      w.rules?.drawMeters(ctx, arc);
       const m = w.momHere;
       if (m && (m.state === 'idle' || m.state === 'return') && m.aware > 0.08) arc(m.x + 26, m.y - 96, 8, m.aware, '#ff8fc0', 4);
       for (const d of w.dogs) if ((d.state === 'idle' || d.state === 'sleep' || d.state === 'return') && d.aware > 0.08) {

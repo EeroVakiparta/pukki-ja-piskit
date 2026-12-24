@@ -27,6 +27,7 @@ export class Fx {
   soot(x: number, y: number, n = 14) { for (let i = 0; i < n; i++) this.add('soot', x, y, 10, 110, 60, 0.8, 11, '#3a2f2c'); }
   sparkle(x: number, y: number, z: number, n = 14) { for (let i = 0; i < n; i++) this.add('spark', x, y, z, 120, 130, 0.75, 6, SPARKS[i % 4]); }
   scraps(x: number, y: number, z: number, n = 10) { for (let i = 0; i < n; i++) this.add('scrap', x, y, z, 150, 170, 0.8, 6, SCRAPS[i % 4]); }
+  paint(x: number, y: number, z: number, n = 18) { for (let i = 0; i < n; i++) this.add('scrap', x, y, z, 170, 150, 0.8, 9, ['#3f8fe0', '#6fb2f0', '#2f6fbe'][i % 3]); }
   stars(x: number, y: number, z: number, n = 5) { for (let i = 0; i < n; i++) this.add('star', x, y, z, 110, 90, 0.6, 8, '#ffe082'); }
   ring(x: number, y: number, size: number, color: string) {
     this.parts.push({ kind: 'ring', x, y, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 0.5, size, color, rot: 0 });

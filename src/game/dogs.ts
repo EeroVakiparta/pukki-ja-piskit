@@ -23,6 +23,15 @@ export function updateDogs(w: World, dt: number) {
   for (const d of w.dogs) updateDog(w, d, dt);
   separate(w);
   updateMom(w, dt);
+  w.lights?.update(dt); w.rules?.update(dt);
+}
+
+/** A crash in the house (Grinch night): up at once, and off to where it came from. */
+export function comeRunning(w: World, d: Dog, at: { x: number; y: number }) {
+  if (d.hunting || d.state === 'yap' || d.state === 'tumble' || d.state === 'trophy') return;
+  d.lastSeen.x = at.x; d.lastSeen.y = at.y; d.calm = 0; d.goal = null; d.path = []; d.roused = FAR.roused;
+  if (w.away) { d.set('idle'); d.wait = 1; return; }
+  startAlert(w, d);
 }
 
 function updateDog(w: World, d: Dog, dt: number) {
@@ -231,7 +240,7 @@ export function leaveBehind(w: World, d: Dog, p: StoreyPos) {
   if (d.state === 'foot') return; // already on its way there
   toFoot(w, d, p);
 }
-function toFoot(w: World, d: Dog, p: StoreyPos) {
+export function toFoot(w: World, d: Dog, p: StoreyPos) {
   const [ex, ey] = w.house.exitDir(p.tx, p.ty), side = ((d.id % 3) - 1) * 20;
   d.set('foot'); d.footT = 0; d.barkT = 0; d.roused = FAR.roused;
   // Just outside the stairs, not all on one spot.

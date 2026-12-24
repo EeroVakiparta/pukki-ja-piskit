@@ -33,12 +33,13 @@ export function checkStairs(w: World, c: Controls) {
   const s = w.santa, tx = toTile(s.x), ty = toTile(s.y), mag = Math.hypot(c.x, c.y);
   if (w.stairLock && (mag < 0.12 || (c.x * w.stairDir.x + c.y * w.stairDir.y) / mag < 0.4)) w.stairLock = false;
   if (w.house.plan.grid[ty]?.[tx] !== 'S') return;
-  if (w.stairLock || w.trip || s.airT >= 0 || s.on) return;
+  if (w.stairLock || w.trip || s.push || w.held || s.airT >= 0 || s.on) return;
   const here = (p: StoreyPos) => p.storey === w.storey && p.tx === tx && p.ty === ty;
   const l = w.level.links.find((k) => here(k.a) || here(k.b));
   if (!l) return;
   const [from, to] = here(l.a) ? [l.a, l.b] : [l.b, l.a];
   w.trip = { kind: l.kind, t: 0, from, to, swapped: false, phase: 'close', x: s.x, y: s.y, hits: 0, hum: 0 };
+  w.rules?.leaves(to);
   w.stairDir = mag > 0.12 ? { x: c.x / mag, y: c.y / mag } : { x: s.lx, y: s.ly };
   w.sfx('stairs_steps', s.x, s.y, s.sneaking ? 0.4 : 0.9);
 }
@@ -144,6 +145,7 @@ function changeStorey(w: World, to: StoreyPos) {
   const ox = s.x - centre(t.from.tx), oy = s.y - centre(t.from.ty);
   w.fx.clear();
   w.storey = to.storey;
+  w.rules?.arrives(to);
   s.x = centre(to.tx) + ox; s.y = centre(to.ty) + oy; s.target = null; s.targetOn = null; s.aimed = null;
   const [ex, ey] = w.house.exitDir(to.tx, to.ty);
   for (const d of along) moveIn(w, d, to, centre(to.tx) + ex * TILE, centre(to.ty) + ey * TILE);
