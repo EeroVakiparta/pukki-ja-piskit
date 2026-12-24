@@ -78,6 +78,25 @@ export interface DogPose {
   bubble?: 'alert' | 'confused' | 'sleep';
 }
 
+// ------------------------------------------------------------- The mum ----
+// Easter egg: in a few houses the mum of the family is still up by the tree,
+// in her bathrobe. If she spots Santa she grabs hold of him like a latching dog.
+
+export type MomAnim = 'idle' | 'spot' | 'chase' | 'hug' | 'dizzy';
+
+export interface MomPose {
+  anim: MomAnim;
+  animT: number;
+  facing: -1 | 1;
+  away: boolean;
+  /** 0..1 walk speed factor. */
+  speed: number;
+  /** Country decides her look (hair, robe pattern, slippers). */
+  country: CountryId;
+  /** Hearts / "!" above her head. */
+  bubble?: 'alert' | 'hearts';
+}
+
 // ------------------------------------------------------------ Countries ----
 
 export type CountryId = 'usa' | 'finland' | 'switzerland' | 'japan' | 'vietnam';
@@ -256,6 +275,8 @@ export interface LevelDef {
   elevators?: Array<{ stops: StoreyPos[] }>;
   /** Gifts Santa must place under the tree in this house (1..4). */
   gifts: number;
+  /** Easter egg: the mum waits here (in the tree room). Rare: a few houses only. */
+  mom?: StoreyPos;
 }
 
 // ---------------------------------------------------------------- Audio ----
@@ -273,6 +294,8 @@ export type SfxId =
   // UI
   | 'door_open' | 'door_close' | 'door_slide' | 'door_scratch' | 'door_locked_thud'
   | 'elevator_ding' | 'elevator_move' | 'stairs_steps'
+  // The mum (easter egg). Spoken in the country's language.
+  | 'mom_spot' | 'mom_grab' | 'mom_lost' | 'mom_hum'
   | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle';
 
 export type MusicId = 'menu' | CountryId | 'rooftop' | 'win';
@@ -289,6 +312,10 @@ export interface AudioApi {
   music(id: MusicId | null, opts?: { fadeMs?: number }): void;
   /** 0..1 — raises music tension when dogs are chasing (e.g. low-pass off, tempo layer). */
   setIntensity(v: number): void;
+  /** Santa (and the mum) speak the local language in each country: the spoken
+   *  santa_* and mom_* lines switch to that country's takes. Sounds without
+   *  words (ho ho ho, grunts, yelps) are shared. Call when a house starts. */
+  setLanguage(country: CountryId): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
 }
@@ -303,6 +330,10 @@ export interface ArtApi {
   drawSanta(ctx: CanvasRenderingContext2D, pose: SantaPose): void;
   /** Anchor: under the dog's body centre on the floor. */
   drawDog(ctx: CanvasRenderingContext2D, pose: DogPose): void;
+  /** The mum in her bathrobe. Anchor: between the feet. About Santa's height.
+   *  While anim === 'hug' the engine draws her at Santa's anchor with Santa's
+   *  facing; the art draws her clinging to him from behind/the side. */
+  drawMom(ctx: CanvasRenderingContext2D, pose: MomPose): void;
   /** Soft contact shadow under any character. r = radius in world units,
    *  z = height (shadow shrinks and fades as z grows). */
   drawShadow(ctx: CanvasRenderingContext2D, r: number, z: number): void;

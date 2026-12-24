@@ -171,3 +171,30 @@ Santa); otherwise it is dimmed. Keyboard: E or Enter.
   The elevator is slow and noisy on purpose: stairs are faster for one storey, the
   elevator wins over three or more. If Santa is bitten in the doorway the doors reopen.
 - USE near nothing does nothing. Placing gifts and picking things up stay automatic.
+
+## Additions (fourth round): local languages and the mum
+
+### Santa speaks the local language
+Santa of course speaks every country's language to the local dogs. His spoken lines
+(shushing and sweet-talking dogs, "my beard!", cookie, cheer, game over) exist in
+English (USA), Finnish, Swiss German flavoured German, Japanese and Vietnamese, same
+jolly voice. `audio.setLanguage(country)` at house start picks the set. Wordless sounds
+are shared.
+
+### Easter egg: the mum in her bathrobe
+In a few houses (rare, never the first house of a country) the dog is easy to sneak
+past, but the mum of the house is still up in the tree room in her bathrobe (kylpytakki),
+dozing in an armchair or sipping something warm.
+- She has a vision cone like a dog but poor hearing: sneaking behind her works.
+- If she spots Santa: "!" bubble, she calls out in the local language that her child
+  wished for a little brother (cheeky, family-friendly, no more than that), hearts over
+  her head, and she comes after him arms out: a bit slower than Santa, opens doors at
+  once, does not use stairs or the lift, cannot climb furniture.
+- If she reaches him she hugs on tight like a latching dog: Santa is slowed by 50 %.
+  Jump to wriggle free (it takes TWO jumps within 2 s; the first loosens her grip). If
+  he does not get free within 4 s she pulls off one piece of clothing as a keepsake and
+  lets go, delighted. Free: she spins dizzy for 3 s, then chases again while she can
+  see him; out of sight for 5 s she shrugs and goes back to her chair.
+- Gifts can still be placed while she is dizzy or away. She never blocks the exit
+  storey: once Santa is on another storey she gives up.
+- Dogs ignore her. She shushes a barking dog near her (it calms down faster).
