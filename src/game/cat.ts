@@ -13,7 +13,7 @@ type S = 'sit' | 'go' | 'leap' | 'aim' | 'pounce' | 'stunned' | 'stairs';
 const C = {
   /** Tiles: from the edge of its piece, from Santa on another piece, longest jump between pieces. */
   range: 1.5, perch: 4.2, hop: 4.3,
-  walk: 175, aim: 0.55, fly: 0.6, reach: 36, stun: 2, rest: 2.6, floors: 6, stairs: 3.5, puddle: 44,
+  walk: 210, aim: 0.45, fly: 0.6, reach: 36, stun: 2, rest: 2.6, floors: 6, stairs: 3.5, puddle: 44,
 };
 
 export class Cat extends Rules {
@@ -83,7 +83,7 @@ export class Cat extends Rules {
       case 'go': {
         if (on && this.may(on.full, dist)) { this.aim(); break; }
         const n = this.path[0];
-        if (!n) { c.set('sit'); c.wait = rand(0.5, 1.3); break; }
+        if (!n) { c.set('sit'); c.wait = rand(0.25, 0.8); break; }
         // From piece to piece in one leap where there is a clear line.
         for (let j = Math.min(this.path.length - 1, 5); j >= 0; j--) {
           const p = this.path[j], plat = H.cell(toTile(p.x), toTile(p.y)) === PLAT, d = Math.hypot(p.x - c.x, p.y - c.y);
@@ -101,7 +101,7 @@ export class Cat extends Rules {
       case 'leap': {
         const k = Math.min(1, c.t / this.time);
         c.x = lerp(this.from.x, this.to.x, k); c.y = lerp(this.from.y, this.to.y, k); c.z = lerp(this.z0, this.z1, k) + 4 * 24 * k * (1 - k);
-        if (k >= 1) { c.vx = c.vy = 0; const path = this.path; c.set(this.then); this.path = path; if (!path.length) { c.set('sit'); c.wait = rand(0.4, 1.2); } }
+        if (k >= 1) { c.vx = c.vy = 0; const path = this.path; c.set(this.then); this.path = path; if (!path.length) { c.set('sit'); c.wait = rand(0.2, 0.7); } }
         break;
       }
       case 'aim':

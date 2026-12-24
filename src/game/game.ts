@@ -334,7 +334,7 @@ export class Game {
     if (w.dark > 0) ui.dim(s.w, s.h, w.dark);
     drawHud(ui, s, w, v, this.input, this.total, this.ins, this.hint, this.time, this.place);
     // Iris in from the chimney, iris out when climbing or caught.
-    const f = w.hearth, full = Math.hypot(s.w, s.h);
+    const f = w.phase === 'climb' || w.phase === 'done' ? w.wayOut : w.hearth, full = Math.hypot(s.w, s.h);
     let k = 1, p = v.toScreen((f.x0 + f.x1) / 2, f.y1 - 30);
     if (w.phase === 'drop') k = smooth(w.phaseT / DROP_TIME);
     else if (w.phase === 'climb') k = 1 - smooth((w.phaseT - CLIMB_TIME * 0.45) / (CLIMB_TIME * 0.55));

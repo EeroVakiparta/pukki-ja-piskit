@@ -17,7 +17,7 @@ class Man extends Beast<S> { snipped = false }
 export class Scissors extends Rules {
   readonly man: Man;
   snips = 0; sculpted = 0;
-  private route: Pt[]; private at = 3; private treeT = 0; private treeAt = 0;
+  private route: Pt[]; private at = 3; private treeT = 11; private treeAt = 0;
   private job: { f: FurnitureDef; to: Pt } | null = null;
   private green: FurnitureDef[];
 
@@ -60,7 +60,9 @@ export class Scissors extends Rules {
     const w = this.w, m = this.man, s = w.santa, H = w.house, here = w.phase === 'play', dist = here ? Math.hypot(s.x - m.x, s.y - m.y) : 1e9;
     m.tick(dt); this.treeT += dt;
     const sees = dist < C.see * TILE && H.lineOfSight(m.x, m.y, s.x, s.y);
-    if (sees) { m.lostT = 0; m.last = { x: s.x, y: s.y }; }
+    // Once he knows about Santa he also follows the footsteps.
+    const hears = m.state === 'curious' && dist < 7 * TILE && w.noise > 0.5 && H.connected(m.x, m.y, s.x, s.y);
+    if (sees || hears) { m.lostT = 0; m.last = { x: s.x, y: s.y }; }
     if (m.voice <= 0) { m.voice = m.state === 'sculpt' ? 0.55 : rand(1.6, 4); if (m.state !== 'sorry') w.sfx('scissors_snip', m.x, m.y, m.state === 'sculpt' ? 0.5 : 0.35); }
     switch (m.state) {
       case 'stroll': {

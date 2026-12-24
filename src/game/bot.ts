@@ -122,7 +122,7 @@ export class Bot {
     }
     // Pick up things that are close by.
     for (const p of w.pickups) if (!p.taken && Math.hypot(p.x - s.x, p.y - s.y) < 3 * TILE && H.lineOfSight(s.x, s.y, p.x, p.y) &&
-      (p.kind === 'cookie' || Object.values(s.wearing).some((v) => !v))) goal = p;
+      (p.kind === 'cookie' ? w.special !== 'puppies' || w.storey === 0 : Object.values(s.wearing).some((v) => !v))) goal = p;
     const path = findPath(H, s.x, s.y, goal.x, goal.y, { door: 2, extra }) ?? [];
     this.doors(w, path);
     // Among traps he walks from tile to tile, without cutting corners.

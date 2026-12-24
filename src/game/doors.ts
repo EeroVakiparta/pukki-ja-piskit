@@ -1,7 +1,7 @@
 // Doors, the lift's sliding doors, and what the USE button would do right now.
 import { TILE, type SfxId } from '../types';
 import { DOOR, SANTA } from './config';
-import { centre, toTile, rectDist, type Door, type Lift, type Rect } from './house';
+import { centre, toTile, rectDist, type Door, type House, type Lift, type Pt, type Rect } from './house';
 import type { Zone } from './lights';
 import type { Thing } from './rules';
 import type { World } from './world';
@@ -56,6 +56,12 @@ export function updateDoors(w: World, dt: number) {
   }
 }
 
+/** Up to the edge of the tile: what stands on it may be tall itself. */
+function seesTile(H: House, s: Pt, r: Rect): boolean {
+  const x = Math.max(r.x0, Math.min(s.x, r.x1)), y = Math.max(r.y0, Math.min(s.y, r.y1)), d = Math.hypot(x - s.x, y - s.y);
+  return d < 3 || H.lineOfSight(s.x, s.y, x + ((s.x - x) / d) * 2, y + ((s.y - y) / d) * 2);
+}
+
 /** The thing the USE button acts on: the lift he stands in, else the nearest door, in front first. */
 export function findUsable(w: World): Usable | null {
   const s = w.santa, H = w.house;
@@ -77,7 +83,7 @@ export function findUsable(w: World): Usable | null {
   for (const u of [...lamps, ...(w.rules?.things ?? [])]) {
     if (u.kind !== 'light' && u.kind !== 'thing') continue;
     const r = tileRect(u.at), d = rectDist(r, s.x, s.y);
-    if (d > DOOR.reach - 12 || !H.lineOfSight(s.x, s.y, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)) continue;
+    if (d > DOOR.reach - 12 || !seesTile(H, s, r)) continue;
     const cx = (r.x0 + r.x1) / 2 - s.x, cy = r.y0 - s.y, score = d - ((cx * s.lx + cy * s.ly) / (Math.hypot(cx, cy) || 1)) * 12;
     if (score < bs) { bs = score; other = u; }
   }

@@ -11,7 +11,7 @@ import type { World } from './world';
 
 type S = 'drift' | 'chase' | 'held' | 'away' | 'flee';
 const G = {
-  drift: 60, run: 150, see: 4.8, /** Through a wall. */ sense: 2.4, lose: 1.6, reach: 36, freeze: 1.2, slow: 5, drag: 0.42, again: 10, away: 3.2,
+  drift: 60, run: 142, see: 4.8, /** Through a wall. */ sense: 2.4, lose: 1.6, reach: 36, freeze: 1.2, slow: 5, drag: 0.34, again: 10, away: 4.5,
   /** A shut door between them holds one this long, then it goes through the wall. */ ward: 5, follow: 3.5, flee: 230,
 };
 
@@ -44,7 +44,7 @@ export class Ghosts extends Rules {
     if (g.voice <= 0) { g.voice = rand(4, 10); w.sfx('ghost_woo', g.x, g.y, g.state === 'chase' ? 0.9 : 0.5, 1.5); }
     switch (g.state) {
       case 'drift':
-        if (g.lostT < 0.1 && !hid) { g.set('chase'); w.sfx('ghost_woo', g.x, g.y, 1, 0.8); break; }
+        if (g.lostT < 0.1 && g.cd <= 0 && !hid) { g.set('chase'); w.sfx('ghost_woo', g.x, g.y, 1, 0.8); break; }
         if (!g.goal || this.move(g, g.goal, G.drift, dt) || g.t > 9) { const [x, y] = pick(H.reachable); g.goal = { x: centre(x), y: centre(y) }; g.t = 0; }
         break;
       case 'chase': {
@@ -75,7 +75,7 @@ export class Ghosts extends Rules {
         else if (H.doors.some((d) => d.open >= 0.5 && sides(H, d).includes(a) && sides(H, d).includes(H.roomAt(s.x, s.y)))) { g.ward = 0; g.set('chase'); }
         break;
       }
-      case 'away': if (!g.goal || this.move(g, g.goal, G.run, dt) || g.t > G.away) { g.set('drift'); g.lostT = 9; } break;
+      case 'away': if (!g.goal || this.move(g, g.goal, G.run, dt) || g.t > G.away) { g.set('drift'); g.lostT = 9; g.cd = 3; } break;
       case 'flee': if (!lit) { g.set('drift'); break; } if (!g.goal || this.move(g, g.goal, G.flee, dt, true)) g.goal = this.dark(g); break;
     }
     const wall = !H.isFree(toTile(g.x), toTile(g.y));
@@ -119,7 +119,7 @@ export class Ghosts extends Rules {
     w.sfx('ghost_pass', s.x, s.y); w.fx.ring(s.x, s.y, 70, '#bfe6ff'); w.fx.word('Brrr!', s.x, s.y - 110, '#cfeaff', 32); w.fx.shake = Math.max(w.fx.shake, 0.3);
     s.vx = s.vy = 0; s.push = { vx: 0, vy: 0, t: G.freeze, slide: false };
     if (twice) biteSanta(w, null);
-    s.inv = G.freeze + 1.6;
+    s.inv = G.freeze + 2;
     w.quote('mid', 0.5);
   }
   /** They come floating up the stairs after him. */

@@ -65,10 +65,10 @@ export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Inse
     ui.text(v.grinch ? `${gifts(v.placed)} in the sack` : `${gifts(v.placed)} under the tree`, s.w / 2, y + 68, 18, { color: INK, stroke: null });
     if (v.note) ui.text(v.note, s.w / 2, y + 98, 18, { color: '#b9772f', stroke: null, max: w - 30 });
     if (v.guest) {
-      // Somebody out in the snow under the card.
-      const gy = y + (v.note ? 124 : 96) + 88;
-      c.save(); c.beginPath(); c.ellipse(s.w / 2, gy + 2, 92, 17, 0, 0, 7); c.fillStyle = '#eef4ff'; c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke();
-      c.translate(s.w / 2, gy); c.scale(1.35, 1.35); art.drawCreature(c, { ...v.guest, animT: time }); c.restore();
+      // Somebody has followed him up on to the snowy roof.
+      const gx = s.w * 0.3, gy = s.h * 0.87;
+      c.save(); c.beginPath(); c.ellipse(gx, gy + 3, 78, 15, 0, 0, 7); c.ellipse(gx + 44, gy + 9, 52, 11, 0, 0, 7); c.fillStyle = '#eef4ff'; c.fill();
+      c.translate(gx, gy); c.scale(1.6, 1.6); art.drawCreature(c, { ...v.guest, animT: time }); c.restore();
     }
     return;
   }
