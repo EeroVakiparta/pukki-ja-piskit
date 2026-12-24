@@ -14,6 +14,8 @@ export interface PathOpts {
   low?: boolean;
   /** Closed doors count as passable, at this cost in tiles. Left out: they block. */
   door?: number;
+  /** Extra cost of a tile (places to keep away from). */
+  extra?: (tx: number, ty: number) => number;
 }
 /** World-space waypoints from a to b, or null when there is no way. Stairs and
  *  lifts are never walked through, but b may be one. */
@@ -50,7 +52,7 @@ export function findPath(h: House, ax: number, ay: number, bx: number, by: numbe
       if (!pass(nx, ny)) continue;
       if (dx && dy && (!pass(cx + dx, cy) || !pass(cx, cy + dy))) continue; // no corner cutting
       const ni = ny * h.w + nx;
-      const ng = g[cur] + c + (h.cell(nx, ny) === LOW ? 0.6 : h.cell(nx, ny) === DOOR ? o.door ?? 0 : 0);
+      const ng = g[cur] + c + (h.cell(nx, ny) === LOW ? 0.6 : h.cell(nx, ny) === DOOR ? o.door ?? 0 : 0) + (o.extra ? o.extra(nx, ny) : 0);
       if (closed[ni] || ng >= g[ni]) continue;
       g[ni] = ng; f[ni] = ng + heur(nx, ny); from[ni] = cur;
       open.push(ni);

@@ -3,6 +3,7 @@ import { PLATFORM_Z, TILE, type ClothingId, type LevelDef, type PickupKind, type
 import { audio } from '../audio';
 import { SANTA } from './config';
 import { Dog } from './dog';
+import { Mom, momGivesUp } from './mom';
 import { updateDogs } from './dogs';
 import { updateFar } from './far';
 import { Router } from './route';
@@ -35,6 +36,10 @@ export class World {
   readonly entryStorey: number;
   readonly treeStorey: number;
   readonly santa: Santa;
+  /** The mum of the house, in a few houses. */
+  readonly mom: Mom | null;
+  /** Times she caught him. */
+  grabs = 0;
   readonly router: Router;
   /** Under way on stairs, a ladder or in the lift. */
   trip: Trip | null = null;
@@ -76,6 +81,7 @@ export class World {
     this.entryStorey = Math.max(0, this.floors.findIndex((f) => f.house.fireplace));
     this.treeStorey = Math.max(0, this.floors.findIndex((f) => f.house.tree));
     this.storey = this.entryStorey;
+    this.mom = level.mom ? new Mom(level, this.floors[level.mom.storey].house) : null;
     this.god = !!o.god;
     this.entry = ENTRY_INFO[this.house.entry];
     this.onGift = o.onGift ?? (() => {});
@@ -110,6 +116,9 @@ export class World {
 
   get giftsLeft() { return this.level.gifts - this.placed; }
   get exitOpen() { return this.giftsLeft <= 0; }
+  /** She is on this storey (null otherwise). */
+  get momHere() { return this.mom?.storey === this.storey ? this.mom : null; }
+  get hugged() { return this.mom?.state === 'hug'; }
   get hunters() { return this.dogs.filter((d) => d.hunting).length; }
 
   later(t: number, fn: () => void) { this.timers.push({ t, fn }); }
@@ -240,6 +249,7 @@ export class World {
     if (s.y < f.y1) return;
     if (!this.exitOpen) { if (this.time > 5 && !this.message) this.say('Gifts first!'); return; }
     if (s.latched.length) shakeOff(this);
+    momGivesUp(this);
     s.vx = s.vy = 0; s.facing = 1; s.away = true;
     setAnim(s, 'climb');
     this.enter('climb');
@@ -249,6 +259,7 @@ export class World {
   lose() {
     const s = this.santa;
     if (s.latched.length) shakeOff(this);
+    momGivesUp(this);
     s.airT = -1; s.away = false; this.trip = null; this.dark = 0; this.liftPanel = false; this.usable = null;
     setAnim(s, 'shame');
     this.enter('lost');
@@ -264,6 +275,7 @@ export class World {
       wearing: wornList(s.wearing), latched: s.latched.length, on: s.on ? s.on.f.kind : null, perchT: +this.perchT.toFixed(2), mounts: this.mounts, boost: +s.boost.toFixed(1), inv: +s.inv.toFixed(2),
       giftsPlaced: this.placed, giftsLeft: this.giftsLeft, exitOpen: this.exitOpen,
       bites: this.bites, latches: this.latches, shakes: this.shakes,
+      mom: this.mom && { state: this.mom.state, storey: this.mom.storey, x: Math.round(this.mom.x), y: Math.round(this.mom.y), t: +this.mom.t.toFixed(2), aware: +this.mom.aware.toFixed(2), sees: this.mom.sees, hears: this.mom.hears, loose: +this.mom.loose.toFixed(2), keepsake: this.mom.keepsake, grabs: this.grabs },
       doors: this.house.doors.map((d) => ({ tx: d.tx, ty: d.ty, open: +d.open.toFixed(2), shake: +d.shake.toFixed(2) })),
       otherDogs: this.floors.flatMap((f, i) => (i === this.storey ? [] : f.dogs.map((d) => ({ storey: i, breed: d.def.breed, state: d.state, x: Math.round(d.x), y: Math.round(d.y) })))),
       dogs: this.dogs.map((d) => ({ breed: d.def.breed, state: d.state, up: d.up, x: Math.round(d.x), y: Math.round(d.y), aware: +d.aware.toFixed(2) })),

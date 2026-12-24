@@ -104,6 +104,8 @@ export const DEMO: LevelDef = {
       furniture: [entry('ladder', 3, 1), put('watertank', 6, 1), put('plant', 1, 1), put('laundry', 1, 4), put('plant', 7, 8), put('lamp', 7, 4)],
     }),
   ],
+  // She looks east, away from the tree: tiptoe in behind her, or run and get caught.
+  mom: { storey: 0, tx: 5, ty: 3 },
   links: [stairs(0, 1, 6, 1, 1, 6), stairs(1, 2, 6, 2, 2, 6), ladder(2, 1, 6, 3, 1, 6)],
   elevators: [elevator(6, 6, 0, 1, 2, 3)],
 };

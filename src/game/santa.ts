@@ -1,8 +1,9 @@
 import { CLOTHING, PLATFORM_Z, type ClothingId, type SantaAnim } from '../types';
 import { audio } from '../audio';
-import { GIFT, HITSTOP, LATCH, PERCH, SANTA } from './config';
+import { GIFT, HITSTOP, LATCH, MOM, PERCH, SANTA } from './config';
 import type { Dog } from './dog';
 import { isHeavyLatcher, tumbleDog } from './dogs';
+import { wriggle } from './mom';
 import type { Controls } from './input';
 import { clamp, pick, rand } from './util';
 import type { World } from './world';
@@ -75,6 +76,7 @@ export function updateSanta(w: World, c: Controls, dt: number) {
   }
   let slow = 1;
   for (const d of s.latched) slow -= isHeavyLatcher(d) ? LATCH.heavySlow : LATCH.smallSlow;
+  if (w.hugged) slow *= MOM.slow;
   want *= Math.max(SANTA.minSpeedFactor, slow);
   const air = s.airT >= 0;
   if (air) want *= SANTA.airSpeed;
@@ -203,6 +205,7 @@ function startJump(w: World, nx: number, ny: number) {
   w.sfx('santa_jump', s.x, s.y, 0.8, 0.2);
   w.sfx('whoosh', s.x, s.y, 0.35, 0.2);
   if (s.latched.length) shakeOff(w);
+  wriggle(w);
 }
 
 export function shakeOff(w: World) {
@@ -234,17 +237,17 @@ function land(w: World, on: Collider | null) {
   w.sfx('santa_land', s.x, s.y, big ? 0.6 : 0.35);
 }
 
-/** One piece of clothing gone. Returns it, or null when nothing was taken. */
-export function biteSanta(w: World, dog: Dog, piece?: ClothingId): ClothingId | null {
+/** One piece of clothing gone (dog = null: the mum took it). Returns it, or null when nothing was taken. */
+export function biteSanta(w: World, dog: Dog | null, piece?: ClothingId): ClothingId | null {
   const s = w.santa;
   const hanging = new Set(s.latched.filter((d) => d !== dog).map((d) => d.piece));
   const worn = wornList(s.wearing);
   const free = worn.filter((c) => !hanging.has(c));
   const id = piece && s.wearing[piece] ? piece : pick(free.length ? free : worn);
   s.inv = SANTA.invulnerable; s.hurtT = 0.35;
-  w.fx.hitstop = HITSTOP; w.fx.shake = 1;
+  w.fx.hitstop = HITSTOP; w.fx.shake = dog ? 1 : 0.4;
   w.bites++;
-  w.sfx('bite', s.x, s.y);
+  if (dog) w.sfx('bite', s.x, s.y);
   w.fx.stars(s.x, s.y, 50, 5);
   for (const d of w.dogs) d.cd = Math.max(d.cd, 1);
   if (!id) return null;
@@ -261,7 +264,7 @@ export function biteSanta(w: World, dog: Dog, piece?: ClothingId): ClothingId | 
 export function updateGifts(w: World, dt: number) {
   const s = w.santa, left = w.level.gifts - w.placed;
   w.placing = false;
-  if (left <= 0) return;
+  if (left <= 0 || w.hugged) { w.atTree = false; w.placeP = 0; return; }
   const near = !!w.house.tree && rectDist(w.house.tree, s.x, s.y) < GIFT.reach;
   w.atTree = near && !s.on;
   if (near && s.airT < 0 && !s.on && s.hurtT <= 0 && Math.hypot(s.vx, s.vy) < GIFT.maxSpeed) {

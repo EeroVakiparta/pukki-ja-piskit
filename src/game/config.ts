@@ -76,6 +76,19 @@ export const TRAVEL = {
   /** Dogs left behind bark at the foot of the stairs for about this long. */
   foot: 3.2,
 };
+/** The mum (easter egg). Distances in tiles unless noted. */
+export const MOM = {
+  /** Body radius and hugging distance, world units. */
+  r: 18, reach: 40,
+  /** 0.88 of Santa's running speed. */
+  run: 3.4 * TILE * 0.88, walk: 1.5 * TILE,
+  see: 5.5, fov: 100, hear: 1.7,
+  /** Seconds: calling out before she comes, the hug, two jumps within `loose`. */
+  spot: 0.8, hug: 4, loose: 2, dizzy: 3, happy: 2.5,
+  /** Out of sight this long: she gives up. After taking a keepsake she lets him be. */
+  lose: 5, calm: 9,
+  slow: 0.5, hush: 2.5,
+};
 /** Storeys without Santa are simulated at this step; roused sleepers stay up this long. */
 export const FAR = { step: 1 / 15, roused: 12 };
 export const TILE_WAKE = 6 * TILE;

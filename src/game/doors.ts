@@ -28,7 +28,7 @@ export function setDoor(w: World, o: Door, open: boolean, how: 'normal' | 'quiet
 /** Somebody whose middle is in the doorway stops it from closing. */
 function blocked(w: World, o: Door): boolean {
   const r = tileRect(o), s = w.santa;
-  return rectDist(r, s.x, s.y) < SANTA.r - 9 || w.dogs.some((d) => d.state !== 'latched' && rectDist(r, d.x, d.y) < 2);
+  return rectDist(r, s.x, s.y) < SANTA.r - 9 || w.dogs.some((d) => d.state !== 'latched' && rectDist(r, d.x, d.y) < 2) || (!!w.momHere && rectDist(r, w.momHere.x, w.momHere.y) < 2);
 }
 
 export function updateDoors(w: World, dt: number) {

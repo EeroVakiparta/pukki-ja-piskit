@@ -65,8 +65,8 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
 
   if (L.storeys.length > 1) drawStoreys(ui, w, 10, top + 150, t);
 
-  const hang = w.santa.latched.length > 0;
-  const msg = hang ? null : w.message ? w.message.text : hint;
+  const hug = w.hugged, hang = w.santa.latched.length > 0 || hug;
+  const msg = hug ? hint : hang ? null : w.message ? w.message.text : hint;
   drawArrows(ui, s, w, r, top + (msg ? 114 + msg.split('\n').length * 24 : 100), ins.bottom, t);
 
   // Stick
@@ -96,7 +96,7 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
 
   if (hang) {
     const p = r.toScreen(w.santa.x, w.santa.y);
-    ui.text('JUMP!', clamp(p.x, 70, s.w - 70), Math.max(top + 120, p.y - 118 * r.scale - 24 - pulse * 6), 32 + pulse * 7, { color: GOLD });
+    ui.text(hug && w.mom!.loose > 0 ? 'AGAIN!' : 'JUMP!', clamp(p.x, 70, s.w - 70), Math.max(top + 120, p.y - 118 * r.scale - 24 - pulse * 6), 32 + pulse * 7, { color: GOLD });
   }
 
   if (msg) {
@@ -203,4 +203,9 @@ function drawArrows(ui: Ui, s: Screen, w: World, r: Renderer, top: number, botto
   for (const d of w.dogs) if (d.hunting && d.state !== 'latched') {
     edge(d.x, d.y, -4, (x, y, a) => { wedge(x, y, a, '#ff6b4a', k); ui.text('!', x, y + 1, 22); });
   }
+  const mum = w.momHere;
+  if (mum?.hunting && mum.state !== 'hug') edge(mum.x, mum.y - 40, -4, (x, y, a) => {
+    wedge(x, y, a, '#ff8fc0', k);
+    c.fillStyle = '#c2185b'; c.beginPath(); c.moveTo(x, y + 8); c.bezierCurveTo(x - 15, y - 3, x - 6, y - 12, x, y - 4); c.bezierCurveTo(x + 6, y - 12, x + 15, y - 3, x, y + 8); c.fill();
+  });
 }

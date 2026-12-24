@@ -5,7 +5,8 @@ import type { Dog } from './dog';
 import { tileRect } from './doors';
 import { liftLabel } from './travel';
 import { centre, isDecor, isLow, isWallChar, toTile, type Lift, type Rect } from './house';
-import { GIFT, PERCH } from './config';
+import { GIFT, MOM, PERCH } from './config';
+import type { Mom } from './mom';
 import { clamp, damp } from './util';
 import type { World } from './world';
 
@@ -103,7 +104,9 @@ export class Renderer {
     ctx.drawImage(V.floor as CanvasImageSource, 0, 0, V.floor.width / fs, V.floor.height / fs);
     this.drawLabels();
     for (const d of V.decor) d();
-    for (const d of w.dogs) this.drawCone(d);
+    for (const d of w.dogs) if (d.state === 'idle' || d.state === 'return') this.drawCone(d, d.b.fov, d.b.see);
+    const mom = w.momHere;
+    if (mom && mom.calm <= 0 && (mom.state === 'idle' || mom.state === 'return')) this.drawCone(mom, MOM.fov, MOM.see, '255,150,200', 0.2);
     if (w.exitOpen && w.storey === w.entryStorey) this.drawExitGlow();
     if (w.usable && w.phase === 'play') this.drawUsable();
     w.fx.drawGround(ctx);
@@ -138,6 +141,7 @@ export class Renderer {
       const over = d.up ? w.house.platAt(d.x, d.y) : d.z > 6 && d.def.breed === 'ridgeback' ? w.house.lowAt(d.x, d.y, 20) : null;
       add(over ? Math.max(d.y, over.full.y1 + 1 + d.y / 1e4) : d.y, () => this.drawDog(d));
     }
+    if (mom && mom.state !== 'hug' && seen(mom)) add(mom.y, () => this.drawMom(mom));
     const heavy = sa.latched.filter((d) => d.b.size !== 'small'), small = sa.latched.filter((d) => d.b.size === 'small');
     const table = sa.on ?? (sa.z > 0 ? w.house.platAt(sa.x, sa.y, sa.z > 14 ? 10 : 0) ?? w.house.lowAt(sa.x, sa.y, 24) : null);
     if (w.phase !== 'done') add(table ? Math.max(sa.y, table.full.y1 + 1 + sa.y / 1e4) : sa.y, () => {
@@ -148,10 +152,11 @@ export class Renderer {
       for (const d of heavy) this.drawDog(d);
       this.drawSanta();
       for (const d of small) this.drawDog(d);
+      if (mom?.state === 'hug') this.drawMom(mom);
       ctx.restore();
     });
     // Whatever hides Santa or an awake dog turns see-through.
-    const bodies: Array<{ x: number; y: number }> = [...(sa.on ? [] : [sa]), ...w.dogs.filter((d) => d.state !== 'latched' && !d.up)];
+    const bodies: Array<{ x: number; y: number }> = [...(sa.on ? [] : [sa]), ...w.dogs.filter((d) => d.state !== 'latched' && !d.up), ...(mom && mom.state !== 'hug' ? [mom] : [])];
     if (sa.aimed && w.phase === 'play') add(sa.aimed.full.y1 + 0.9, () => this.drawAimed());
     items.sort((a, b) => a.y - b.y);
     for (const i of items) {
@@ -256,12 +261,22 @@ export class Renderer {
     ctx.restore();
   }
 
+  private drawMom(m: Mom) {
+    const { ctx, w } = this, hug = m.state === 'hug', p = m.pose(w);
+    ctx.save(); ctx.translate(m.x, m.y);
+    if (hug) ctx.translate(0, -w.santa.z); else this.shadow(m.x, m.y, 20, 0, false);
+    if (m.loose > 0) ctx.translate(Math.sin(w.time * 50) * 2, 3); // slipping
+    art.drawMom(ctx, p);
+    // Her keepsake, held up in front of her.
+    if (m.keepsake && !hug && m.state !== 'dizzy') { ctx.translate(p.facing * 17, m.state === 'happy' ? -52 - Math.abs(Math.sin(m.t * 6)) * 6 : -38); ctx.scale(0.8, 0.8); art.drawClothing(ctx, m.keepsake, Math.sin(w.time * 3) * 0.12); }
+    ctx.restore();
+  }
+
   /** Faint fan on the floor: what a calm dog can see. */
-  private drawCone(d: Dog) {
-    if (d.state !== 'idle' && d.state !== 'return') return;
+  private drawCone(d: { x: number; y: number; dir: number; aware: number }, fov: number, see: number, tint?: string, base = 0.1) {
     const { ctx, w } = this;
     if (Math.hypot(d.x - w.santa.x, d.y - w.santa.y) > 9 * TILE) return;
-    const half = (d.b.fov * Math.PI) / 360, R = d.b.see * TILE, n = 16;
+    const half = (fov * Math.PI) / 360, R = see * TILE, n = 16;
     ctx.beginPath(); ctx.moveTo(d.x, d.y);
     for (let i = 0; i <= n; i++) {
       const a = d.dir - half + (2 * half * i) / n, r = w.house.raycast(d.x, d.y, a, R);
@@ -269,7 +284,7 @@ export class Renderer {
     }
     ctx.closePath();
     const g = Math.round(225 - 130 * d.aware);
-    ctx.fillStyle = `rgba(255,${g},110,${0.1 + d.aware * 0.16})`;
+    ctx.fillStyle = `rgba(${tint ?? `255,${g},110`},${base + d.aware * 0.16})`;
     ctx.fill();
   }
 
@@ -307,6 +322,7 @@ export class Renderer {
     // Santa and hunting dogs always stay readable.
     spot(n, this.hole, w.santa.x, w.santa.y - 30, 185, 0.75, q);
     for (const d of w.dogs) spot(n, this.hole, d.x, d.y - 10, d.hunting ? 95 : 70, d.hunting ? 0.6 : 0.35, q);
+    if (w.momHere) spot(n, this.hole, w.momHere.x, w.momHere.y - 35, 110, 0.6, q);
     for (const p of w.pickups) if (!p.taken) spot(n, this.hole, p.x, p.y, 70, 0.55, q);
     n.globalAlpha = 1;
     ctx.save();
@@ -328,6 +344,7 @@ export class Renderer {
     };
     if (w.phase === 'play') {
       if (w.placeP > 0 && w.giftsLeft > 0) arc(s.x, s.y - 122, 15, w.placeP, '#9be38a');
+      else if (w.hugged) arc(s.x, s.y - 134, 15, clamp(1 - w.mom!.t / MOM.hug, 0, 1), w.mom!.loose > 0 ? '#9be38a' : '#ff8fc0');
       else if (s.latched.length) {
         const m = Math.max(...s.latched.map((d) => d.hang));
         arc(s.x, s.y - 122, 15, clamp(1 - m / 3, 0, 1), '#ff7a5c');
@@ -337,6 +354,8 @@ export class Renderer {
         const k = clamp(1 - w.perchT / PERCH.safe, 0, 1);
         arc(s.x, s.y - 122 - PLATFORM_Z, 13, k || 1, k > 0.5 ? '#9be38a' : k > 0 ? '#ffca5f' : '#ff5a45');
       }
+      const m = w.momHere;
+      if (m && (m.state === 'idle' || m.state === 'return') && m.aware > 0.08) arc(m.x + 26, m.y - 96, 8, m.aware, '#ff8fc0', 4);
       for (const d of w.dogs) if ((d.state === 'idle' || d.state === 'sleep' || d.state === 'return') && d.aware > 0.08) {
         arc(d.x + d.b.r + 8, d.y - d.b.r * 2 - 6, 8, d.aware, '#ffb347', 4);
       }

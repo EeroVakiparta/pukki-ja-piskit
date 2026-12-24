@@ -4,6 +4,7 @@ import { AKITA_LEASH, DOOR, FAR, TRAVEL, BULLDOG, LABRADOR_COOKIE, LATCH, LEAPER
 import type { Dog } from './dog';
 import { openTime, setDoor, tileRect } from './doors';
 import { rouse } from './far';
+import { updateMom } from './mom';
 import { DOOR as SHUT, IN_LIFT, NO_STAIRS, OVER_LOW, OVER_PLAT, centre, rectDist, toTile } from './house';
 import { findPath, lineWalkable, smoothPath } from './pathfinding';
 import { biteSanta } from './santa';
@@ -21,6 +22,7 @@ export function updateDogs(w: World, dt: number) {
   for (const d of w.dogs) if (d.attacking) w.attackers++;
   for (const d of w.dogs) updateDog(w, d, dt);
   separate(w);
+  updateMom(w, dt);
 }
 
 function updateDog(w: World, d: Dog, dt: number) {

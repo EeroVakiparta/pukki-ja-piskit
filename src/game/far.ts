@@ -2,6 +2,7 @@
 import { barkSfx, FAR, TILE_WAKE } from './config';
 import { bodyR, foot, giveUp, idle, over, returnHome } from './dogs';
 import type { Dog } from './dog';
+import { farMom } from './mom';
 import type { World } from './world';
 
 export function updateFar(w: World, dt: number) {
@@ -9,6 +10,7 @@ export function updateFar(w: World, dt: number) {
   if (w.farT < FAR.step) return;
   const step = w.farT; w.farT = 0;
   for (let i = 0; i < w.floors.length; i++) if (i !== w.storey && w.floors[i].dogs.length) w.elsewhere(i, () => { for (const d of w.dogs) farDog(w, d, step); });
+  if (w.mom && w.mom.storey !== w.storey) w.elsewhere(w.mom.storey, () => farMom(w, step));
 }
 
 function farDog(w: World, d: Dog, dt: number) {

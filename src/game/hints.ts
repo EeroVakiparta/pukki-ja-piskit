@@ -7,7 +7,7 @@ import type { World } from './world';
 
 const SEAT: Partial<Record<FurnitureKind, string>> = { sofa: 'sofa', armchair: 'armchair', table: 'table', bed: 'bed', bench: 'bench' };
 /** Learned once per visit to the page. */
-let climbed = false, warned = 0, used = false, rode = false, hopped = false;
+let climbed = false, warned = 0, used = false, rode = false, hopped = false, wriggled = false;
 
 export class Hints {
   private moved = 0;
@@ -44,6 +44,8 @@ export class Hints {
 
   update(w: World, dt: number): string | null {
     if (w.phase !== 'play') return null;
+    if (w.hugged) return wriggled ? null : 'Jump twice!';
+    if (w.mom?.state === 'dizzy') wriggled = true;
     const seat = (this.seats ? this.seat(w, dt) : null) ?? this.house(w);
     if (seat) return seat;
     if (!this.basics) return null;

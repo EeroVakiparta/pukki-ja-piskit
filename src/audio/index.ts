@@ -2,7 +2,7 @@
 // manifest.ts (see tools/gen-audio.mjs). Every failure in here is silent: the
 // game must stay playable without any sound.
 import type { AudioApi, ClothingId, CountryId, MusicId, SfxId } from '../types';
-import { MUSIC, SFX } from './manifest';
+import { MUSIC, SFX, type Lang, type SfxTake } from './manifest';
 
 /** play() also takes `variant`. For 'santa_lostclothes' pass the lost ClothingId and
  *  Santa names the piece ("My beard!"). Without it he uses a line that fits any piece. */
@@ -18,7 +18,9 @@ const MAX_MUSIC_BUFFERS = 3;
 /** A sound that was not loaded yet may still play if it arrives within this time. */
 const LATE_MS = 200;
 
-type Group = 'santa' | 'dog' | 'other';
+const LANG: Record<CountryId, Lang> = { usa: 'en', finland: 'fi', switzerland: 'de', japan: 'ja', vietnam: 'vi' };
+
+type Group = 'santa' | 'mom' | 'dog' | 'other';
 interface Rule { group: Group; voices: number; gapMs: number }
 
 const DOG_IDS: readonly SfxId[] = [
@@ -53,13 +55,18 @@ const RULES: Partial<Record<SfxId, Partial<Rule>>> = {
   // Two voices, so a repeat can overlap the end of the previous hum.
   elevator_move: { voices: 2, gapMs: 600 },
   stairs_steps: { voices: 1, gapMs: 350 },
+  mom_spot: { gapMs: 2500 },
+  mom_grab: { gapMs: 1000 },
+  mom_lost: { gapMs: 1500 },
+  mom_hum: { gapMs: 3000 },
   santa_shh: { gapMs: 2500 },
   santa_yelp: { gapMs: 700 },
   santa_ouch: { gapMs: 400 },
 };
 
 function rule(id: SfxId): Rule {
-  const group: Group = id.startsWith('santa_') ? 'santa' : DOG_IDS.includes(id) ? 'dog' : 'other';
+  const group: Group = id.startsWith('santa_') ? 'santa'
+    : id.startsWith('mom_') ? 'mom' : DOG_IDS.includes(id) ? 'dog' : 'other';
   return { group, voices: 2, gapMs: 50, ...RULES[id] };
 }
 
@@ -75,6 +82,7 @@ let musicFilter: BiquadFilterNode;
 let muted = readMuted();
 let unlocked = false;
 let intensity = 0;
+let lang: Lang = 'en';
 let wantedMusic: MusicId | null = null;
 let wantedFadeMs = 800;
 let track: Track | null = null;
@@ -290,12 +298,19 @@ function applyIntensity(tau: number): void {
 
 // ----------------------------------------------------------------- sfx ----
 
+/** Takes for the current language (or without words); English when a line is missing. */
+function takesFor(id: SfxId, variant?: string): SfxTake[] {
+  const all = (SFX[id]?.takes ?? []).filter((t) => t.variant === variant);
+  // A file that just failed to load counts as missing.
+  const ok = all.filter((t) => performance.now() - (failedAt.get(t.url) ?? -1e9) > 10000);
+  const local = ok.filter((t) => !t.lang || t.lang === lang);
+  return local.length ? local : ok.filter((t) => t.lang === 'en');
+}
+
 function pickTake(id: SfxId, variant?: string): string | null {
-  const takes = SFX[id]?.takes;
-  if (!takes?.length) return null;
-  let pool = variant ? takes.filter((t) => t.variant === variant) : [];
-  if (!pool.length) pool = takes.filter((t) => !t.variant);
-  if (!pool.length) pool = takes;
+  let pool = variant ? takesFor(id, variant) : [];
+  if (!pool.length) pool = takesFor(id);
+  if (!pool.length) return null;
   const fresh = pool.filter((t) => t.url !== lastTake.get(id));
   if (fresh.length) pool = fresh;
   const url = pool[Math.floor(Math.random() * pool.length)].url;
@@ -326,9 +341,9 @@ function startSfx(id: SfxId, buf: AudioBuffer, o: { volume?: number; rate?: numb
     const dogs = all.filter((v) => v.group === 'dog').length;
     if (dogs >= MAX_DOG_VOICES) return;
     duck = 1 / (1 + 0.2 * dogs);
-  } else if (r.group === 'santa') {
-    // One mouth, one line at a time.
-    for (const v of all.filter((x) => x.group === 'santa')) {
+  } else if (r.group === 'santa' || r.group === 'mom') {
+    // One mouth each, one line at a time.
+    for (const v of all.filter((x) => x.group === r.group)) {
       if (GRUNTS.includes(id) && !GRUNTS.includes(v.id)) return;
       if (voices.has(v)) stopVoice(v);
     }
@@ -357,6 +372,11 @@ function startSfx(id: SfxId, buf: AudioBuffer, o: { volume?: number; rate?: numb
   src.start();
 }
 
+function loadVoices(l: Lang): Promise<unknown> {
+  const urls = Object.values(SFX).flatMap((e) => e.takes).filter((t) => t.lang === l).map((t) => t.url);
+  return Promise.all(urls.map((u) => load(u)));
+}
+
 // ----------------------------------------------------------------- api ----
 
 export const audio: GameAudio = {
@@ -379,10 +399,10 @@ export const audio: GameAudio = {
   async preload(what: CountryId | 'core') {
     const jobs: Promise<unknown>[] = [];
     if (what === 'core') {
-      for (const e of Object.values(SFX)) for (const t of e.takes) jobs.push(load(t.url));
+      for (const e of Object.values(SFX)) for (const t of e.takes) if (!t.lang) jobs.push(load(t.url));
       jobs.push(loadMusic('menu'), loadMusic('rooftop'));
     } else {
-      jobs.push(loadMusic(what));
+      jobs.push(loadMusic(what), loadVoices(LANG[what]));
     }
     await Promise.all(jobs);
   },
@@ -422,6 +442,11 @@ export const audio: GameAudio = {
     const rising = next > intensity;
     intensity = next;
     applyIntensity(rising ? 0.25 : 1.2);
+  },
+
+  setLanguage(country) {
+    lang = LANG[country] ?? 'en';
+    void loadVoices(lang).catch(() => {});
   },
 
   setMuted(m) {

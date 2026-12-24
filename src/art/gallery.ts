@@ -1,5 +1,5 @@
 // Dev-only art gallery: /art-gallery.html?s=santa|dogs|furn|floor|misc|scene-title|scene-rooftop|scene-gameover|scene-win&t=1.3&c=usa
-import { CLOTHING, COUNTRY_ORDER, TILE, type BreedId, type ClothingId, type CountryId, type DogAnim, type EntryStyle, type FurnitureKind, type FurnitureDef, type LatchSpot, type LevelDef, type StoreyDef, type SantaAnim, type SantaPose } from '../types';
+import { CLOTHING, COUNTRY_ORDER, TILE, type BreedId, type ClothingId, type CountryId, type DogAnim, type EntryStyle, type FurnitureKind, type FurnitureDef, type LatchSpot, type LevelDef, type MomPose, type StoreyDef, type SantaAnim, type SantaPose } from '../types';
 import { art } from './index';
 
 const q = new URLSearchParams(location.search);
@@ -132,6 +132,39 @@ function platforms(t: number) {
 function mkLevel(c: CountryId, id: string, storeys: Array<{ grid: string[]; floors: StoreyDef['floors']; furniture: FurnitureDef[] }>, links: LevelDef['links'] = [], elevators: LevelDef['elevators'] = []): LevelDef {
   return { id: c + id, country: c, house: 1, name: 'Gallery', gifts: 1, links, elevators,
     storeys: storeys.map((s2, i) => ({ name: String(i + 1), dogs: [], pickups: [], labels: [], ...s2 })) };
+}
+function mom(t: number) {
+  const anims: Array<[string, MomPose['anim'], number, boolean, MomPose['bubble']]> = [['idle', 'idle', 0.3, false, undefined], ['idle sip/nod', 'idle', q.has('t2') ? Number(q.get('t2')) : 5.4, false, undefined], ['spot a', 'spot', 0.2, false, 'alert'], ['spot b', 'spot', 0.9, false, 'hearts'], ['chase', 'chase', t, false, 'hearts'], ['chase away', 'chase', t, true, undefined], ['dizzy', 'dizzy', t, false, undefined], ['idle away', 'idle', 0.3, true, undefined]];
+  const cw = 112, rh = 158;
+  size(70 + anims.length * cw + 70, 40 + 5 * rh + 2 * 170);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = '#b08a62'; ctx.fillRect(0, 0, 3000, 3000);
+  ctx.fillStyle = '#fff'; ctx.font = '11px sans-serif';
+  anims.forEach((a, i) => ctx.fillText(a[0], 60 + i * cw, 14));
+  COUNTRY_ORDER.forEach((c, r) => {
+    ctx.fillStyle = '#fff'; ctx.fillText(c, 4, 100 + r * rh);
+    ctx.save(); ctx.translate(100 + anims.length * cw, 170 + r * rh); art.drawShadow(ctx, 24, 0); art.drawSanta(ctx, sp({ anim: 'idle', animT: t, facing: -1 })); ctx.restore();
+    anims.forEach((a, i) => {
+      ctx.save(); ctx.translate(100 + i * cw, 170 + r * rh);
+      art.drawShadow(ctx, 18, 0);
+      art.drawMom(ctx, { anim: a[1], animT: a[1] === 'idle' && c === 'finland' && i === 1 ? 1.25 : a[2], facing: i === 4 && r % 2 ? -1 : 1, away: a[3], speed: 1, country: c, bubble: a[4] });
+      ctx.restore();
+    });
+    if (r === 0) { ctx.save(); ctx.translate(100 + anims.length * cw - 60, 130); ctx.restore(); }
+  });
+  // hug together with Santa: walking and jumping, both facings, front and away
+  const y0 = 40 + 5 * rh + 150;
+  const cases: Array<[SantaPose['anim'], -1 | 1, number, boolean, CountryId]> = [['walk', 1, 0, false, 'usa'], ['walk', -1, 0, false, 'finland'], ['jump', 1, 30, false, 'switzerland'], ['jump', -1, 30, false, 'japan'], ['walk', 1, 0, true, 'vietnam'], ['walk', -1, 0, true, 'usa'], ['idle', 1, 0, false, 'vietnam'], ['walk', 1, 0, false, 'japan']];
+  cases.forEach(([an, f, z, aw, c], i) => {
+    for (let k = 0; k < 2; k++) {
+      ctx.save(); ctx.translate(110 + i * cw, y0 + k * 165);
+      const tt = t + k * 0.21;
+      art.drawShadow(ctx, 24, z);
+      const draw = () => { ctx.save(); ctx.translate(0, -z); art.drawMom(ctx, { anim: 'hug', animT: tt, facing: f, away: aw, speed: 1, country: c, bubble: i === 0 ? 'hearts' : undefined }); ctx.restore(); };
+      art.drawSanta(ctx, sp({ anim: an, animT: tt, facing: f, z, away: aw, speed: 1, sack: i !== 7 }));
+      draw();
+      ctx.restore();
+    }
+  });
 }
 function doors(t: number) {
   const cols = [0, 0.5, 1, 0], cw = 100, rh = 118;
@@ -313,6 +346,7 @@ function frame(t: number) {
   else if (section === 'plat') platforms(t);
   else if (section === 'floor') floor(t);
   else if (section === 'doors') doors(t);
+  else if (section === 'mom') mom(t);
   else if (section === 'lifts') lifts();
   else if (section === 'misc') misc(t);
   else if (section.startsWith('scene-')) scene(section.slice(6) as 'title', t);

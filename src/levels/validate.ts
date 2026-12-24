@@ -167,11 +167,21 @@ export function validateLevel(L: LevelDef): Problem[] {
         else if (at(s, x, y) === 'S' || at(s, x, y) === 'L') err(`${W}${d.breed} patrol point ${x},${y} is on the stairs or in the lift`);
       }
     }
+    if (L.mom?.storey === s) {
+      place('the mum', L.mom.tx, L.mom.ty);
+      const m = L.mom;
+      if (s === fs && Math.hypot(m.tx - F.tx - 0.5, m.ty - F.ty - 1) < 3) warn(`${W}the mum stands very close to the fireplace`);
+      if (arrivals.some((p) => Math.hypot(m.tx - p.tx, m.ty - p.ty) < 2)) warn(`${W}the mum stands right where Santa arrives`);
+    }
     for (const p of S.pickups) {
       if (p.kind !== 'cookie' && !CLOTHING.includes(p.kind)) err(`${W}unknown pickup ${p.kind}`);
       place(p.kind, p.tx, p.ty);
     }
   });
+  if (L.mom) {
+    if (L.mom.storey !== ts) err(`the mum is on storey "${L.storeys[L.mom.storey]?.name}", but the tree is on "${L.storeys[ts].name}"`);
+    if (L.house === 1 && L.id !== 'demo') warn('the first house of a country should not have the mum');
+  }
   if (!L.storeys.some((S) => S.dogs.length)) warn('no dogs');
   return out;
 }

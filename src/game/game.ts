@@ -73,6 +73,7 @@ export class Game {
     this.input.playing = m === 'house';
     this.input.release();
     if (m !== 'house') audio.setIntensity(0);
+    if (m === 'title' || m === 'gameover' || m === 'win') audio.setLanguage?.('usa');
     if (m === 'title') { this.world = null; this.play('menu'); }
     if (m === 'roof-out') { this.roofP = 1; this.play('rooftop'); audio.play('house_done'); }
     if (m === 'roof-in') {
@@ -105,6 +106,7 @@ export class Game {
   private startHouse() {
     const L = this.level;
     void audio.preload(L.country);
+    audio.setLanguage?.(L.country);
     this.world = new World(L, { wearing: this.wearing, god: this.flags.god, onGift: () => { this.total++; } });
     this.view = new Renderer(this.world, this.ctx, this.screen);
     this.hints = new Hints(() => this.input.touched || matchMedia('(pointer: coarse)').matches, L.id === 'usa-1', L.country === 'usa' || this.demo);
@@ -214,7 +216,7 @@ export class Game {
       w.update(c, STEP);
     }
     this.hint = this.hints?.update(w, dt) ?? null;
-    const n = w.hunters;
+    const n = w.hunters + (w.momHere?.hunting ? 1 : 0);
     this.intensity += (clamp(n / 3 + (n ? 0.25 : 0), 0, 1) - this.intensity) * damp(2.5, dt);
     audio.setIntensity(this.intensity);
     if (w.phase === 'done') this.go('roof-out');

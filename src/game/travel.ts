@@ -6,6 +6,7 @@ import type { Dog } from './dog';
 import { centre, toTile } from './house';
 import type { Controls } from './input';
 import { setAnim, updateSanta } from './santa';
+import { momGivesUp } from './mom';
 import { leaveBehind, listen, updateDogs } from './dogs';
 import { clamp, lerp, smooth } from './util';
 import type { World } from './world';
@@ -53,7 +54,7 @@ export function rideTo(w: World, storey: number) {
   const stops = liftStops(w), to = stops.find((p) => p.storey === storey), from = stops.find((p) => p.storey === w.storey);
   w.liftPanel = false;
   if (!to || !from || to === from || w.trip || w.phase !== 'play') return;
-  w.trip = { kind: 'lift', t: 0, from, to, swapped: false, phase: 'close', x: w.santa.x, y: w.santa.y, hits: w.bites + w.latches, hum: 0 };
+  w.trip = { kind: 'lift', t: 0, from, to, swapped: false, phase: 'close', x: w.santa.x, y: w.santa.y, hits: w.bites + w.latches + w.grabs, hum: 0 };
   // A dog that slipped in is shooed out before the doors close.
   for (const d of w.dogs) if (d.state !== 'latched' && toTile(d.x) === from.tx && toTile(d.y) === from.ty) { d.x = centre(from.tx) + (d.id % 2 ? 14 : -14); d.y = (from.ty + 1) * TILE + d.b.r + 2; d.hop = 0.42; }
   w.sfx('door_slide', w.santa.x, w.santa.y, 0.6);
@@ -106,7 +107,7 @@ function lift(w: World, t: Trip, c: Controls, dt: number) {
   if (w.trip !== t) return; // caught
   if (t.phase === 'close') {
     // Bitten in the doorway: the doors open again.
-    if (w.bites + w.latches > t.hits) { w.trip = null; w.say('The doors opened again!'); return; }
+    if (w.bites + w.latches + w.grabs > t.hits) { w.trip = null; w.say('The doors opened again!'); return; }
     if (t.t < DOOR.liftTime + 0.1) return;
     t.phase = 'move'; t.t = 0; t.hum = 0;
     return;
@@ -138,6 +139,8 @@ function changeStorey(w: World, to: StoreyPos) {
   const chased = old.dogs.some((d) => d.hunting) || along.length > 0;
   old.dogs = old.dogs.filter((d) => !along.includes(d));
   for (const d of old.dogs) leaveBehind(w, d, t.from);
+  const [fx, fy] = w.house.exitDir(t.from.tx, t.from.ty);
+  if (w.momHere) momGivesUp(w, { x: centre(t.from.tx) + fx * TILE, y: centre(t.from.ty) + fy * TILE });
   const ox = s.x - centre(t.from.tx), oy = s.y - centre(t.from.ty);
   w.fx.clear();
   w.storey = to.storey;
