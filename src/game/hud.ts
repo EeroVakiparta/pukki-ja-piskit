@@ -1,0 +1,138 @@
+// In-house HUD, in CSS pixels: clothes, gifts, house number, pause, stick, jump, arrows.
+import { CLOTHING, COUNTRY_ORDER, HOUSES_PER_COUNTRY, type ClothingId, type CountryId } from '../types';
+import { art } from '../art';
+import { TOTAL_HOUSES } from './config';
+import { STICK_R, type Input } from './input';
+import type { Renderer, Screen } from './render';
+import { CREAM, GOLD, INK, type Ui } from './ui';
+import { clamp } from './util';
+import type { World } from './world';
+
+export interface Insets { top: number; bottom: number }
+export const houseNumber = (c: CountryId, house: number) => COUNTRY_ORDER.indexOf(c) * HOUSES_PER_COUNTRY + house;
+
+/** HUD icons are drawn once per size and state. */
+const cache = new Map<string, HTMLCanvasElement>();
+function icon(key: string, size: number, dpr: number, draw: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  const k = `${key}|${size}|${dpr}`;
+  let c = cache.get(k);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = Math.ceil(size * dpr);
+    const x = c.getContext('2d')!; x.scale(dpr, dpr); draw(x);
+    cache.set(k, c);
+  }
+  return c;
+}
+export function drawBadge(ui: Ui, s: Screen, country: CountryId, x: number, y: number, size: number) {
+  ui.ctx.drawImage(icon('badge-' + country, size, s.dpr, (c) => art.drawCountryBadge(c, country, size)), x, y, size, size);
+}
+export function drawClothes(ui: Ui, s: Screen, wearing: Record<ClothingId, boolean>, cx: number, y: number, size: number, pulse?: { id: ClothingId; k: number }) {
+  const gap = 4, w = CLOTHING.length * (size + gap) - gap;
+  CLOTHING.forEach((id, i) => {
+    const on = wearing[id], k = pulse?.id === id ? 1 + pulse.k * 0.7 : 1, sz = size * k;
+    const x = cx - w / 2 + i * (size + gap) + (size - sz) / 2;
+    ui.ctx.drawImage(icon(`cloth-${id}-${on}`, size, s.dpr, (c) => art.drawClothingIcon(c, id, on, size)), x, y + (size - sz) / 2, sz, sz);
+  });
+}
+function giftIcon(c: CanvasRenderingContext2D, x: number, y: number, sc: number, v = 0) {
+  c.save(); c.translate(x, y); c.scale(sc, sc); art.drawGift(c, v); c.restore();
+}
+
+export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, total: number, ins: Insets, hint: string | null, t: number) {
+  const c = ui.ctx, top = ins.top + 10, L = w.level;
+
+  // Row 1: country + house, gifts, pause
+  ui.round(10, top, 92, 40, 20, 'rgba(255,246,227,0.92)');
+  drawBadge(ui, s, L.country, 15, top + 5, 30);
+  ui.text(`${houseNumber(L.country, L.house)}/${TOTAL_HOUSES}`, 72, top + 21, 16, { color: INK, stroke: null });
+
+  const gx = s.w / 2 - 66;
+  ui.round(gx, top, 132, 40, 20, 'rgba(255,246,227,0.92)');
+  giftIcon(c, gx + 21, top + 31, 0.95);
+  ui.text(w.giftsLeft > 0 ? `${w.giftsLeft} left` : 'done!', gx + 38, top + 21, 16, { color: w.giftsLeft ? INK : '#2f7a3a', stroke: null, align: 'left' });
+  ui.text(`${total}`, gx + 116, top + 21, 18, { color: '#b3261e', stroke: null });
+  c.fillStyle = '#d9c3a3'; c.fillRect(gx + 97, top + 9, 2, 22);
+
+  const down = ui.area('pause', s.w - 64, top - 10, 64, 62);
+  ui.round(s.w - 52, top + (down ? 2 : 0), 42, 40, 14, CREAM);
+  c.fillStyle = INK; c.fillRect(s.w - 38, top + 12, 5, 16); c.fillRect(s.w - 29, top + 12, 5, 16);
+
+  // Row 2: clothes = health
+  const lost = w.lastLost && w.time - w.lastLost.t < 0.5 ? { id: w.lastLost.id, k: 1 - (w.time - w.lastLost.t) / 0.5 } : undefined;
+  ui.round(s.w / 2 - 121, top + 46, 242, 40, 20, 'rgba(255,246,227,0.8)', INK, 2.5);
+  drawClothes(ui, s, w.santa.wearing, s.w / 2, top + 49, 34, lost);
+
+  const hang = w.santa.latched.length > 0;
+  const msg = hang ? null : w.message ? w.message.text : hint;
+  drawArrows(ui, s, w, r, top + (msg ? 114 + msg.split('\n').length * 24 : 100), ins.bottom, t);
+
+  // Stick
+  if (input.stick.active) {
+    const k = input.stick, dx = k.x - k.x0, dy = k.y - k.y0, d = Math.hypot(dx, dy), m = Math.min(1, STICK_R / (d || 1));
+    c.globalAlpha = 0.5; c.lineWidth = 3; c.strokeStyle = CREAM; c.fillStyle = 'rgba(20,16,40,0.35)';
+    c.beginPath(); c.arc(k.x0, k.y0, STICK_R, 0, 7); c.fill(); c.stroke();
+    c.globalAlpha = 0.35; c.setLineDash([5, 7]); c.beginPath(); c.arc(k.x0, k.y0, STICK_R / 2, 0, 7); c.stroke(); c.setLineDash([]);
+    c.globalAlpha = 0.9; c.fillStyle = d < STICK_R / 2 ? '#a8d5a2' : CREAM; c.strokeStyle = INK;
+    c.beginPath(); c.arc(k.x0 + dx * m, k.y0 + dy * m, 24, 0, 7); c.fill(); c.stroke();
+    c.globalAlpha = 1;
+  }
+
+  // Jump button
+  const pulse = hang ? 0.5 + 0.5 * Math.sin(t * 14) : 0;
+  const jr = 47 + pulse * 8, jx = s.w - 68, jy = s.h - ins.bottom - 82 + (input.jumpHeld ? 4 : 0);
+  c.globalAlpha = hang ? 1 : 0.86;
+  c.fillStyle = INK; c.beginPath(); c.arc(jx, s.h - ins.bottom - 76, jr, 0, 7); c.fill();
+  c.fillStyle = hang ? `rgb(255,${Math.round(130 + 80 * pulse)},60)` : '#c9352f';
+  c.strokeStyle = INK; c.lineWidth = 3.5; c.beginPath(); c.arc(jx, jy, jr, 0, 7); c.fill(); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.3)'; c.lineWidth = 5; c.beginPath(); c.arc(jx, jy, jr - 8, Math.PI * 1.1, Math.PI * 1.6); c.stroke();
+  c.globalAlpha = 1;
+  ui.text('JUMP', jx, jy + 1, 21);
+
+  if (hang) {
+    const p = r.toScreen(w.santa.x, w.santa.y);
+    ui.text('JUMP!', clamp(p.x, 70, s.w - 70), Math.max(top + 120, p.y - 118 * r.scale - 24 - pulse * 6), 32 + pulse * 7, { color: GOLD });
+  }
+
+  if (msg) {
+    const y = top + 118, lines = msg.split('\n');
+    c.font = `800 18px sans-serif`;
+    const wd = Math.min(s.w - 24, Math.max(...lines.map((l) => c.measureText(l).width)) + 56), h = 16 + lines.length * 24;
+    ui.round((s.w - wd) / 2, y - 20, wd, h, 18, 'rgba(255,246,227,0.95)');
+    lines.forEach((l, i) => ui.text(l, s.w / 2, y + i * 24, 18, { color: INK, stroke: null, max: wd - 24 }));
+  }
+}
+
+function drawArrows(ui: Ui, s: Screen, w: World, r: Renderer, top: number, bottom: number, t: number) {
+  if (w.phase !== 'play') return;
+  const c = ui.ctx, m = 30;
+  const edge = (wx: number, wy: number, slack: number, draw: (x: number, y: number, a: number) => void) => {
+    const p = r.toScreen(wx, wy);
+    if (p.x > -slack && p.x < s.w + slack && p.y > top - 40 - slack && p.y < s.h + slack) return false;
+    const x = clamp(p.x, m, s.w - m), y = clamp(p.y, top + 20, s.h - bottom - 150);
+    draw(x, y, Math.atan2(p.y - y, p.x - x));
+    return true;
+  };
+  const wedge = (x: number, y: number, a: number, col: string, k: number) => {
+    c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = col; c.strokeStyle = INK; c.lineWidth = 3; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(27 + k * 5, 0); c.lineTo(12, -14); c.lineTo(12, 14); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.arc(0, 0, 17, 0, 7); c.fill(); c.stroke();
+    c.restore();
+  };
+  const k = 0.5 + 0.5 * Math.sin(t * 8);
+  // The goal: the tree, then the fireplace.
+  const g = w.exitOpen ? w.house.fireplace : w.house.tree, gx = (g.x0 + g.x1) / 2;
+  const off = edge(gx, w.exitOpen ? g.y1 : (g.y0 + g.y1) / 2, -10, (x, y, a) => {
+    wedge(x, y, a, w.exitOpen ? GOLD : '#7cc47f', k);
+    if (w.exitOpen) ui.text('^', x, y + 5, 24, { stroke: null, color: INK }); else giftIcon(c, x, y + 10, 0.85);
+  });
+  if (!off && w.exitOpen) {
+    const p = r.toScreen(gx, g.y1);
+    const y = p.y - 116 * r.scale - 10 * k;
+    c.fillStyle = GOLD; c.strokeStyle = INK; c.lineWidth = 3; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(p.x, y + 26); c.lineTo(p.x - 18, y + 4); c.lineTo(p.x - 7, y + 4); c.lineTo(p.x - 7, y - 16); c.lineTo(p.x + 7, y - 16); c.lineTo(p.x + 7, y + 4); c.lineTo(p.x + 18, y + 4); c.closePath(); c.fill(); c.stroke();
+  }
+  // Hunting dogs you cannot see.
+  for (const d of w.dogs) if (d.hunting && d.state !== 'latched') {
+    edge(d.x, d.y, -4, (x, y, a) => { wedge(x, y, a, '#ff6b4a', k); ui.text('!', x, y + 1, 22); });
+  }
+}

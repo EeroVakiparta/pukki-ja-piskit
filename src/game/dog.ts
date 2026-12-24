@@ -1,0 +1,75 @@
+import type { ClothingId, DogDef, DogPose, LatchSpot } from '../types';
+import { BREEDS, type Breed } from './config';
+import { centre, type Pt } from './house';
+import { rand } from './util';
+
+export type DogState =
+  | 'sleep' | 'idle' | 'alert' | 'chase' | 'windup' | 'lunge' | 'recover'
+  | 'latched' | 'tumble' | 'trophy' | 'fetch' | 'eat' | 'search' | 'return';
+
+/** Plain data; the behaviour lives in dogs.ts. */
+export class Dog {
+  readonly b: Breed;
+  readonly home: Pt;
+  readonly patrol: Pt[];
+  x: number; y: number; z = 0; vz = 0; vx = 0; vy = 0;
+  /** Where it looks (radians). */
+  dir = rand(0, 6.28);
+  state: DogState; t = 0; animT = 0;
+  /** 0..1, at 1 it has noticed Santa. */
+  aware = 0;
+  sees = false; hears = false; los = false; senseT = rand(0, 0.1);
+  lastSeen: Pt = { x: 0, y: 0 }; lostT = 0;
+  cd = 0; nearT = 0; barkT = rand(1, 3); calm = 0;
+  // Attack
+  aim = 0; hit = false;
+  spot?: LatchSpot; piece?: ClothingId; carrying?: ClothingId;
+  /** Time hanging on Santa. */
+  hang = 0;
+  // Movement
+  path: Pt[] = []; pathT = 0; goal: Pt | null = null; stuckT = 0; ox = 0; oy = 0; rawT = 0;
+  moving = false; speed = 0;
+  // Breed tricks
+  burst = 0; rest = 0; bursts = 0; weave = rand(0, 6); howled = false;
+  cookie = -1;
+  // Idle life
+  way = 0; wait = rand(0.5, 2); look = this.dir;
+  facing: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
+  phase = rand(0, 5);
+
+  constructor(readonly def: DogDef, readonly id: number) {
+    this.b = BREEDS[def.breed];
+    this.x = centre(def.tx); this.y = centre(def.ty);
+    this.home = { x: this.x, y: this.y };
+    this.patrol = (def.patrol ?? []).map(([x, y]) => ({ x: centre(x), y: centre(y) }));
+    this.state = def.asleep ? 'sleep' : 'idle';
+    if (this.patrol.length) { this.dir = Math.atan2(this.patrol[0].y - this.y, this.patrol[0].x - this.x); this.look = this.dir; }
+  }
+
+  set(s: DogState) { if (this.state !== s) { this.state = s; this.t = 0; } }
+
+  get hunting() { const s = this.state; return s === 'alert' || s === 'chase' || s === 'windup' || s === 'lunge' || s === 'recover' || s === 'latched'; }
+  get attacking() { return this.state === 'windup' || this.state === 'lunge'; }
+
+  pose(): DogPose {
+    const p: DogPose = { breed: this.def.breed, anim: 'idle', animT: this.animT, facing: this.facing, away: this.moving && Math.sin(this.dir) < -0.75, z: this.z };
+    if (this.carrying) p.carrying = this.carrying;
+    const run = this.speed > this.b.walk * 1.4 ? 'run' : 'walk';
+    switch (this.state) {
+      case 'sleep': p.anim = 'sleep'; p.bubble = this.aware > 0.35 ? 'confused' : 'sleep'; break;
+      case 'alert': p.anim = 'bark'; p.bubble = 'alert'; break;
+      case 'windup': p.anim = 'bark'; p.bubble = 'alert'; break;
+      case 'lunge': p.anim = 'lunge'; break;
+      case 'latched':
+        if (this.b.size === 'small') { p.anim = 'latched'; p.latchSpot = this.spot; } else { p.anim = 'tug'; p.carrying = this.piece; }
+        break;
+      case 'tumble': p.anim = 'tumble'; if (this.t > 0.5) p.bubble = 'confused'; break;
+      case 'eat': p.anim = 'eat'; break;
+      case 'search': p.anim = this.moving ? run : 'idle'; p.bubble = 'confused'; break;
+      default:
+        p.anim = this.moving ? run : 'idle';
+        if (this.state === 'idle' && this.aware > 0.3) p.bubble = 'confused';
+    }
+    return p;
+  }
+}

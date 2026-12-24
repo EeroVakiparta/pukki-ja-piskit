@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Soundboard (dev only)</title>
+<style>body{font:16px system-ui;margin:16px;max-width:900px}button{margin:3px;padding:8px 12px}</style>
+<h1>Soundboard (dev only)</h1>
+<button id="unlock">Unlock + load all</button> <span id="state"></span>
+<label>Intensity <input id="int" type="range" min="0" max="1" step="0.01" value="0"></label>
+<label><input id="mute" type="checkbox"> Mute</label>
+<h2>Music</h2><div id="music"></div><h2>Effects</h2><div id="sfx"></div><h2>Lost clothes</h2><div id="lost"></div>
+<script type="module">
+import { audio } from '/src/audio/index.ts';
+import { SFX, MUSIC } from '/src/audio/manifest.ts';
+const $ = (id) => document.getElementById(id);
+const btn = (box, label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; $(box).append(b); };
+Object.assign(window, { audio, SFX, MUSIC });
+$('unlock').onclick = async () => {
+  await audio.unlock();
+  await audio.preload('core');
+  $('state').textContent = 'loaded';
+};
+$('int').oninput = (e) => audio.setIntensity(+e.target.value);
+$('mute').checked = audio.isMuted();
+$('mute').onchange = (e) => audio.setMuted(e.target.checked);
+for (const id of Object.keys(MUSIC)) btn('music', id, () => audio.unlock().then(() => audio.music(id)));
+btn('music', 'stop', () => audio.music(null));
+for (const id of Object.keys(SFX)) btn('sfx', `${id} (${SFX[id].takes.length})`, () => audio.unlock().then(() => audio.play(id)));
+for (const v of ['hat', 'beard', 'coat', 'gloves', 'boots', 'trousers']) btn('lost', v, () => audio.play('santa_lostclothes', { variant: v }));
+</script>

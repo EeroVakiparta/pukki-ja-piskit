@@ -1,0 +1,292 @@
+// Draws the house. World units, y-sorted, then the night with its light pools.
+import { TILE, VIEW_W, type SantaPose } from '../types';
+import { art } from '../art';
+import type { Dog } from './dog';
+import { centre, isDecor, isLow, type Rect } from './house';
+import { GIFT } from './config';
+import { clamp, damp } from './util';
+import type { World } from './world';
+
+export interface Screen { w: number; h: number; dpr: number }
+interface Item { y: number; draw: () => void; /** Area where a character would be hidden behind this piece. */ hide?: Rect; alpha?: number; x0: number; x1: number; y0: number; y1: number }
+interface Light { x: number; y: number; r: number; a: number; warm: number; flicker: number }
+
+const MAX_FLOOR_PIXELS = 14e6;
+
+export class Renderer {
+  cx = 0; cy = 0; scale = 1;
+  private floor: HTMLCanvasElement | OffscreenCanvas;
+  private floorScale: number;
+  private statics: Item[] = [];
+  private decor: Array<() => void> = [];
+  private lights: Light[] = [];
+  private night: HTMLCanvasElement;
+  private hole: HTMLCanvasElement;
+  private warm: HTMLCanvasElement;
+  private first = true;
+
+  constructor(private w: World, private ctx: CanvasRenderingContext2D, s: Screen) {
+    const L = w.level, H = w.house;
+    const px = (s.w / VIEW_W) * s.dpr;
+    this.floorScale = Math.min(px, Math.sqrt(MAX_FLOOR_PIXELS / (H.w * H.h * TILE * TILE)));
+    this.floor = art.renderFloor(L, this.floorScale);
+    for (const f of L.furniture) {
+      if (f.kind === 'rug') continue; // part of the floor picture
+      const x = f.tx * TILE, y = f.ty * TILE, fw = f.w * TILE, fh = f.h * TILE;
+      const draw = () => { ctx.save(); ctx.translate(x, y); art.drawFurniture(ctx, f, L.country, w.time); ctx.restore(); };
+      if (isDecor(f)) this.decor.push(draw);
+      else this.statics.push({ y: y + fh - (isLow(f) ? 10 : 6), draw, x0: x - 70, x1: x + fw + 70, y0: y - 200, y1: y + fh + 40, hide: isLow(f) || f.kind === 'fireplace' ? undefined : { x0: x - 8, x1: x + fw + 8, y0: y - 60, y1: y + 4 } });
+      const mx = x + fw / 2, my = y + fh / 2;
+      if (f.kind === 'fireplace') this.lights.push({ x: mx, y: y + fh + 10, r: 270, a: 1, warm: 0.26, flicker: 1 });
+      if (f.kind === 'tree') this.lights.push({ x: mx, y: my, r: 250, a: 0.95, warm: 0.2, flicker: 0.3 });
+      if (f.kind === 'lamp') this.lights.push({ x: mx, y: my - 20, r: 210, a: 0.9, warm: 0.2, flicker: 0.05 });
+    }
+    const wall = (x: number, y: number) => L.grid[y]?.[x] === '#';
+    for (let ty = 0; ty < H.h; ty++) for (let tx = 0; tx < H.w; tx++) {
+      if (!wall(tx, ty)) continue;
+      const n = { n: wall(tx, ty - 1), e: wall(tx + 1, ty), s: wall(tx, ty + 1), w: wall(tx - 1, ty) };
+      const x = tx * TILE, y = ty * TILE;
+      this.statics.push({
+        y: y + TILE - 1, hide: { x0: x - 14, x1: x + TILE + 14, y0: y - 46, y1: y + 2 }, x0: x - 10, x1: x + TILE + 10, y0: y - TILE * 1.5, y1: y + TILE + 10,
+        draw: () => { ctx.save(); ctx.translate(x, y); art.drawWall(ctx, L.country, tx, ty, n); ctx.restore(); },
+      });
+    }
+    const amb = art.ambience(L.country);
+    this.hole = radial('#fff');
+    this.warm = radial(amb.lightWarm);
+    this.night = document.createElement('canvas');
+  }
+
+  updateCamera(s: Screen, dt: number) {
+    const w = this.w, sa = w.santa, H = w.house;
+    this.scale = s.w / VIEW_W;
+    const vh = s.h / this.scale;
+    const lead = w.phase === 'play' ? 0.34 : 0;
+    const tx = sa.x + clamp(sa.vx, -240, 240) * lead - VIEW_W / 2;
+    const ty = sa.y - 20 + clamp(sa.vy, -240, 240) * lead * 1.15 - vh * 0.48;
+    const k = this.first ? 1 : damp(4.5, dt);
+    this.first = false;
+    this.cx += (tx - this.cx) * k; this.cy += (ty - this.cy) * k;
+    // Room for the HUD above the house and for the thumbs below it.
+    const top = -130 / this.scale, bottom = 150 / this.scale;
+    const W = H.w * TILE, HH = H.h * TILE;
+    this.cx = W <= VIEW_W ? (W - VIEW_W) / 2 : clamp(this.cx, -24, W - VIEW_W + 24);
+    const y1 = HH - vh + bottom;
+    this.cy = y1 <= top ? (top + y1) / 2 : clamp(this.cy, top, y1);
+  }
+
+  toScreen(x: number, y: number) { return { x: (x - this.cx) * this.scale, y: (y - this.cy) * this.scale }; }
+
+  draw(s: Screen, debug: boolean) {
+    const { ctx, w } = this, sa = w.santa, z = this.scale * s.dpr;
+    const sh = w.fx.shake ** 2 * 9;
+    const ox = Math.round((-this.cx + Math.sin(w.time * 97 + w.fx.shake * 40) * sh) * z);
+    const oy = Math.round((-this.cy + Math.cos(w.time * 83 + w.fx.shake * 50) * sh) * z);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#0d1022';
+    ctx.fillRect(0, 0, s.w * s.dpr, s.h * s.dpr);
+    ctx.setTransform(z, 0, 0, z, ox, oy);
+    const vx0 = this.cx - 20, vx1 = this.cx + VIEW_W + 20, vy0 = this.cy - 20, vy1 = this.cy + s.h / this.scale + 20;
+
+    const fs = this.floorScale;
+    ctx.drawImage(this.floor as CanvasImageSource, 0, 0, this.floor.width / fs, this.floor.height / fs);
+    for (const d of this.decor) d();
+    for (const d of w.dogs) this.drawCone(d);
+    if (w.exitOpen) this.drawExitGlow();
+    w.fx.drawGround(ctx);
+    for (const d of w.dogs) if (d.state === 'windup') this.drawAim(d);
+
+    const items: Item[] = [];
+    for (const i of this.statics) if (i.x1 > vx0 && i.x0 < vx1 && i.y1 > vy0 && i.y0 < vy1) items.push(i);
+    const add = (y: number, draw: () => void) => items.push({ y, draw, x0: 0, x1: 0, y0: 0, y1: 0 });
+    const seen = (o: { x: number; y: number }) => o.x > vx0 - 70 && o.x < vx1 + 70 && o.y > vy0 - 30 && o.y < vy1 + 110;
+    for (const p of w.pickups) if (!p.taken && seen(p)) add(p.y, () => { ctx.save(); ctx.translate(p.x, p.y); art.drawPickup(ctx, p.kind, w.time); ctx.restore(); });
+    for (const g of w.gifts) {
+      const k = Math.min(1, g.t / 0.28);
+      add(g.y + 4, () => {
+        ctx.save();
+        ctx.translate(g.x0 + (g.x - g.x0) * k, g.y0 + (g.y - g.y0) * k - Math.sin(k * Math.PI) * 50);
+        if (g.t > 0.28 && g.t < 0.5) { const q = Math.sin(((g.t - 0.28) / 0.22) * Math.PI) * 0.25; ctx.scale(1 + q, 1 - q); }
+        art.drawGift(ctx, g.variant); ctx.restore();
+      });
+    }
+    for (const d of w.dogs) if (d.state !== 'latched' && seen(d)) {
+      const over = d.z > 6 ? w.house.lowAt(d.x, d.y, 20) : null;
+      add(over ? Math.max(d.y, over.y1 + 8) : d.y, () => this.drawDog(d));
+    }
+    const heavy = sa.latched.filter((d) => d.b.size !== 'small'), small = sa.latched.filter((d) => d.b.size === 'small');
+    const table = sa.z > 0 ? w.house.lowAt(sa.x, sa.y, 24) : null;
+    if (w.phase !== 'done') add(table ? Math.max(sa.y, table.y1 + 8) : sa.y, () => {
+      for (const d of heavy) this.drawDog(d);
+      this.drawSanta();
+      for (const d of small) this.drawDog(d);
+    });
+    // Whatever hides Santa or an awake dog turns see-through.
+    const bodies: Array<{ x: number; y: number }> = [sa, ...w.dogs.filter((d) => d.state !== 'latched')];
+    items.sort((a, b) => a.y - b.y);
+    for (const i of items) {
+      if (i.hide) {
+        const h = i.hide, hit = bodies.some((b) => b.x > h.x0 && b.x < h.x1 && b.y > h.y0 && b.y < h.y1);
+        i.alpha = (i.alpha ?? 1) + ((hit ? 0.42 : 1) - (i.alpha ?? 1)) * 0.2;
+        ctx.globalAlpha = i.alpha > 0.98 ? 1 : i.alpha;
+      }
+      i.draw();
+      ctx.globalAlpha = 1;
+    }
+
+    this.drawNight(s, z, ox, oy);
+    w.fx.draw(ctx);
+    this.drawMeters();
+    if (debug) this.drawDebug();
+  }
+
+  private drawSanta() {
+    const { ctx, w } = this, s = w.santa;
+    const pose: SantaPose = {
+      anim: s.anim, animT: s.animT, facing: s.facing, away: s.away, speed: clamp(Math.hypot(s.vx, s.vy) / 218, 0, 1),
+      z: s.z, wearing: s.wearing, sack: w.giftsLeft > 0, boosted: s.boost > 0, invulnerable: s.inv > 0 && w.phase === 'play',
+    };
+    ctx.save(); ctx.translate(s.x, s.y);
+    ctx.beginPath();
+    if (w.phase === 'climb' || w.phase === 'drop') {
+      // Inside the flue only the part below the mantelpiece is visible.
+      const f = w.house.fireplace;
+      if (s.anim === 'climb') { ctx.rect(-90, f.y0 - 4 - s.y, 180, f.y1 - f.y0 + 24); ctx.clip(); }
+    }
+    art.drawShadow(ctx, 21, s.z);
+    if (Math.abs(s.squash) > 0.01) { ctx.translate(0, -s.z); ctx.scale(1 + s.squash * 0.7, 1 - s.squash); ctx.translate(0, s.z); }
+    art.drawSanta(ctx, pose);
+    ctx.restore();
+  }
+
+  private drawDog(d: Dog) {
+    const { ctx, w } = this;
+    ctx.save(); ctx.translate(d.x, d.y);
+    if (d.state !== 'latched') art.drawShadow(ctx, d.b.r * 1.15, d.z);
+    if (d.state === 'windup') {
+      // Crouch and tremble: the tell before the leap.
+      const k = clamp(d.t / 0.14, 0, 1);
+      ctx.translate(Math.sin(w.time * 85) * 1.6 * k - Math.cos(d.aim) * 7 * k, 0);
+      ctx.scale(1 + 0.13 * k, 1 - 0.2 * k);
+    } else if (d.state === 'lunge') { ctx.scale(1.1, 0.94); }
+    art.drawDog(ctx, d.pose());
+    ctx.restore();
+  }
+
+  /** Faint fan on the floor: what a calm dog can see. */
+  private drawCone(d: Dog) {
+    if (d.state !== 'idle' && d.state !== 'return') return;
+    const { ctx, w } = this;
+    if (Math.hypot(d.x - w.santa.x, d.y - w.santa.y) > 9 * TILE) return;
+    const half = (d.b.fov * Math.PI) / 360, R = d.b.see * TILE, n = 16;
+    ctx.beginPath(); ctx.moveTo(d.x, d.y);
+    for (let i = 0; i <= n; i++) {
+      const a = d.dir - half + (2 * half * i) / n, r = w.house.raycast(d.x, d.y, a, R);
+      ctx.lineTo(d.x + Math.cos(a) * r, d.y + Math.sin(a) * r);
+    }
+    ctx.closePath();
+    const g = Math.round(225 - 130 * d.aware);
+    ctx.fillStyle = `rgba(255,${g},110,${0.1 + d.aware * 0.16})`;
+    ctx.fill();
+  }
+
+  private drawAim(d: Dog) {
+    const { ctx } = this, k = clamp(d.t / d.b.windup, 0, 1), len = d.b.lungeV * d.b.lungeT, wd = d.b.r + d.b.pad;
+    ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.aim);
+    ctx.fillStyle = `rgba(255,90,60,${0.14 + 0.24 * k})`;
+    ctx.beginPath(); ctx.moveTo(0, -wd * 0.4); ctx.lineTo(len * k, -wd * 0.8); ctx.lineTo(len * k + 16, 0); ctx.lineTo(len * k, wd * 0.8); ctx.lineTo(0, wd * 0.4);
+    ctx.fill(); ctx.restore();
+  }
+
+  private drawExitGlow() {
+    const { ctx, w } = this, f = w.house.fireplace, k = 0.5 + 0.5 * Math.sin(w.time * 5);
+    const x = (f.x0 + f.x1) / 2;
+    ctx.save(); ctx.globalAlpha = 0.35 + 0.35 * k; ctx.strokeStyle = '#ffd97a'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.ellipse(x, f.y1 + 26, 50 + 8 * k, 22 + 4 * k, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawNight(s: Screen, z: number, ox: number, oy: number) {
+    const { ctx, w } = this, q = 0.25 / s.dpr;
+    const nw = Math.ceil(s.w * s.dpr * q), nh = Math.ceil(s.h * s.dpr * q);
+    if (this.night.width !== nw || this.night.height !== nh) { this.night.width = nw; this.night.height = nh; }
+    const n = this.night.getContext('2d')!, amb = art.ambience(w.level.country);
+    n.globalCompositeOperation = 'source-over'; n.clearRect(0, 0, nw, nh);
+    n.fillStyle = amb.darkness; n.fillRect(0, 0, nw, nh);
+    n.globalCompositeOperation = 'destination-out';
+    const spot = (c: CanvasRenderingContext2D, img: HTMLCanvasElement, x: number, y: number, r: number, a: number, k: number) => {
+      const px = (x * z + ox) * k, py = (y * z + oy) * k, pr = r * z * k;
+      if (px + pr < 0 || py + pr < 0 || px - pr > s.w * s.dpr * k || py - pr > s.h * s.dpr * k) return;
+      c.globalAlpha = a; c.drawImage(img, px - pr, py - pr, pr * 2, pr * 2);
+    };
+    const fl = (l: Light) => 1 + (Math.sin(w.time * 9.3) * 0.04 + Math.sin(w.time * 23) * 0.025) * l.flicker;
+    for (const l of this.lights) spot(n, this.hole, l.x, l.y, l.r * fl(l), l.a, q);
+    // Santa and hunting dogs always stay readable.
+    spot(n, this.hole, w.santa.x, w.santa.y - 30, 185, 0.75, q);
+    for (const d of w.dogs) spot(n, this.hole, d.x, d.y - 10, d.hunting ? 95 : 70, d.hunting ? 0.6 : 0.35, q);
+    for (const p of w.pickups) if (!p.taken) spot(n, this.hole, p.x, p.y, 70, 0.55, q);
+    n.globalAlpha = 1;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.night, 0, 0, s.w * s.dpr, s.h * s.dpr);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const l of this.lights) spot(ctx, this.warm, l.x, l.y, l.r * 0.85 * fl(l), l.warm * (l.flicker === 1 && w.exitOpen ? 1.5 : 1), 1);
+    ctx.restore();
+  }
+
+  /** Gift ring over Santa, tug timer, awareness arcs, floating words. */
+  private drawMeters() {
+    const { ctx, w } = this, s = w.santa;
+    const arc = (x: number, y: number, r: number, k: number, col: string, lw = 7) => {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(40,24,20,0.65)'; ctx.lineWidth = lw + 4; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); ctx.stroke();
+    };
+    if (w.phase === 'play') {
+      if (w.placeP > 0 && w.giftsLeft > 0) arc(s.x, s.y - 122, 15, w.placeP, '#9be38a');
+      else if (s.latched.length) {
+        const m = Math.max(...s.latched.map((d) => d.hang));
+        arc(s.x, s.y - 122, 15, clamp(1 - m / 3, 0, 1), '#ff7a5c');
+      }
+      for (const d of w.dogs) if ((d.state === 'idle' || d.state === 'sleep' || d.state === 'return') && d.aware > 0.08) {
+        arc(d.x + d.b.r + 8, d.y - d.b.r * 2 - 6, 8, d.aware, '#ffb347', 4);
+      }
+    }
+    for (const t of w.fx.words) {
+      const k = t.t / t.life;
+      ctx.globalAlpha = 1 - k ** 3;
+      ctx.font = `800 ${t.size * (0.7 + 0.3 * Math.min(1, k * 8))}px "Baloo 2","Chalkboard SE","Comic Sans MS",system-ui,sans-serif`;
+      ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = '#3d2417';
+      ctx.strokeText(t.text, t.x, t.y - k * 46); ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y - k * 46);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawDebug() {
+    const { ctx, w } = this, H = w.house, s = w.santa;
+    ctx.save(); ctx.lineWidth = 2; ctx.font = '14px monospace'; ctx.textAlign = 'center';
+    for (const c of H.colliders) { ctx.strokeStyle = c.low ? '#4fc3f7' : '#ff5252'; ctx.strokeRect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0); }
+    ctx.strokeStyle = '#69f0ae'; ctx.beginPath(); ctx.arc(s.x, s.y, 17, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(H.tree.x0 - GIFT.reach, H.tree.y0 - GIFT.reach, H.tree.x1 - H.tree.x0 + GIFT.reach * 2, H.tree.y1 - H.tree.y0 + GIFT.reach * 2, GIFT.reach); ctx.stroke();
+    for (const d of w.dogs) {
+      ctx.strokeStyle = '#ffeb3b'; ctx.beginPath(); ctx.arc(d.x, d.y, d.b.r, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(d.x, d.y); for (const p of d.path) ctx.lineTo(p.x, p.y); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.fillText(`${d.def.breed} ${d.state} ${d.aware.toFixed(1)}`, d.x, d.y + 24);
+      ctx.setLineDash([4, 6]); ctx.strokeStyle = '#ffffff66'; ctx.beginPath(); ctx.arc(d.x, d.y, d.b.hear * TILE * w.noise, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.fillStyle = '#ffffff77'; ctx.font = '10px monospace';
+    for (const [x, y] of H.reachable) ctx.fillText(`${x},${y}`, centre(x), centre(y));
+    ctx.restore();
+  }
+}
+
+function radial(color: string): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d')!;
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.35, 'rgba(0,0,0,0.75)'); g.addColorStop(0.7, 'rgba(0,0,0,0.25)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, 256, 256);
+  return c;
+}

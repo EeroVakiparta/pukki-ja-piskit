@@ -1,0 +1,191 @@
+// One house being played: everything that moves, and the rules that tie it together.
+import { TILE, type ClothingId, type LevelDef, type PickupKind, type SfxId } from '../types';
+import { audio } from '../audio';
+import { SANTA } from './config';
+import { Dog } from './dog';
+import { updateDogs } from './dogs';
+import { Fx } from './fx';
+import { House, centre, rectDist } from './house';
+import type { Controls } from './input';
+import { fullWardrobe, makeSanta, setAnim, shakeOff, updateGifts, updateSanta, wornList, type Santa } from './santa';
+import { clamp, lerp, smooth } from './util';
+import { CLOTHING } from '../types';
+
+export type Phase = 'drop' | 'play' | 'climb' | 'lost' | 'done';
+export const DROP_TIME = 0.95, CLIMB_TIME = 1.35, LOST_TIME = 2.3;
+
+export interface Pickup { kind: PickupKind; x: number; y: number; taken: boolean }
+export interface PlacedGift { x: number; y: number; variant: number; t: number; x0: number; y0: number }
+export interface WorldOpts { wearing?: Record<ClothingId, boolean>; god?: boolean; onGift?: () => void }
+
+export class World {
+  readonly house: House;
+  readonly santa: Santa;
+  readonly dogs: Dog[];
+  readonly pickups: Pickup[];
+  readonly gifts: PlacedGift[] = [];
+  readonly fx = new Fx();
+  readonly god: boolean;
+  phase: Phase = 'drop';
+  phaseT = 0;
+  time = 0;
+  noise = 0;
+  placed = 0; placeP = 0; placing = false; atTree = false;
+  attackers = 0;
+  bites = 0; latches = 0; shakes = 0;
+  lastLost: { id: ClothingId; t: number } | null = null;
+  message: { text: string; t: number } | null = null;
+  private timers: Array<{ t: number; fn: () => void }> = [];
+  private gaps = new Map<SfxId, number>();
+  private onGift: () => void;
+
+  constructor(readonly level: LevelDef, o: WorldOpts = {}) {
+    this.house = new House(level);
+    this.god = !!o.god;
+    this.onGift = o.onGift ?? (() => {});
+    this.santa = makeSanta(this.house.spawn.x, this.house.spawn.y, o.wearing ?? fullWardrobe());
+    this.dogs = level.dogs.map((d, i) => new Dog(d, i));
+    this.pickups = level.pickups.map((p) => ({ kind: p.kind, x: centre(p.tx), y: centre(p.ty), taken: false }));
+    audio.play('chimney_down');
+  }
+
+  get giftsLeft() { return this.level.gifts - this.placed; }
+  get exitOpen() { return this.giftsLeft <= 0; }
+  get hunters() { return this.dogs.filter((d) => d.hunting).length; }
+
+  later(t: number, fn: () => void) { this.timers.push({ t, fn }); }
+  say(text: string) { this.message = { text, t: 0 }; }
+
+  /** Sound with distance fade and stereo; `gap` = minimum seconds between plays. */
+  sfx(id: SfxId, x: number, y: number, volume = 1, gap = 0) {
+    if (gap) {
+      if ((this.gaps.get(id) ?? -99) > this.time - gap) return;
+      this.gaps.set(id, this.time);
+    }
+    const dx = x - this.santa.x, d = Math.hypot(dx, y - this.santa.y);
+    const v = volume * clamp(1.15 - d / (9 * TILE), 0, 1);
+    if (v > 0.02) audio.play(id, { volume: v, pan: clamp(dx / 330, -0.8, 0.8) });
+  }
+
+  update(c: Controls, dt: number) {
+    this.fx.update(dt);
+    if (this.fx.hitstop > 0) { this.fx.hitstop -= dt; if (c.jumpPressed) this.santa.jumpBuf = SANTA.jumpBuffer; return; }
+    this.time += dt; this.phaseT += dt;
+    for (const t of this.timers) t.t -= dt;
+    const due = this.timers.filter((t) => t.t <= 0);
+    if (due.length) { this.timers = this.timers.filter((t) => t.t > 0); for (const t of due) t.fn(); }
+    for (const g of this.gifts) g.t += dt;
+    if (this.message && (this.message.t += dt) > 1.8) this.message = null;
+
+    const s = this.santa;
+    switch (this.phase) {
+      case 'drop': {
+        s.animT += dt;
+        const k = clamp(this.phaseT / DROP_TIME, 0, 1), f = this.house.fireplace, sp = this.house.spawn;
+        const cx = (f.x0 + f.x1) / 2;
+        // Falls down the flue, then hops out on to the floor.
+        if (k < 0.45) { setAnim(s, 'climb'); s.x = cx; s.y = f.y1 + 1; s.z = 120 * (1 - (k / 0.45) ** 2); }
+        else {
+          if (s.anim === 'climb') { setAnim(s, 'jump'); this.fx.soot(cx, f.y1 + 4); this.fx.shake = 0.35; this.sfx('santa_land', cx, f.y1); }
+          const q = (k - 0.45) / 0.55;
+          s.x = lerp(cx, sp.x, q); s.y = lerp(f.y1 + 1, sp.y, q); s.z = 4 * 30 * q * (1 - q);
+        }
+        if (k >= 1) { s.z = 0; s.squash = 0.22; this.fx.dust(s.x, s.y, 8); this.enter('play'); setAnim(s, 'idle'); }
+        break;
+      }
+      case 'play':
+        updateSanta(this, c, dt);
+        updateGifts(this, dt);
+        this.updatePickups();
+        updateDogs(this, dt);
+        if (this.phase === 'play') this.checkExit();
+        break;
+      case 'climb': {
+        s.animT += dt;
+        const f = this.house.fireplace, k = clamp(this.phaseT / CLIMB_TIME, 0, 1);
+        s.x = lerp(s.x, (f.x0 + f.x1) / 2, 1 - Math.exp(-12 * dt));
+        s.y = lerp(s.y, f.y1 + 1, 1 - Math.exp(-12 * dt));
+        s.z = 190 * smooth((k - 0.2) / 0.8) ** 1.4;
+        if (Math.random() < dt * 14) this.fx.soot(s.x, s.y, 1);
+        updateDogs(this, dt);
+        if (k >= 1) this.enter('done');
+        break;
+      }
+      case 'lost':
+        s.animT += dt; s.vx = s.vy = 0; s.z = Math.max(0, s.z - 200 * dt);
+        updateDogs(this, dt);
+        break;
+    }
+  }
+
+  private enter(p: Phase) { this.phase = p; this.phaseT = 0; }
+
+  private updatePickups() {
+    const s = this.santa;
+    for (const p of this.pickups) {
+      if (p.taken || Math.hypot(p.x - s.x, p.y - s.y) > SANTA.r + 20) continue;
+      if (p.kind === 'cookie') {
+        p.taken = true; s.boost = SANTA.boostTime;
+        this.fx.sparkle(p.x, p.y, 14); this.fx.word('Yum! Speed!', p.x, p.y - 70, '#ffe082', 26);
+        this.sfx('cookie', p.x, p.y); this.sfx('santa_munch', p.x, p.y); this.later(0.25, () => this.sfx('boost_start', s.x, s.y));
+        continue;
+      }
+      // Clothes he already wears turn into a piece he is missing.
+      const id = !s.wearing[p.kind] ? p.kind : CLOTHING.find((c) => !s.wearing[c]);
+      if (!id) { if (!this.message) this.say('Fully dressed!'); continue; }
+      p.taken = true; s.wearing[id] = true;
+      this.fx.sparkle(p.x, p.y, 20, 18); this.fx.word(`+ ${id}`, p.x, p.y - 80, '#ffd9d0', 28);
+      this.sfx('clothes_pickup', p.x, p.y);
+    }
+  }
+
+  placeGift() {
+    const t = this.house.tree, n = this.level.gifts, i = this.placed, s = this.santa;
+    const spread = Math.min(34, (t.x1 - t.x0) / n);
+    this.gifts.push({ x: (t.x0 + t.x1) / 2 + (i - (n - 1) / 2) * spread, y: t.y1 - 2 + (i % 2) * 7, variant: i, t: 0, x0: s.x, y0: s.y - 34 });
+    this.placed++;
+    this.onGift();
+    const g = this.gifts[i];
+    this.later(0.28, () => { this.fx.sparkle(g.x, g.y, 14); this.sfx('gift_place', g.x, g.y); });
+    this.fx.word('+1', s.x, s.y - 96, '#fff3c4', 38);
+    if (this.giftsLeft <= 0) {
+      s.cheerT = 0.9;
+      this.later(0.45, () => this.sfx(Math.random() < 0.5 ? 'santa_hoho' : 'santa_cheer', s.x, s.y));
+      this.say('All done! Back to the chimney!');
+    }
+  }
+
+  private checkExit() {
+    const s = this.santa;
+    if (s.airT >= 0 || rectDist(this.house.fireplace, s.x, s.y) > SANTA.r + 7) return;
+    // Only from the front, the side the fire is on.
+    if (s.y < this.house.fireplace.y1) return;
+    if (!this.exitOpen) { if (this.time > 5 && !this.message) this.say('Gifts first!'); return; }
+    if (s.latched.length) shakeOff(this);
+    s.vx = s.vy = 0; s.facing = 1; s.away = true;
+    setAnim(s, 'climb');
+    this.enter('climb');
+    audio.play('chimney_up');
+  }
+
+  lose() {
+    const s = this.santa;
+    if (s.latched.length) shakeOff(this);
+    s.airT = -1; s.away = false;
+    setAnim(s, 'shame');
+    this.enter('lost');
+    audio.play('santa_gameover'); audio.play('lose_jingle', { volume: 0.8 });
+  }
+
+  snapshot() {
+    const s = this.santa;
+    return {
+      level: this.level.id, phase: this.phase, time: +this.time.toFixed(2),
+      x: Math.round(s.x), y: Math.round(s.y), tx: Math.floor(s.x / TILE), ty: Math.floor(s.y / TILE), z: Math.round(s.z),
+      wearing: wornList(s.wearing), latched: s.latched.length, boost: +s.boost.toFixed(1), inv: +s.inv.toFixed(2),
+      giftsPlaced: this.placed, giftsLeft: this.giftsLeft, exitOpen: this.exitOpen,
+      bites: this.bites, latches: this.latches, shakes: this.shakes,
+      dogs: this.dogs.map((d) => ({ breed: d.def.breed, state: d.state, x: Math.round(d.x), y: Math.round(d.y), aware: +d.aware.toFixed(2) })),
+    };
+  }
+}

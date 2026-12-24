@@ -191,7 +191,7 @@ export interface AudioApi {
   preload(country: CountryId | 'core'): Promise<void>;
   /** Play a one-shot. Several takes of a sound are picked at random. Missing
    *  files must fail silently. */
-  play(id: SfxId, opts?: { volume?: number; rate?: number; pan?: number }): void;
+  play(id: SfxId, opts?: { volume?: number; rate?: number; pan?: number; variant?: ClothingId }): void;
   /** Cross-fade to a looping music track. null = fade out. */
   music(id: MusicId | null, opts?: { fadeMs?: number }): void;
   /** 0..1 — raises music tension when dogs are chasing (e.g. low-pass off, tempo layer). */

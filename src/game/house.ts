@@ -1,0 +1,224 @@
+// Static geometry of a house: tiles, colliders, rooms, line of sight.
+import { TILE, type FurnitureDef, type LevelDef } from '../types';
+
+export const FREE = 0, WALL = 1, SOLID = 2, LOW = 3;
+
+export interface Rect { x0: number; y0: number; x1: number; y1: number }
+export interface Collider extends Rect { low: boolean }
+export interface Pt { x: number; y: number }
+
+const LOW_KINDS = new Set(['coffeetable', 'toybox']);
+const DECOR = new Set(['rug', 'dogbed']);
+/** Tall pieces also block a dog's view, so Santa can hide behind them. */
+const TALL = new Set(['bookshelf', 'cabinet']);
+export const isDecor = (f: FurnitureDef) => DECOR.has(f.kind);
+export const isLow = (f: FurnitureDef) => LOW_KINDS.has(f.kind);
+
+export const centre = (t: number) => (t + 0.5) * TILE;
+export const toTile = (v: number) => Math.floor(v / TILE);
+
+export function rectDist(r: Rect, x: number, y: number): number {
+  const dx = Math.max(r.x0 - x, 0, x - r.x1);
+  const dy = Math.max(r.y0 - y, 0, y - r.y1);
+  return Math.hypot(dx, dy);
+}
+
+export class House {
+  readonly w: number;
+  readonly h: number;
+  readonly cells: Uint8Array;
+  readonly opaque: Uint8Array;
+  /** Room index per tile; doorways and walls are -1. */
+  readonly room: Int16Array;
+  readonly colliders: Collider[] = [];
+  readonly tree: Rect;
+  readonly fireplace: Rect;
+  readonly spawn: Pt;
+  /** Tiles that can be walked to from the spawn. */
+  readonly reachable: Array<[number, number]> = [];
+
+  constructor(readonly level: LevelDef) {
+    this.h = level.grid.length;
+    this.w = level.grid[0].length;
+    this.cells = new Uint8Array(this.w * this.h);
+    this.opaque = new Uint8Array(this.w * this.h);
+    this.room = new Int16Array(this.w * this.h).fill(-1);
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
+      const c = level.grid[y][x];
+      if (c === '#' || c === ' ') this.cells[y * this.w + x] = this.opaque[y * this.w + x] = WALL;
+    }
+    let tree: Rect | null = null, fire: Rect | null = null;
+    let fireDef: FurnitureDef | null = null;
+    for (const f of level.furniture) {
+      const full = { x0: f.tx * TILE, y0: f.ty * TILE, x1: (f.tx + f.w) * TILE, y1: (f.ty + f.h) * TILE };
+      if (f.kind === 'tree') tree = full;
+      if (f.kind === 'fireplace') { fire = full; fireDef = f; }
+      if (isDecor(f)) continue;
+      const low = isLow(f);
+      for (let y = f.ty; y < f.ty + f.h; y++) for (let x = f.tx; x < f.tx + f.w; x++) {
+        this.cells[y * this.w + x] = low ? LOW : SOLID;
+        if (TALL.has(f.kind)) this.opaque[y * this.w + x] = 1;
+      }
+      const i = f.kind === 'fireplace' ? 0 : 6;
+      this.colliders.push({ x0: full.x0 + i, y0: full.y0 + i, x1: full.x1 - i, y1: full.y1 - i, low });
+    }
+    this.tree = tree ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
+    this.fireplace = fire ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
+    this.spawn = this.findSpawn(fireDef);
+    this.floodRooms();
+    this.floodReachable();
+  }
+
+  cell(tx: number, ty: number): number {
+    return tx < 0 || ty < 0 || tx >= this.w || ty >= this.h ? WALL : this.cells[ty * this.w + tx];
+  }
+  isFree(tx: number, ty: number): boolean { return this.cell(tx, ty) === FREE; }
+
+  private findSpawn(f: FurnitureDef | null): Pt {
+    if (!f) return { x: TILE * 1.5, y: TILE * 1.5 };
+    const free = [f.tx, f.tx + 1].filter((x) => this.isFree(x, f.ty + f.h));
+    const y = (f.ty + f.h) * TILE + 30;
+    if (free.length === 2) return { x: (f.tx + f.w / 2) * TILE, y };
+    if (free.length === 1) return { x: centre(free[0]), y };
+    const n = this.nearestFree(f.tx, f.ty + f.h);
+    return { x: centre(n[0]), y: centre(n[1]) };
+  }
+
+  private floodRooms() {
+    let id = 0;
+    const { w, h, room } = this;
+    const open = (x: number, y: number) => {
+      const c = this.level.grid[y]?.[x];
+      return c !== undefined && c !== '#' && c !== ' ' && c !== 'D';
+    };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!open(x, y) || room[y * w + x] >= 0) continue;
+      const q = [[x, y]];
+      room[y * w + x] = id;
+      while (q.length) {
+        const [cx, cy] = q.pop()!;
+        for (const [dx, dy] of DIRS4) {
+          const nx = cx + dx, ny = cy + dy;
+          if (open(nx, ny) && room[ny * w + nx] < 0) { room[ny * w + nx] = id; q.push([nx, ny]); }
+        }
+      }
+      id++;
+    }
+  }
+
+  private floodReachable() {
+    const seen = new Uint8Array(this.w * this.h);
+    const q: Array<[number, number]> = [[toTile(this.spawn.x), toTile(this.spawn.y)]];
+    seen[q[0][1] * this.w + q[0][0]] = 1;
+    while (q.length) {
+      const c = q.pop()!;
+      this.reachable.push(c);
+      for (const [dx, dy] of DIRS4) {
+        const nx = c[0] + dx, ny = c[1] + dy;
+        if (this.isFree(nx, ny) && !seen[ny * this.w + nx]) { seen[ny * this.w + nx] = 1; q.push([nx, ny]); }
+      }
+    }
+  }
+
+  roomAt(x: number, y: number): number {
+    const tx = toTile(x), ty = toTile(y);
+    return tx < 0 || ty < 0 || tx >= this.w || ty >= this.h ? -1 : this.room[ty * this.w + tx];
+  }
+  /** A doorway belongs to both rooms. */
+  sameRoom(ax: number, ay: number, bx: number, by: number): boolean {
+    const a = this.roomAt(ax, ay), b = this.roomAt(bx, by);
+    return a === b || a < 0 || b < 0;
+  }
+
+  nearestFree(tx: number, ty: number): [number, number] {
+    for (let r = 0; r < 8; r++) {
+      let best: [number, number] | null = null, bd = 1e9;
+      for (let y = ty - r; y <= ty + r; y++) for (let x = tx - r; x <= tx + r; x++) {
+        if (Math.max(Math.abs(x - tx), Math.abs(y - ty)) !== r || !this.isFree(x, y)) continue;
+        const d = (x - tx) ** 2 + (y - ty) ** 2;
+        if (d < bd) { bd = d; best = [x, y]; }
+      }
+      if (best) return best;
+    }
+    return [tx, ty];
+  }
+
+  /** Distance a ray travels before it meets something you cannot see through. */
+  raycast(x: number, y: number, ang: number, max: number): number {
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    let tx = toTile(x), ty = toTile(y);
+    const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+    const ddx = dx ? Math.abs(TILE / dx) : 1e9, ddy = dy ? Math.abs(TILE / dy) : 1e9;
+    let nx = dx ? ((dx > 0 ? (tx + 1) * TILE - x : x - tx * TILE) / Math.abs(dx)) : 1e9;
+    let ny = dy ? ((dy > 0 ? (ty + 1) * TILE - y : y - ty * TILE) / Math.abs(dy)) : 1e9;
+    let d = 0;
+    for (;;) {
+      if (nx < ny) { d = nx; nx += ddx; tx += sx; } else { d = ny; ny += ddy; ty += sy; }
+      if (d >= max) return max;
+      if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h || this.opaque[ty * this.w + tx]) return d;
+    }
+  }
+  lineOfSight(ax: number, ay: number, bx: number, by: number): boolean {
+    const d = Math.hypot(bx - ax, by - ay);
+    return d < 1 || this.raycast(ax, ay, Math.atan2(by - ay, bx - ax), d) >= d - 0.01;
+  }
+
+  /** Pushes a circle out of everything solid. Returns true when it touched. */
+  collide(p: Pt, r: number, passLow: boolean): boolean {
+    let hit = false;
+    for (let it = 0; it < 3; it++) {
+      let any = false;
+      for (const c of this.colliders) {
+        if (c.low && passLow) continue;
+        // Landing on a low table slides him off instead of snapping.
+        if (push(p, r, c, c.low ? 5 : 1e9)) any = true;
+      }
+      const x0 = toTile(p.x - r), x1 = toTile(p.x + r), y0 = toTile(p.y - r), y1 = toTile(p.y + r);
+      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+        if (this.cell(tx, ty) !== WALL) continue;
+        tmp.x0 = tx * TILE; tmp.y0 = ty * TILE; tmp.x1 = tmp.x0 + TILE; tmp.y1 = tmp.y0 + TILE;
+        if (push(p, r, tmp, 1e9)) any = true;
+      }
+      if (!any) break;
+      hit = true;
+    }
+    return hit;
+  }
+
+  circleFree(x: number, y: number, r: number, passLow = false): boolean {
+    for (const c of this.colliders) if (!(c.low && passLow) && rectDist(c, x, y) < r) return false;
+    for (let ty = toTile(y - r); ty <= toTile(y + r); ty++) for (let tx = toTile(x - r); tx <= toTile(x + r); tx++) {
+      if (this.cell(tx, ty) !== WALL) continue;
+      tmp.x0 = tx * TILE; tmp.y0 = ty * TILE; tmp.x1 = tmp.x0 + TILE; tmp.y1 = tmp.y0 + TILE;
+      if (rectDist(tmp, x, y) < r) return false;
+    }
+    return true;
+  }
+
+  /** The low piece under a point, if any (used for jumps and draw order). */
+  lowAt(x: number, y: number, r: number): Collider | null {
+    for (const c of this.colliders) if (c.low && rectDist(c, x, y) < r) return c;
+    return null;
+  }
+}
+
+export const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+const tmp: Rect = { x0: 0, y0: 0, x1: 0, y1: 0 };
+
+function push(p: Pt, r: number, c: Rect, cap: number): boolean {
+  if (p.x + r <= c.x0 || p.x - r >= c.x1 || p.y + r <= c.y0 || p.y - r >= c.y1) return false;
+  const cx = Math.max(c.x0, Math.min(p.x, c.x1)), cy = Math.max(c.y0, Math.min(p.y, c.y1));
+  const dx = p.x - cx, dy = p.y - cy;
+  const d2 = dx * dx + dy * dy;
+  if (d2 > r * r) return false;
+  if (d2 > 1e-6) {
+    const d = Math.sqrt(d2), k = Math.min(r - d, cap) / d;
+    if (r - d < 1e-4) return false;
+    p.x += dx * k; p.y += dy * k;
+    return true;
+  }
+  const l = p.x - c.x0, ri = c.x1 - p.x, t = p.y - c.y0, b = c.y1 - p.y;
+  const m = Math.min(l, ri, t, b), s = Math.min(m + r, cap);
+  if (m === l) p.x -= s; else if (m === ri) p.x += s; else if (m === t) p.y -= s; else p.y += s;
+  return true;
+}
