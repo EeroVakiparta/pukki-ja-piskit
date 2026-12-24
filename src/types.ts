@@ -79,7 +79,35 @@ export interface HerderPose {
   lantern: boolean;
 }
 
-export type SpecialHouse = 'traps' | 'pet' | 'herders';
+export type SpecialHouse = 'traps' | 'pet' | 'herders'
+  // sixth round
+  | 'outpost' | 'puppies' | 'scissors' | 'ghosts' | 'hotel' | 'cat';
+
+/** Characters of the sixth-round bonus houses. One draw call for all of them. */
+export type CreatureKind =
+  | 'husky'      // sled dog, yorkie-to-labrador size; `breath` draws the little cloud
+  | 'impostor'   // the revealed not-a-dog: cartoon tangle of legs and tentacles
+  | 'puppy'      // spotted puppy, half a yorkie, floppy
+  | 'scissorman' // gentle pale man with scissor hands, Santa-height
+  | 'ghostdog'   // translucent glowing dog
+  | 'trike'      // a child's tricycle rolling by itself
+  | 'cat';       // sleek black cat
+export interface CreaturePose {
+  kind: CreatureKind;
+  anim: 'idle' | 'walk' | 'run' | 'sleep' | 'alert' | 'attack' | 'latched' | 'stunned' | 'special';
+  animT: number;
+  facing: -1 | 1;
+  away: boolean;
+  speed: number;
+  /** Height above the floor (cat on furniture, jumping). */
+  z?: number;
+  /** husky: visible breath cloud. */
+  breath?: boolean;
+  /** 0..1: ghostdog fade (passing a wall), impostor reveal progress. */
+  phase?: number;
+  /** Variation index (puppy spot pattern, husky markings). */
+  look?: number;
+}
 
 // ----------------------------------------------------------------- Dogs ----
 
@@ -323,6 +351,8 @@ export interface LevelDef {
   /** special 'pet': where the pet waits. special 'herders': where each herder starts. */
   pet?: StoreyPos;
   herders?: StoreyPos[];
+  /** Sixth-round houses: where the special characters start (meaning per house, see DESIGN.md). */
+  creatures?: Array<{ kind: CreatureKind; at: StoreyPos; asleep?: boolean; route?: StoreyPos[] }>;
   /** Seconds until the clock strikes midnight in the pet house (default 14). */
   midnight?: number;
   /** Bonus house outside the country pools (e.g. the Die Hard mode tower). */
@@ -354,12 +384,16 @@ export type SfxId =
   | 'pet_coo' | 'pet_split' | 'pet_turn' | 'biter_cackle' | 'biter_hiss'
   | 'herder_spot' | 'herder_grab' | 'herder_lost'
   | 'grinch_laugh' | 'tree_fall'
+  | 'husky_whine' | 'husky_howl' | 'impostor_reveal' | 'impostor_screech' | 'generator_on'
+  | 'puppy_yip' | 'puppy_pile' | 'scissors_snip' | 'scissorman_sorry'
+  | 'ghost_woo' | 'ghost_pass' | 'trike_roll' | 'trike_bell' | 'cat_meow' | 'cat_hiss' | 'cat_pounce'
   | 'mom_spot' | 'mom_grab' | 'mom_lost' | 'mom_hum'
   | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle';
 
 export type MusicId = 'menu' | CountryId | 'rooftop' | 'win'
   // Bonus houses: own tracks in the mood of their film genre (never the films' themes).
-  | 'bonus_tower' | 'bonus_traps' | 'bonus_pet' | 'bonus_herders' | 'bonus_grinch';
+  | 'bonus_tower' | 'bonus_traps' | 'bonus_pet' | 'bonus_herders' | 'bonus_grinch'
+  | 'bonus_outpost' | 'bonus_puppies' | 'bonus_scissors' | 'bonus_ghosts' | 'bonus_hotel' | 'bonus_cat';
 
 export interface AudioApi {
   /** Call on the first user gesture (iOS needs this). Safe to call again. */
@@ -462,6 +496,7 @@ export interface ArtApi {
   drawTrap(ctx: CanvasRenderingContext2D, kind: TrapKind, state: number, t: number): void;
   drawCritter(ctx: CanvasRenderingContext2D, pose: CritterPose): void;
   drawHerder(ctx: CanvasRenderingContext2D, pose: HerderPose): void;
+  drawCreature(ctx: CanvasRenderingContext2D, pose: CreaturePose): void;
   /** The Christmas tree toppling: p 0 = standing, 1 = flat on the floor (falls to the
    *  right, baubles rolling). Anchor as the tree furniture piece. */
   drawTreeFall(ctx: CanvasRenderingContext2D, country: CountryId, p: number, t: number): void;

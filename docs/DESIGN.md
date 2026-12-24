@@ -244,3 +244,72 @@ it, hear running, open doors at once, use stairs (the only hunters who do), cann
 furniture. Caught = held for 1 s then a piece of clothing is taken as proof and Santa is
 shoved free (2 s of safety). Jump stuns a grabbing herder for 2 s. The boy is fast but
 scared: he runs to fetch the others instead of grabbing. 3 gifts, tree in the tupa.
+
+## Additions (sixth round): six more film-homage houses
+
+Same rules as the fifth round: homages only, no film or character names, quotes or
+logos. Dev menu "Bonus" section only. Characters are drawn with `drawCreature`.
+Normal dogs may appear only where stated.
+
+### "Outpost 31" (`special: 'outpost'`, id `bonus-outpost`)
+Antarctic research station, one storey, long corridors, rec room with the tree,
+kennel (a room with one door), generator room, snow outside. Six identical huskies
+(sleepy, friendly: they follow Santa a little and wag; they do not bite). One, chosen
+at random each play, is the impostor: no breath cloud (`breath` false; all real ones
+puff every 2 s), ignores cookies. Goal: lure/shoo the impostor into the kennel and shut
+the door with USE, then deliver 3 gifts. Shutting a real dog in makes it howl (all
+huskies restless for 8 s, running about). If Santa stays within 2 tiles of the
+impostor for 4 s in total, or after 60 s, it reveals itself (`impostor`): fast, opens
+any door at once, latches like a dog (rips a piece after 3 s, jump shakes it off);
+each sleeping husky it touches turns into another one after 3 s. It will not enter
+lit rooms/corridors; rooms start dim; light switches per room, and the generator
+switch lights everything for 10 s (60 s cooldown). Exit is always possible.
+End gag on the win card: one husky in the snow, no breath.
+
+### "101st Puppy" (`special: 'puppies'`, id `bonus-puppies`)
+A London townhouse, three storeys, the tree in the drawing room. 15 spotted puppies
+(`puppy`), awake and delighted: they run to Santa and swarm his feet. One puppy is
+harmless; each puppy within 1 tile slows Santa by 12 % (max 70 %); 5 or more around
+him for 2 s = he trips (`puppy_pile`): falls, 1.5 s down, the puppies run off with one
+piece of clothing (it lies in their basket and can be fetched back). Puppies cannot
+climb stairs or furniture, are stopped by doors, and chase a dropped cookie: picking
+up a cookie here does not boost Santa, it is thrown where he faces and all puppies in
+sight pile onto it for 5 s. Two grown spotted dogs asleep by the tree (use labrador
+behaviour and art; they bite if woken; the pile noise wakes them). 3 gifts.
+
+### "Scissors" (`special: 'scissors'`, id `bonus-scissors`)
+A pastel suburban bungalow, one storey, hedges cut into animal shapes in the garden
+tiles. No dogs. The gentle `scissorman` wanders between rooms on a slow route, trimming
+things. He is curious and walks toward Santa when he sees him, wanting to help with the
+gifts; if he comes within reach he accidentally snips off one piece (`scissors_snip`,
+then `scissorman_sorry`, he backs off ashamed for 6 s). He is slow (60 % of Santa), opens
+doors slowly (2 s), cannot climb. Santa can give him something to do: USE on a hedge or
+the ice block in the garden makes him go and sculpt it for 12 s. 3 gifts.
+
+### "Who You Gonna Call" (`special: 'ghosts'`, id `bonus-ghosts`)
+A tall old New York townhouse, three storeys. Four `ghostdog`s. Inverted rules: they
+drift straight through walls and furniture, but cannot pass through a doorway whose
+door is CLOSED (doors are warded) and cannot enter lit rooms; they do use stairs
+(floating). They do not bite: touching Santa chills him (frozen 1.2 s, then slowed 5 s)
+and the second chill within 10 s takes a piece. Jumping does nothing; they lose him
+quickly. So the player closes doors behind him and lights rooms. All rooms start dark
+with doors open. 4 gifts.
+
+### "Room 237" (`special: 'hotel'`, id `bonus-hotel`)
+One floor of a snowed-in mountain hotel: a ring corridor of patterned carpet with
+rooms off it, the tree in the lounge, the chimney in the kitchen. A `trike` circles the
+ring corridor on a fixed `route`, fast and loud on wood, silent on carpet (listen for
+the rhythm): being run into knocks Santa down and a piece flies off. Two normal dogs
+(St. Bernards, asleep in rooms). Doors of some rooms are locked. After the gifts are
+placed the way back to the kitchen is blocked (a door locked) and Santa leaves through
+the hedge maze outside (garden floor, hedge walls) to the sleigh, with the trike's route
+now running through the maze. 3 gifts.
+
+### "The Penthouse" (`special: 'cat'`, id `bonus-cat`)
+A gothic city penthouse, two storeys, big windows, tree in the salon. No dogs: one
+`cat`. It walks along furniture: platforms are ITS ground (it jumps table to sofa to
+shelf), and it avoids the floor. It pounces on Santa from above when he passes within
+1.5 tiles of the piece it sits on, or stands on a platform himself; a pounce scratches a
+piece off unless he jumps at the right moment (then it sails past and is stunned 2 s).
+It ignores cookies, hates water (puddle tiles stop it), and can open no doors but uses
+the balcony ledges between rooms. Safe ground is open floor away from furniture. 3 gifts.
