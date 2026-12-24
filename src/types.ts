@@ -275,6 +275,10 @@ export interface LevelDef {
   elevators?: Array<{ stops: StoreyPos[] }>;
   /** Gifts Santa must place under the tree in this house (1..4). */
   gifts: number;
+  /** Santa starts this house without these pieces (they return afterwards). */
+  start?: { without?: ClothingId[] };
+  /** Bonus house outside the country pools (e.g. the Die Hard mode tower). */
+  bonus?: boolean;
   /** Easter egg: the mum waits here (in the tree room). Rare: a few houses only. */
   mom?: StoreyPos;
 }
