@@ -105,9 +105,56 @@ export type FurnitureKind =
   | 'dogbed'      // 1x1 decoration, dogs sleep on it
   | 'toybox'      // 1x1 low
   | 'lamp'        // 1x1 solid, casts a light pool
+  | 'stove'       // heating stove. 1x1 = round Finnish ponttouuni, 2x2 = Swiss tiled
+                  // Kachelofen with bench, 2x1 = Japanese hibachi / generic. Solid, tall.
+  | 'scooter'     // 1x2 or 2x1 solid — parked indoors (Vietnam)
+  | 'altar'       // 2x1 solid, tall — ancestor altar (Vietnam), butsudan (Japan)
+  | 'watertank'   // 2x2 solid, tall — roof terrace (Vietnam)
+  | 'laundry'     // 2x1 low — drying rack with clothes
+  | 'hay'         // 1x1 low — hay bale (Swiss barns)
+  | 'cow'         // 2x1 solid — a sleepy cow in the stable (Switzerland)
+  | 'bench'       // 2x1 or 1x2 platform — wooden bench / Eckbank / engawa seat
   | 'special';    // 2x1 solid, the country's signature piece
                   // (usa: TV, finland: sauna stove, switzerland: cuckoo clock,
-                  //  japan: kotatsu shrine shelf, vietnam: kumquat tree + scooter)
+                  //  japan: tokonoma alcove with scroll, vietnam: carved wooden sofa set)
+
+/**
+ * How tall a piece is for gameplay.
+ *  - 'flat'     : decoration on the floor, walk over it.
+ *  - 'low'      : blocks walking; Santa (and the ridgeback) JUMP OVER it.
+ *  - 'platform' : blocks walking; Santa can JUMP ONTO it, stand and walk on top,
+ *                 and hop off or onward to a neighbouring platform. On top he is
+ *                 out of reach of dogs that cannot climb. See DESIGN.md "Platforms".
+ *  - 'tall'     : blocks walking and sight; nobody gets over it.
+ */
+export type FurnitureHeight = 'flat' | 'low' | 'platform' | 'tall';
+export const FURNITURE_HEIGHT: Record<FurnitureKind, FurnitureHeight> = {
+  fireplace: 'tall', tree: 'tall', bookshelf: 'tall', cabinet: 'tall', kitchen: 'tall',
+  plant: 'tall', lamp: 'tall', stove: 'tall', altar: 'tall', watertank: 'tall',
+  scooter: 'tall', cow: 'tall', special: 'tall',
+  sofa: 'platform', armchair: 'platform', table: 'platform', bed: 'platform',
+  bench: 'platform',
+  coffeetable: 'low', toybox: 'low', laundry: 'low', hay: 'low',
+  rug: 'flat', dogbed: 'flat',
+};
+/** Height of a platform top above the floor, in world units (art and engine agree). */
+export const PLATFORM_Z = 26;
+
+/**
+ * How Santa gets in and out. The 'fireplace' furniture piece is always the
+ * entry/exit object; its `variant` picks the look, and the rooftop scene
+ * matches it. Use these numbers as FurnitureDef.variant on the fireplace.
+ */
+export const ENTRY = {
+  fireplace: 0,   // brick fireplace with mantel and stockings (USA, default)
+  range: 1,       // kitchen wood range / open kitchen hearth under a hood (Finland, Switzerland)
+  irori: 2,       // sunken hearth, rope from the roof smoke vent (Japan)
+  kamado: 3,      // clay cooking range under a smoke opening (Japan)
+  balcony: 4,     // balcony / laundry-deck door (Japan Showa house)
+  ladder: 5,      // roof-terrace ladder / stair hatch (Vietnam)
+  loft: 6,        // loft ladder from a gable window (gassho house)
+} as const;
+export type EntryStyle = keyof typeof ENTRY;
 
 export interface FurnitureDef {
   kind: FurnitureKind;
@@ -139,7 +186,14 @@ export interface DogDef {
   patrol?: Array<[number, number]>;
 }
 
-export type FloorKind = 'wood' | 'carpet' | 'tile' | 'tatami' | 'stone';
+export type FloorKind =
+  | 'wood' | 'carpet' | 'tile' | 'tatami' | 'stone'
+  | 'plank'      // painted floorboards (Finland)
+  | 'earth'      // beaten earth: Japanese doma, rural kitchens
+  | 'straw'      // barn / stable floor
+  | 'snow'       // outdoor yard in winter (playable)
+  | 'terrace'    // roof terrace / courtyard paving (Vietnam)
+  | 'garden';    // moss, gravel and stepping stones (Japan), grass elsewhere
 
 export interface LevelDef {
   /** e.g. "usa-1". */
@@ -154,12 +208,18 @@ export interface LevelDef {
    *   '#' wall          '.' floor (default floor kind)
    *   ',' second floor kind (e.g. carpet/tatami room)
    *   '_' third floor kind (e.g. kitchen tile)
+   *   '~' fourth floor kind (e.g. yard snow, garden, straw)
    *   'D' doorway (floor; drawn with a door frame; walls on both sides)
+   *   'S' stairs (walkable like a doorway; drawn as a flight of steps joining
+   *       two storeys that are laid out side by side or one above the other
+   *       in the same grid)
    *   ' ' outside the house (nothing drawn, not walkable)
    * Furniture, dogs and pickups are placed separately, not in the grid.
    */
   grid: string[];
-  floors: { '.': FloorKind; ','?: FloorKind; '_'?: FloorKind };
+  floors: { '.': FloorKind; ','?: FloorKind; '_'?: FloorKind; '~'?: FloorKind };
+  /** Optional labels drawn on the floor, e.g. storey numbers ("3F", "Roof"). */
+  labels?: Array<{ tx: number; ty: number; text: string }>;
   furniture: FurnitureDef[];
   dogs: DogDef[];
   pickups: PickupDef[];
@@ -254,14 +314,27 @@ export interface ArtApi {
    *                 into (or out of) the chimney.
    *  - 'gameover' : Santa in trunks and sleeveless shirt, dogs with trophies
    *  - 'win'      : sleigh flying past the moon
+   *  - 'worldmap' : storybook world map between countries; the sleigh and
+   *                 reindeer fly a dotted arc from opts.from to opts.to (p).
    */
   drawScene(
     ctx: CanvasRenderingContext2D,
-    scene: 'title' | 'rooftop' | 'gameover' | 'win',
+    scene: 'title' | 'rooftop' | 'gameover' | 'win' | 'worldmap',
     w: number,
     h: number,
     t: number,
-    opts?: { country?: CountryId; p?: number; wearing?: Record<ClothingId, boolean> },
+    opts?: {
+      country?: CountryId;
+      p?: number;
+      wearing?: Record<ClothingId, boolean>;
+      /** 'rooftop': which way in the house has (roof and entry are drawn to match). */
+      entry?: EntryStyle;
+      /** 'worldmap': the sleigh flies from `from` to `to`; p = 0..1 along the
+       *  route. Countries already visited are marked. from === to: sleigh parked. */
+      from?: CountryId;
+      to?: CountryId;
+      visited?: CountryId[];
+    },
   ): void;
 
   /** HUD icon for a clothing piece (worn = full colour, lost = grey ghost).

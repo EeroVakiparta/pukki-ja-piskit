@@ -97,3 +97,37 @@ Stack: Vite + TypeScript, no runtime dependencies, Canvas 2D, Web Audio.
 `npm run dev` (port 5199), `npm run typecheck`, `npm run build`.
 
 Agents never commit, push or deploy: the architect does that.
+
+## Additions (second round)
+
+### Platforms: jump onto furniture to juke dogs
+See `FURNITURE_HEIGHT` and `PLATFORM_Z` in `src/types.ts`.
+- `platform` pieces (sofa, armchair, table, bed, bench): jump towards one and Santa lands
+  ON it. He can walk on top (slower, 70 %), hop to a touching platform, or hop off any
+  side. Walking off an edge is a small hop down, no jump needed. Jumping from a platform
+  clears a neighbouring `low` piece or a dog.
+- On top he is out of reach of bites and latches from dogs that cannot climb. Dogs that
+  lost him this way circle the piece, bark and jump up at it (readable, funny).
+- It must not be a safe camping spot: after 2.5 s on the same piece the dogs below get
+  bolder: small dogs start scrambling up one at a time (yorkie, chihuahua: 1 s scramble
+  telegraph, then they are on top and can latch), the ridgeback and the shiba can leap
+  onto a platform at any time (their trick), and barking wakes sleepers nearby. Big dogs
+  (bernese, stbernard, bulldog) never get up, but a stbernard or bernese rests its paws
+  on a sofa or bench and can bite Santa if he stands on the edge tile next to it.
+- Gifts cannot be placed from a platform. Latched dogs still shake off when he jumps.
+- `low` pieces stay jump-over only. `tall` pieces block everything.
+
+### Storeys, stairs and entries
+- Houses can show several storeys in one grid (side by side or stacked), joined by `S`
+  stair tiles. Dogs use stairs too. Optional `labels` name the storeys on the floor.
+- The entry/exit object is always the `fireplace` piece; its `variant` (see `ENTRY`)
+  makes it a fireplace, kitchen range, irori, kamado, balcony door, roof ladder or loft
+  ladder, and the rooftop scene shows the matching roof (chimney, smoke vent, balcony,
+  roof terrace).
+- Layouts follow real traditional house types: see `docs/layouts/<country>.md`.
+
+### World map between countries
+After a country's fifth house: country-complete card, then a storybook world map on
+which the sleigh flies a dotted arc from the finished country to the next one (about
+4 s, tap to skip), then the next country's first rooftop card. Also shown briefly at the
+start (North Pole to the USA).
