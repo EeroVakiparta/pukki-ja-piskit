@@ -1,21 +1,16 @@
-import { TILE, type CountryId, type FurnitureDef } from '../types';
+import { ENTRY, PLATFORM_Z, TILE, type CountryId, type FurnitureDef } from '../types';
 import { COUNTRY, type CountryPal, OUT } from './palette';
 import { type Ctx, blit, dark, dot, ell, fs, glow, hash, heart, light, limb, line, rng, rr, smooth, sprite, star, wob } from './helpers';
+
+import { box, floorShadow } from './fbase';
+import { altar, altarAnim, bathtub, bathtubAnim, bench, carvedSofa, cow, cowAnim, entry, entryAnim, hay, laundry, laundryAnim, piano, scooter, stove, stoveAnim, watertank } from './furniture2';
 
 const T = TILE;
 const TOP_M = 116; // how far a sprite may reach above its footprint
 
-/** 3/4 box: footprint (x, y, w, d) on the floor, raised by H. */
-function box(g: Ctx, x: number, y: number, w: number, d: number, H: number, top: string, front: string, r = 4, seed = 1) {
-  wob(g, x, y + d - H, w, H, Math.min(r, 3), seed + 3, 0.7); fs(g, front);
-  wob(g, x, y - H, w, d, r, seed, 0.8); fs(g, top);
-}
-function floorShadow(g: Ctx, x: number, y: number, w: number, h: number) {
-  g.save(); g.globalAlpha = 0.22; rr(g, x, y, w, h, Math.min(10, h / 2)); g.fillStyle = '#150a1e'; g.fill(); g.restore();
-}
-
 // ------------------------------------------------------------ fireplace ----
-function fireplace(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
+function fireplace(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, v: number) {
+  if (v !== ENTRY.fireplace) { entry(g, v, c, P, W, D); return; }
   const brick: Record<CountryId, [string, string]> = {
     usa: ['#b5523c', '#8c3a2c'], finland: ['#f1ece2', '#cfc8ba'], switzerland: ['#9a9aa2', '#76767f'],
     japan: ['#5a5560', '#403c46'], vietnam: ['#d9814a', '#b0602f'],
@@ -90,32 +85,15 @@ function treeLights(W: number): Array<[number, number]> {
 function tree(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
   const cx = W / 2, base = D - 22;
   // skirt
-  ell(g, cx, base + 6, 50, 17); fs(g, c === 'japan' ? '#f1e8d2' : '#c23a32', 2.4);
+  ell(g, cx, base + 6, 50, 17); fs(g, c === 'japan' ? '#f1e8d2' : c === 'vietnam' ? '#f6d04d' : '#c23a32', 2.4);
   ell(g, cx, base + 6, 40, 12); g.strokeStyle = c === 'japan' ? '#c8473d' : '#fbf3e3'; g.lineWidth = 2; g.stroke();
-  if (c === 'vietnam') {
-    // kumquat tree in a glazed pot
-    smooth(g, [cx - 20, base - 22, cx + 20, base - 22, cx + 15, base + 8, cx - 15, base + 8]); fs(g, '#f3f6fa');
-    line(g, [cx - 15, base - 12, cx + 15, base - 12], '#3f6fb5', 2.4); line(g, [cx - 10, base - 2, cx - 4, base - 8, cx + 2, base - 2, cx + 8, base - 8], '#3f6fb5', 1.8);
-    rr(g, cx - 22, base - 27, 44, 7, 3); fs(g, '#f3f6fa', 2.2);
-    limb(g, cx, base - 26, cx, base - 60, 6, '#7a4a2a');
-    const blobs: Array<[number, number, number, number]> = [[0, -64, 46, 30], [-8, -96, 38, 28], [8, -122, 28, 24], [0, -144, 16, 15]];
-    for (const [x, y, rx, ry] of blobs) { wob(g, cx + x - rx, base + y - ry, rx * 2, ry * 2, 22, y, 3); fs(g, '#3f8a4a'); }
-    for (const [x, y, rx, ry] of blobs) { ell(g, cx + x - rx * 0.25, base + y - ry * 0.3, rx * 0.5, ry * 0.4); g.fillStyle = '#56a85c'; g.fill(); }
-    const R = rng(77);
-    for (let i = 0; i < 34; i++) {
-      const b = blobs[i % 4]; const a = R() * 6.28, rr2 = Math.sqrt(R()) * 0.85;
-      const x = cx + b[0] + Math.cos(a) * b[2] * rr2, y = base + b[1] + Math.sin(a) * b[3] * rr2;
-      dot(g, x, y, 3.4, '#ff9a2c'); dot(g, x - 1, y - 1, 1.1, '#ffd08a');
-    }
-    for (const [x, y] of [[-26, -70], [18, -60], [-14, -104], [20, -112], [2, -132]]) { rr(g, cx + x - 3.5, base + y, 7, 10, 1.2); fs(g, '#e0332c', 1.4); dot(g, cx + x, base + y + 5, 1.5, '#f4c551'); }
-    return;
-  }
   // tub
-  smooth(g, [cx - 15, base - 12, cx + 15, base - 12, cx + 12, base + 8, cx - 12, base + 8]); fs(g, P.furn);
-  line(g, [cx - 13, base - 4, cx + 13, base - 4], P.furnD, 1.8);
+  if (c === 'vietnam') { for (const s2 of [-1, 1]) limb(g, cx, base - 10, cx + s2 * 16, base + 6, 4, '#2f7d4a'); }
+  else { smooth(g, [cx - 15, base - 12, cx + 15, base - 12, cx + 12, base + 8, cx - 12, base + 8]); fs(g, P.furn);
+  line(g, [cx - 13, base - 4, cx + 13, base - 4], P.furnD, 1.8); }
   limb(g, cx, base - 12, cx, base - 26, 8, '#7a4a2a');
   const tiers: Array<[number, number, number]> = [[base - 14, 52, 48], [base - 44, 43, 44], [base - 74, 33, 40], [base - 102, 22, 36]];
-  const green = c === 'finland' ? '#2c6b4a' : c === 'japan' ? '#2f7a55' : '#2a7445', greenL = light(green, 0.22), greenD = dark(green, 0.25);
+  const green = c === 'vietnam' ? '#2f9460' : c === 'finland' ? '#2c6b4a' : c === 'japan' ? '#2f7a55' : '#2a7445', greenL = light(green, 0.22), greenD = dark(green, 0.25);
   for (const [y, half, h] of tiers) {
     const pts = [cx, y - h - 6, cx + half * 0.55, y - h * 0.4, cx + half, y];
     for (let i = 3; i >= -3; i--) pts.push(cx + (i / 3.5) * half * 0.86, y + (Math.abs(i) % 2 ? 7 : 2));
@@ -127,6 +105,9 @@ function tree(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
   // garland
   g.strokeStyle = c === 'japan' ? '#f6efe0' : '#f4c551'; g.lineWidth = 2.6;
   for (const [y, half] of tiers) { g.beginPath(); g.moveTo(cx - half * 0.8, y - 16); g.quadraticCurveTo(cx, y + 2, cx + half * 0.8, y - 20); g.stroke(); }
+  if (c === 'vietnam') { // fat shiny tinsel
+    for (const [y, half] of tiers) { g.beginPath(); g.moveTo(cx - half * 0.85, y - 24); g.quadraticCurveTo(cx, y - 6, cx + half * 0.85, y - 10); g.setLineDash([2.5, 3]); g.strokeStyle = '#e8eef6'; g.lineWidth = 6; g.stroke(); g.strokeStyle = '#e0332c'; g.lineWidth = 2.4; g.stroke(); g.setLineDash([]); }
+  }
   // baubles
   const R = rng(99);
   const cols = c === 'japan' ? ['#f6efe0', '#d9503f', '#f4c551'] : c === 'finland' ? ['#d8392f', '#f6efe0', '#f4c551'] : c === 'switzerland' ? ['#d8392f', '#f6efe0', '#d8392f'] : ['#d8392f', '#3f8fe0', '#f4c551', '#c050c8'];
@@ -136,8 +117,14 @@ function tree(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
     if (c === 'switzerland' && i === 0) { g.fillStyle = '#d8392f'; heart(g, x, yy, 4); fs(g, '#d8392f', 1.4); }
     else { dot(g, x, yy, 4, col); g.strokeStyle = OUT; g.lineWidth = 1.4; g.beginPath(); g.arc(x, yy, 4, 0, 7); g.stroke(); dot(g, x - 1.2, yy - 1.3, 1.2, 'rgba(255,255,255,0.8)'); }
   }
+  if (c === 'vietnam') { // den ong sao: star lantern in a hoop
+    g.beginPath(); g.arc(cx, base - 146, 14, 0, 7); g.strokeStyle = OUT; g.lineWidth = 5; g.stroke(); g.strokeStyle = '#e0332c'; g.lineWidth = 2.6; g.stroke();
+    star(g, cx, base - 146, 14); fs(g, '#e0332c', 2); star(g, cx, base - 146, 8); g.fillStyle = '#f8d24a'; g.fill();
+    for (const s2 of [-1, 1]) line(g, [cx + s2 * 6, base - 133, cx + s2 * 9, base - 122], '#f8d24a', 1.6);
+  } else {
   star(g, cx, base - 146, 11); fs(g, '#f8d24a', 2.2);
   star(g, cx, base - 146, 5); g.fillStyle = '#fff3b0'; g.fill();
+  }
 }
 let LIGHTS: Array<[number, number]> | null = null;
 function treeAnim(ctx: Ctx, W: number, D: number, t: number) {
@@ -156,27 +143,65 @@ function treeAnim(ctx: Ctx, W: number, D: number, t: number) {
 
 // ---------------------------------------------------------------- seats ----
 function sofa(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, armchair: boolean) {
-  const x0 = 5, x1 = W - 5, bot = D - 5;
+  const x0 = 5, x1 = W - 5, bot = D - 5, Z = PLATFORM_Z;
   floorShadow(g, 3, D - 12, W - 6, 12);
-  const armW = armchair ? 11 : 17;
-  box(g, x0, 6, x1 - x0, 18, 42, P.fabric, P.fabricD, 6, 1); // back rest
-  box(g, x0 + armW - 2, 22, x1 - x0 - armW * 2 + 4, bot - 22, 18, P.fabric, P.fabricD, 5, 2); // seat
+  if (c === 'japan') { // low dais with zabuton cushions and legless zaisu backs
+    box(g, x0, 8, x1 - x0, bot - 8, Z - 2, '#c9a878', '#a07c50', 4, 1);
+    g.fillStyle = 'rgba(30,14,10,0.5)'; g.fillRect(x0 + 8, bot - Z + 12, x1 - x0 - 16, Z - 14);
+    for (const x of [x0 + 2, x1 - 9]) { rr(g, x, bot - Z + 8, 7, Z - 8, 2); fs(g, '#8a6a44', 2); }
+    line(g, [x0 + 5, bot - Z + 5, x1 - 5, bot - Z + 5], '#b8946a', 1.4);
+    const n = armchair ? 1 : 3, sw = (x1 - x0 - 8) / n;
+    for (let i = 0; i < n; i++) {
+      const cx = x0 + 4 + sw * (i + 0.5), col = i % 2 ? '#d9503f' : '#3b4f8a';
+      wob(g, cx - 19, 8 - Z - 26, 38, 26, 6, i + 20, 0.8); fs(g, '#5f3d2a', 2.2); // zaisu back
+      wob(g, cx - 15, 8 - Z - 22, 30, 18, 4, i + 23, 0.8); fs(g, col, 1.8);
+      wob(g, cx - 22, 14 - Z, 44, bot - 22, 8, i + 26, 1.2); fs(g, col, 2.2); // zabuton
+      dot(g, cx, 14 - Z + (bot - 22) / 2, 2.2, '#f1e8d2');
+      for (const [dx, dy] of [[-18, 4], [18, 4], [-18, bot - 26], [18, bot - 26]]) line(g, [cx + dx, 14 - Z + dy, cx + dx * 1.15, 14 - Z + dy + (dy > 10 ? 4 : -4)], '#f1e8d2', 1.4);
+    }
+    return;
+  }
+  if (c === 'finland' && armchair) { // keinutuoli: rocking chair with a spindle back
+    const wood = '#8a5a34', woodL = '#a87446';
+    for (const x of [x0 + 7, x1 - 7]) { g.beginPath(); g.moveTo(x - 4, 4); g.quadraticCurveTo(x - 9, bot - 4, x + 2, bot + 4); g.strokeStyle = OUT; g.lineWidth = 7; g.stroke(); g.strokeStyle = wood; g.lineWidth = 3.6; g.stroke(); } // runners
+    for (const x of [x0 + 9, x1 - 9]) limb(g, x, bot - Z + 4, x, bot - 3, 5, wood);
+    // high back with spindles
+    limb(g, x0 + 7, 10 - Z, x0 + 7, 10 - Z - 44, 5, wood); limb(g, x1 - 7, 10 - Z, x1 - 7, 10 - Z - 44, 5, wood);
+    for (let x = x0 + 16; x < x1 - 10; x += 8) line(g, [x, 10 - Z, x, 10 - Z - 40], OUT, 3.6), line(g, [x, 10 - Z, x, 10 - Z - 40], woodL, 1.6);
+    wob(g, x0 + 3, 10 - Z - 52, x1 - x0 - 6, 12, 5, 4, 0.8); fs(g, woodL);
+    // seat (the platform top) with a striped cushion
+    wob(g, x0 + 2, bot - Z, x1 - x0 - 4, 8, 2, 3, 0.6); fs(g, wood);
+    wob(g, x0 + 2, 10 - Z, x1 - x0 - 4, bot - 10, 6, 1, 0.9); fs(g, woodL);
+    wob(g, x0 + 8, 14 - Z, x1 - x0 - 16, bot - 20, 6, 2, 1); fs(g, '#f3ead8', 2);
+    for (let i = 0; i < 4; i++) line(g, [x0 + 14 + i * 10, 17 - Z, x0 + 14 + i * 10, bot - Z - 9], i % 2 ? '#c8473d' : '#35608f', 3);
+    // arm rests
+    for (const x of [x0 + 2, x1 - 9]) { rr(g, x, 18 - Z - 12, 7, bot - 22, 3); fs(g, wood, 2); }
+    return;
+  }
+  const wooden = c === 'finland' || c === 'switzerland'; // puusohva / painted bench sofa
+  const frame = wooden ? P.furn : P.fabric, frameD = wooden ? P.furnD : P.fabricD;
+  const armW = armchair ? 11 : 16;
+  box(g, x0, 4, x1 - x0, 14, Z + 16, light(frame, 0.05), frameD, 6, 1); // back rest
+  if (wooden) for (let x = x0 + armW + 6; x < x1 - armW; x += 14) line(g, [x, 18 - Z - 14, x, 18 - Z - 2], P.furnL, 2);
+  box(g, x0 + armW - 2, 16, x1 - x0 - armW * 2 + 4, bot - 16, Z - 2, frame, frameD, 5, 2); // seat = platform top
   // seat cushions
   const n = armchair ? 1 : 3, sw = (x1 - x0 - armW * 2) / n;
-  for (let i = 0; i < n; i++) { wob(g, x0 + armW + i * sw + 1.5, 6, sw - 3, bot - 26, 6, i + 5, 0.9); fs(g, light(P.fabric, 0.12), 2.2); }
-  // arms
-  box(g, x0, 14, armW, bot - 14, 30, light(P.fabric, 0.08), P.fabricD, 6, 7);
-  box(g, x1 - armW, 14, armW, bot - 14, 30, light(P.fabric, 0.08), P.fabricD, 6, 8);
-  // throw pillow / blanket
+  for (let i = 0; i < n; i++) {
+    wob(g, x0 + armW + i * sw + 1.5, 16 - Z, sw - 3, bot - 19, 6, i + 5, 0.9); fs(g, wooden ? P.cushion : light(P.fabric, 0.12), 2.2);
+    if (c === 'finland') for (let k = 0; k < 3; k++) line(g, [x0 + armW + i * sw + 6, 22 - Z + k * 9, x0 + armW + (i + 1) * sw - 6, 22 - Z + k * 9], k % 2 ? '#c8473d' : P.fabric, 2.4);
+  }
+  // arms (a touch above the seat, flat enough to stand on)
+  box(g, x0, 10, armW, bot - 10, Z + 3, light(frame, 0.08), frameD, 6, 7);
+  box(g, x1 - armW, 10, armW, bot - 10, Z + 3, light(frame, 0.08), frameD, 6, 8);
+  // throw pillow / blanket, tucked against the back
   if (!armchair) {
-    wob(g, x0 + armW + 4, -6, 26, 22, 6, 11, 1.2); fs(g, P.cushion, 2.2);
-    if (c === 'switzerland') { g.fillStyle = '#c23a32'; g.fillRect(x0 + armW + 15, -1, 4, 12); g.fillRect(x0 + armW + 11, 3, 12, 4); }
-    else if (c === 'finland') { line(g, [x0 + armW + 8, 0, x0 + armW + 26, 0], P.fabric, 2); line(g, [x0 + armW + 8, 8, x0 + armW + 26, 8], P.fabric, 2); }
-    else { star(g, x0 + armW + 17, 5, 5.5); g.fillStyle = c === 'vietnam' ? '#c8473d' : P.rugA; g.fill(); }
-    wob(g, x1 - armW - 34, 2, 30, 34, 5, 12, 1.5); fs(g, P.rugA, 2.2);
-    line(g, [x1 - armW - 30, 12, x1 - armW - 8, 12], P.rugB, 2); line(g, [x1 - armW - 30, 24, x1 - armW - 8, 24], P.rugB, 2);
+    wob(g, x0 + armW + 3, 2 - Z, 24, 18, 6, 11, 1.2); fs(g, c === 'vietnam' ? '#f6d04d' : P.cushion, 2.2);
+    if (c === 'switzerland') { g.fillStyle = '#c23a32'; g.fillRect(x0 + armW + 13, 5 - Z, 4, 12); g.fillRect(x0 + armW + 9, 9 - Z, 12, 4); }
+    else if (c !== 'finland') { star(g, x0 + armW + 15, 11 - Z, 5); g.fillStyle = c === 'vietnam' ? '#c8473d' : P.rugA; g.fill(); }
+    wob(g, x1 - armW - 30, 4 - Z, 26, 22, 5, 12, 1.5); fs(g, P.rugA, 2.2);
+    line(g, [x1 - armW - 26, 11 - Z, x1 - armW - 8, 11 - Z], P.rugB, 2); line(g, [x1 - armW - 26, 19 - Z, x1 - armW - 8, 19 - Z], P.rugB, 2);
   } else {
-    wob(g, W / 2 - 11, -4, 22, 20, 6, 11, 1.2); fs(g, P.cushion, 2.2);
+    wob(g, W / 2 - 10, 2 - Z, 20, 16, 6, 11, 1.2); fs(g, P.cushion, 2.2);
   }
 }
 
@@ -188,14 +213,20 @@ function table(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
     g.save(); wob(g, 6, 12, W - 12, D - 20, 15, 3, 2); g.clip();
     for (let y = 14; y < D; y += 16) for (let x = 6 + ((y / 16) % 2) * 8; x < W; x += 16) { star(g, x, y, 3.4); g.fillStyle = '#f1e8d2'; g.fill(); }
     g.restore();
-    box(g, 22, 26, W - 44, D - 56, 16, P.furnL, P.furn, 5, 4);
+    box(g, 18, 22, W - 36, D - 46, 24, P.furnL, P.furn, 5, 4);
+    g.save(); g.translate(0, -8);
     ell(g, W / 2, D / 2 - 22, 13, 8); fs(g, '#7a3a2a', 2.2);
     for (const [x, y] of [[-5, -2], [4, -1], [0, -6]]) { dot(g, W / 2 + x, D / 2 - 24 + y, 4.2, '#ff9a2c'); g.strokeStyle = OUT; g.lineWidth = 1.3; g.beginPath(); g.arc(W / 2 + x, D / 2 - 24 + y, 4.2, 0, 7); g.stroke(); }
     rr(g, W / 2 + 22, D / 2 - 18, 9, 10, 2); fs(g, '#e8efe6', 1.8);
+    g.restore();
     return;
   }
-  const H = 30, x0 = 9, x1 = W - 9, y0 = 14, y1 = D - 12;
+  const H = PLATFORM_Z, x0 = 7, x1 = W - 7, y0 = 10, y1 = D - 10;
   floorShadow(g, 6, D - 16, W - 12, 14);
+  if (c === 'switzerland') { // Eckbank along the back and the left side
+    wob(g, x0 - 4, y0 - H - 16, x1 - x0 + 8, 20, 4, 21, 0.8); fs(g, P.furn); for (let x = x0 + 14; x < x1; x += 30) { heart(g, x, y0 - H - 6, 4.5); g.fillStyle = P.furnD; g.fill(); }
+    wob(g, x0 - 5, y0 - H - 16, 9, y1 - y0 + 10, 3, 22, 0.8); fs(g, P.furn);
+  }
   for (const x of [x0 + 5, x1 - 5]) limb(g, x, y1 - H + 4, x, y1 - 3, 7, P.furnD);
   wob(g, x0, y1 - H, x1 - x0, 8, 2, 6, 0.6); fs(g, P.furnD);
   wob(g, x0, y0 - H, x1 - x0, y1 - y0, 6, 1, 1); fs(g, P.furn);
@@ -241,7 +272,7 @@ function ctxArc(g: Ctx, x: number, y: number, r: number) { g.beginPath(); g.arc(
 // ------------------------------------------------------------------ bed ----
 function bed(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, variant: number) {
   const futon = c === 'japan';
-  const H = futon ? 5 : 18, x0 = 6, x1 = W - 6, y0 = 10, y1 = D - 6;
+  const H = futon ? 11 : PLATFORM_Z - 2, x0 = 6, x1 = W - 6, y0 = 10, y1 = D - 6;
   floorShadow(g, 3, D - 14, W - 6, 14);
   if (!futon) { wob(g, x0 - 2, y0 - H - 34, x1 - x0 + 4, 40, 6, 3, 1); fs(g, P.furn); line(g, [x0 + 8, y0 - H - 24, x1 - 8, y0 - H - 24], P.furnL, 2); }
   box(g, x0, y0, x1 - x0, y1 - y0, H, '#f6f1e6', futon ? '#ddd6c6' : P.furnD, 6, 1);
@@ -444,7 +475,11 @@ function lampAnim(ctx: Ctx, c: CountryId, W: number, D: number, t: number) {
 }
 
 // -------------------------------------------------------------- special ----
-function special(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
+const JP_TY = 26;
+function special(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, v: number) {
+  if (c === 'usa' && v % 3 === 1) { piano(g, P, W, D); return; }
+  if (c === 'usa' && v % 3 === 2) { bathtub(g, W, D); return; }
+  if (c === 'vietnam') { carvedSofa(g, W, D); return; }
   floorShadow(g, 3, D - 11, W - 6, 11);
   const y1 = D - 5;
   switch (c) {
@@ -490,9 +525,15 @@ function special(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
       break;
     }
     case 'japan': { // new-year shelf: kagami mochi, lucky cat, pine + bamboo
-      box(g, 8, 22, W - 16, y1 - 22, 30, P.furnL, P.furn, 4, 1);
-      for (let i = 0; i < 2; i++) { rr(g, 14 + i * (W / 2 - 10), y1 - 25, W / 2 - 18, 18, 1.5); fs(g, '#f4ecd6', 1.6); line(g, [14 + i * (W / 2 - 10) + (W / 2 - 18) / 2, y1 - 25, 14 + i * (W / 2 - 10) + (W / 2 - 18) / 2, y1 - 7], P.furn, 1.4); }
-      const ty = 22 - 30 + 16;
+      // tokonoma: alcove with a hanging scroll over a low platform
+      rr(g, 8, -108, W - 16, 116, 2); fs(g, '#e4d8b8', 2.4);
+      g.fillStyle = 'rgba(60,40,20,0.12)'; g.fillRect(10, -106, W - 20, 16);
+      limb(g, 11, -106, 11, 8, 7, '#5a3a28'); limb(g, W - 11, -106, W - 11, 8, 6, '#6a4630');
+      rr(g, W / 2 - 13, -100, 26, 78, 1); fs(g, '#f8f2e0', 2.2);
+      g.fillStyle = '#3b4f8a'; g.fillRect(W / 2 - 13, -100, 26, 8); g.fillRect(W / 2 - 13, -30, 26, 8); limb(g, W / 2 - 16, -22, W / 2 + 16, -22, 3, '#5a3a28', 0, OUT, 1.6);
+      line(g, [W / 2, -84, W / 2, -44], OUT, 3); line(g, [W / 2 - 7, -76, W / 2 + 7, -76], OUT, 2.4); line(g, [W / 2 - 6, -60, W / 2 + 7, -56], OUT, 2.4); dot(g, W / 2 + 7, -38, 3, '#c8473d');
+      box(g, 8, 22, W - 16, y1 - 22, 12, P.furnL, P.furn, 4, 1);
+      const ty = JP_TY;
       // kagami mochi
       rr(g, 50, ty - 2, 30, 6, 2); fs(g, '#d9503f', 1.8);
       ell(g, 65, ty - 8, 13, 7); fs(g, '#fffdf6', 2); ell(g, 65, ty - 18, 9, 6); fs(g, '#fffdf6', 2);
@@ -509,26 +550,13 @@ function special(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number) {
       ell(g, 28, ty - 5, 5, 6); fs(g, '#f4c551', 1.4);
       break;
     }
-    case 'vietnam': { // scooter with a kumquat pot on the back
-      const by = y1 - 2;
-      for (const x of [26, W - 26]) { ell(g, x, by - 12, 12.5, 12.5); fs(g, '#2e2a30', 2.6); ell(g, x, by - 12, 5.5, 5.5); fs(g, '#bdb7c4', 1.6); }
-      smooth(g, [16, by - 22, 30, by - 30, 44, by - 22, 50, by - 12, 76, by - 12, 82, by - 30, 96, by - 26, 104, by - 14, 96, by - 8, 20, by - 8]); fs(g, '#f1e2b8');
-      smooth(g, [18, by - 22, 30, by - 28, 42, by - 22, 46, by - 14, 22, by - 12]); g.fillStyle = '#d8392f'; g.fill();
-      rr(g, 20, by - 40, 42, 10, 5); fs(g, '#5a3a26', 2.2); // seat
-      limb(g, W - 30, by - 22, W - 40, by - 52, 5, '#d8392f'); // fork / front shield
-      smooth(g, [W - 52, by - 50, W - 34, by - 54, W - 30, by - 22, W - 46, by - 20]); fs(g, '#d8392f', 2.4);
-      limb(g, W - 48, by - 56, W - 28, by - 58, 3.4, '#2e2a30'); dot(g, W - 30, by - 48, 4, '#fff3b0'); g.strokeStyle = OUT; g.lineWidth = 1.5; g.beginPath(); g.arc(W - 30, by - 48, 4, 0, 7); g.stroke();
-      // kumquat pot strapped on the back
-      smooth(g, [8, by - 44, 26, by - 44, 23, by - 30, 11, by - 30]); fs(g, '#f3f6fa', 2);
-      wob(g, 0, by - 74, 34, 30, 13, 3, 2.4); fs(g, '#3f8a4a', 2.2);
-      const R = rng(31); for (let i = 0; i < 9; i++) dot(g, 5 + R() * 24, by - 70 + R() * 22, 2.8, '#ff9a2c');
-      line(g, [10, by - 36, 24, by - 36], '#c8473d', 2);
-      break;
-    }
   }
 }
-function specialAnim(ctx: Ctx, c: CountryId, W: number, D: number, t: number) {
+function specialAnim(ctx: Ctx, c: CountryId, W: number, D: number, t: number, v: number) {
   const y1 = D - 5;
+  if (c === 'usa' && v % 3 === 1) return;
+  if (c === 'usa' && v % 3 === 2) { bathtubAnim(ctx, W, D, t); return; }
+  if (c === 'vietnam') return;
   switch (c) {
     case 'usa': { // the fireplace channel
       const x = 19, y = -61, w = W - 38, h = 52;
@@ -565,15 +593,12 @@ function specialAnim(ctx: Ctx, c: CountryId, W: number, D: number, t: number) {
       break;
     }
     case 'japan': { // the lucky cat waves
-      const ty = 22 - 30 + 16, a = Math.sin(t * 5) * 0.5;
+      const ty = JP_TY, a = Math.sin(t * 5) * 0.5;
       ctx.save(); ctx.translate(36, ty - 18); ctx.rotate(a - 0.3);
       limb(ctx, 0, 0, 3, -13, 5.5, '#fffdf6', 0, OUT, 1.8);
       ctx.restore();
       break;
     }
-    case 'vietnam':
-      glow(ctx, W - 30, y1 - 50, 16, '#fff3b0', 0.35 + Math.sin(t * 2) * 0.1);
-      break;
   }
 }
 
@@ -583,21 +608,33 @@ const PAINT: Partial<Record<FurnitureDef['kind'], Painter>> = {
   sofa: (g, c, P, W, D) => sofa(g, c, P, W, D, false),
   armchair: (g, c, P, W, D) => sofa(g, c, P, W, D, true),
   table, coffeetable, bed, bookshelf, cabinet, kitchen, plant, dogbed, toybox, lamp, special,
+  stove, scooter, altar, watertank, laundry, hay, cow, bench,
 };
+/** Which kinds have looks that depend on `variant` (others ignore it). */
+const VARIANTS: Partial<Record<FurnitureDef['kind'], number>> = { bed: 4, scooter: 4, special: 3, fireplace: 7 };
 
 export function drawFurniture(ctx: Ctx, f: FurnitureDef, country: CountryId, t: number): void {
   if (f.kind === 'rug') return; // rugs are baked into the floor
   const paint = PAINT[f.kind];
   if (!paint) return;
-  const W = f.w * T, D = f.h * T, v = f.variant ?? Math.floor(hash(f.tx, f.ty) * 4);
-  const key = `f_${f.kind}_${country}_${f.w}x${f.h}_${f.kind === 'bed' ? v % 4 : 0}`;
-  const spr = sprite(key, -12, -TOP_M, W + 24, D + TOP_M + 10, (g) => paint(g, country, COUNTRY[country], W, D, v));
-  blit(ctx, spr, -12, -TOP_M);
+  const W = f.w * T, D = f.h * T, nv = VARIANTS[f.kind] ?? 1;
+  // entry style and signature piece default to 0; beds and scooters vary by position
+  const v = (f.variant ?? (f.kind === 'fireplace' || f.kind === 'special' ? 0 : Math.floor(hash(f.tx, f.ty) * 4))) % nv;
+  const key = `f_${f.kind}_${country}_${f.w}x${f.h}_${v}`;
+  const top = Math.max(TOP_M, f.kind === 'scooter' ? 30 : 0);
+  const spr = sprite(key, -12, -top, W + 24, D + top + 10, (g) => paint(g, country, COUNTRY[country], W, D, v));
+  blit(ctx, spr, -12, -top);
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  if (f.kind === 'fireplace') fireplaceAnim(ctx, W, D, t);
-  else if (f.kind === 'tree') treeAnim(ctx, W, D, t + f.tx);
-  else if (f.kind === 'lamp') lampAnim(ctx, country, W, D, t);
-  else if (f.kind === 'special') specialAnim(ctx, country, W, D, t);
+  switch (f.kind) {
+    case 'fireplace': if (v === ENTRY.fireplace) fireplaceAnim(ctx, W, D, t); else entryAnim(ctx, v, country, W, D, t); break;
+    case 'tree': treeAnim(ctx, W, D, t + f.tx); break;
+    case 'lamp': lampAnim(ctx, country, W, D, t); break;
+    case 'special': specialAnim(ctx, country, W, D, t, v); break;
+    case 'stove': stoveAnim(ctx, country, W, D, t); break;
+    case 'altar': altarAnim(ctx, country, W, D, t); break;
+    case 'laundry': laundryAnim(ctx, W, D, t + f.tx); break;
+    case 'cow': cowAnim(ctx, W, D, t + f.tx * 0.7); break;
+  }
   ctx.restore();
 }

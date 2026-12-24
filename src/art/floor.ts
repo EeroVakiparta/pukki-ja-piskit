@@ -2,10 +2,13 @@ import { TILE, type CountryId, type FloorKind, type FurnitureDef, type LevelDef 
 import { COUNTRY, type CountryPal, OUT } from './palette';
 import { type Ctx, dark, dot, ell, fs, hash, light, line, mix, mk, rng, rr, strSeed, wob } from './helpers';
 
+import { OUTDOOR, outdoorEdge, stairTile, stepEdge, tileFloor2 } from './floor2';
+
 const T = TILE;
 
 function tileFloor(g: Ctx, kind: FloorKind, P: CountryPal, tx: number, ty: number, country: CountryId) {
   const x = tx * T, y = ty * T;
+  if (tileFloor2(g, kind, P, tx, ty, country)) return;
   switch (kind) {
     case 'wood': {
       for (let i = 0; i < 4; i++) {
@@ -47,7 +50,7 @@ function tileFloor(g: Ctx, kind: FloorKind, P: CountryPal, tx: number, ty: numbe
       for (let i = 0; i < 4; i++) {
         const cx = tx * 2 + (i % 2), cy = ty * 2 + Math.floor(i / 2);
         const alt = (cx + cy) % 2 === 0;
-        g.fillStyle = alt ? P.tile : mix(P.tile, P.tileB, 0.55);
+        g.fillStyle = country === 'usa' ? (alt ? '#f4efe2' : '#2e2a30') : alt ? P.tile : mix(P.tile, P.tileB, 0.55);
         g.fillRect(cx * 32, cy * 32, 32, 32);
         g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(cx * 32 + 3, cy * 32 + 3, 12, 2.5);
         g.strokeStyle = dark(P.tile, 0.3); g.lineWidth = 1.4; g.strokeRect(cx * 32 + 0.7, cy * 32 + 0.7, 30.6, 30.6);
@@ -151,18 +154,31 @@ export function renderFloor(level: LevelDef, scale: number): HTMLCanvasElement {
   const P = COUNTRY[level.country];
   const at = (tx: number, ty: number) => (ty < 0 || ty >= rows || tx < 0 || tx >= cols ? ' ' : level.grid[ty][tx] ?? ' ');
   const isWall = (tx: number, ty: number) => at(tx, ty) === '#';
-  const kindOf = (ch: string): FloorKind => (ch === ',' ? level.floors[','] ?? level.floors['.'] : ch === '_' ? level.floors['_'] ?? level.floors['.'] : level.floors['.']);
+  const kindOf = (ch: string): FloorKind => (ch === ',' || ch === '_' || ch === '~' ? level.floors[ch] ?? level.floors['.'] : level.floors['.']);
+  const isFloorCh = (q: string) => q === '.' || q === ',' || q === '_' || q === '~';
+  const open = (tx: number, ty: number) => { const q = at(tx, ty); return q !== '#' && q !== ' '; };
+  /** Floor kind under any walkable tile (doors and stairs borrow a neighbour's). */
+  const kindAt = (tx: number, ty: number): FloorKind | null => {
+    const ch = at(tx, ty);
+    if (ch === '#' || ch === ' ') return null;
+    if (isFloorCh(ch)) return kindOf(ch);
+    const n = [at(tx, ty + 1), at(tx + 1, ty), at(tx, ty - 1), at(tx - 1, ty)].find(isFloorCh);
+    return kindOf(n ?? '.');
+  };
+  const stairs: Array<[number, number, boolean]> = [];
 
   for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
     const ch = at(tx, ty);
     if (ch === ' ') continue;
     if (ch === '#') { g.fillStyle = P.cap; g.fillRect(tx * T, ty * T, T, T); continue; }
-    let k: FloorKind;
-    if (ch === 'D') {
-      // a doorway takes the floor of the room below/right of it, else default
-      const n = [at(tx, ty + 1), at(tx + 1, ty), at(tx, ty - 1), at(tx - 1, ty)].find((q) => q === '.' || q === ',' || q === '_');
-      k = kindOf(n ?? '.');
-    } else k = kindOf(ch);
+    const k = kindAt(tx, ty)!;
+    if (ch === 'S') {
+      // run direction: towards the rooms it joins (ignoring neighbouring stair tiles)
+      const room = (x: number, y: number) => open(x, y) && at(x, y) !== 'S';
+      const ns = +room(tx, ty - 1) + +room(tx, ty + 1), ew = +room(tx - 1, ty) + +room(tx + 1, ty);
+      const sideS = at(tx - 1, ty) === 'S' || at(tx + 1, ty) === 'S', vertS = at(tx, ty - 1) === 'S' || at(tx, ty + 1) === 'S';
+      stairs.push([tx, ty, ns > ew ? true : ew > ns ? false : vertS ? true : sideS ? !ew : true]);
+    }
     g.save();
     g.beginPath(); g.rect(tx * T, ty * T, T, T); g.clip();
     tileFloor(g, k, P, tx, ty, level.country);
@@ -173,10 +189,24 @@ export function renderFloor(level: LevelDef, scale: number): HTMLCanvasElement {
   g.strokeStyle = dark(P.woodD, 0.45); g.lineWidth = 2;
   for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
     const a = at(tx, ty);
-    if (a === '#' || a === ' ' || a === 'D') continue;
+    if (a === '#' || a === ' ' || a === 'D' || a === 'S') continue;
     const r = at(tx + 1, ty), d = at(tx, ty + 1);
-    if (r !== a && r !== '#' && r !== ' ' && r !== 'D') { g.beginPath(); g.moveTo((tx + 1) * T, ty * T); g.lineTo((tx + 1) * T, (ty + 1) * T); g.stroke(); }
-    if (d !== a && d !== '#' && d !== ' ' && d !== 'D') { g.beginPath(); g.moveTo(tx * T, (ty + 1) * T); g.lineTo((tx + 1) * T, (ty + 1) * T); g.stroke(); }
+    if (r !== a && r !== '#' && r !== ' ' && r !== 'D' && r !== 'S') { g.beginPath(); g.moveTo((tx + 1) * T, ty * T); g.lineTo((tx + 1) * T, (ty + 1) * T); g.stroke(); }
+    if (d !== a && d !== '#' && d !== ' ' && d !== 'D' && d !== 'S') { g.beginPath(); g.moveTo(tx * T, (ty + 1) * T); g.lineTo((tx + 1) * T, (ty + 1) * T); g.stroke(); }
+  }
+
+  // stairs, raised-floor step edges, edges of outdoor floors
+  for (const [tx, ty, v] of stairs) stairTile(g, P, tx, ty, v, level.country);
+  const RAISED: Partial<Record<FloorKind, boolean>> = { wood: true, tatami: true, plank: true, carpet: true };
+  const SIDES: Array<['n' | 'e' | 's' | 'w', number, number]> = [['n', 0, -1], ['e', 1, 0], ['s', 0, 1], ['w', -1, 0]];
+  for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
+    const k = kindAt(tx, ty);
+    if (!k || at(tx, ty) === 'S') continue;
+    for (const [side, dx, dy] of SIDES) {
+      const nk = kindAt(tx + dx, ty + dy);
+      if (k === 'earth' && nk && RAISED[nk] && at(tx + dx, ty + dy) !== 'S') stepEdge(g, tx, ty, side);
+      if (OUTDOOR[k] && at(tx + dx, ty + dy) === ' ') outdoorEdge(g, k, P, tx, ty, side, level.country);
+    }
   }
 
   // rugs

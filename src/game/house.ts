@@ -1,18 +1,17 @@
 // Static geometry of a house: tiles, colliders, rooms, line of sight.
-import { TILE, type FurnitureDef, type LevelDef } from '../types';
+import { ENTRY, FURNITURE_HEIGHT, TILE, type EntryStyle, type FurnitureDef, type LevelDef } from '../types';
 
-export const FREE = 0, WALL = 1, SOLID = 2, LOW = 3;
+export const FREE = 0, WALL = 1, SOLID = 2, LOW = 3, PLAT = 4;
+/** Bits for collide(): what the body passes over. */
+export const OVER_LOW = 1, OVER_PLAT = 2;
 
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
-export interface Collider extends Rect { low: boolean }
+export interface Collider extends Rect { height: 'low' | 'platform' | 'tall'; f: FurnitureDef; /** Whole footprint (the collider itself is a little smaller). */ full: Rect }
 export interface Pt { x: number; y: number }
 
-const LOW_KINDS = new Set(['coffeetable', 'toybox']);
-const DECOR = new Set(['rug', 'dogbed']);
-/** Tall pieces also block a dog's view, so Santa can hide behind them. */
-const TALL = new Set(['bookshelf', 'cabinet']);
-export const isDecor = (f: FurnitureDef) => DECOR.has(f.kind);
-export const isLow = (f: FurnitureDef) => LOW_KINDS.has(f.kind);
+export const isDecor = (f: FurnitureDef) => FURNITURE_HEIGHT[f.kind] === 'flat';
+export const isLow = (f: FurnitureDef) => FURNITURE_HEIGHT[f.kind] === 'low';
+const inside = (r: Rect, x: number, y: number, m = 0) => x > r.x0 - m && x < r.x1 + m && y > r.y0 - m && y < r.y1 + m;
 
 export const centre = (t: number) => (t + 0.5) * TILE;
 export const toTile = (v: number) => Math.floor(v / TILE);
@@ -34,6 +33,7 @@ export class House {
   readonly tree: Rect;
   readonly fireplace: Rect;
   readonly spawn: Pt;
+  readonly entry: EntryStyle;
   /** Tiles that can be walked to from the spawn. */
   readonly reachable: Array<[number, number]> = [];
 
@@ -54,16 +54,18 @@ export class House {
       if (f.kind === 'tree') tree = full;
       if (f.kind === 'fireplace') { fire = full; fireDef = f; }
       if (isDecor(f)) continue;
-      const low = isLow(f);
+      const height = FURNITURE_HEIGHT[f.kind] as Collider['height'];
       for (let y = f.ty; y < f.ty + f.h; y++) for (let x = f.tx; x < f.tx + f.w; x++) {
-        this.cells[y * this.w + x] = low ? LOW : SOLID;
-        if (TALL.has(f.kind)) this.opaque[y * this.w + x] = 1;
+        this.cells[y * this.w + x] = height === 'low' ? LOW : height === 'platform' ? PLAT : SOLID;
+        // Tall pieces also block a dog's view, so Santa can hide behind them.
+        if (height === 'tall') this.opaque[y * this.w + x] = 1;
       }
       const i = f.kind === 'fireplace' ? 0 : 6;
-      this.colliders.push({ x0: full.x0 + i, y0: full.y0 + i, x1: full.x1 - i, y1: full.y1 - i, low });
+      this.colliders.push({ x0: full.x0 + i, y0: full.y0 + i, x1: full.x1 - i, y1: full.y1 - i, height, f, full });
     }
     this.tree = tree ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
     this.fireplace = fire ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
+    this.entry = (Object.keys(ENTRY) as EntryStyle[]).find((k) => ENTRY[k] === (fireDef?.variant ?? 0)) ?? 'fireplace';
     this.spawn = this.findSpawn(fireDef);
     this.floodRooms();
     this.floodReachable();
@@ -89,7 +91,7 @@ export class House {
     const { w, h, room } = this;
     const open = (x: number, y: number) => {
       const c = this.level.grid[y]?.[x];
-      return c !== undefined && c !== '#' && c !== ' ' && c !== 'D';
+      return c !== undefined && c !== '#' && c !== ' ' && c !== 'D' && c !== 'S';
     };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (!open(x, y) || room[y * w + x] >= 0) continue;
@@ -130,15 +132,19 @@ export class House {
     return a === b || a < 0 || b < 0;
   }
 
+  /** Closest free tile, spreading over furniture but never through a wall. */
   nearestFree(tx: number, ty: number): [number, number] {
-    for (let r = 0; r < 8; r++) {
-      let best: [number, number] | null = null, bd = 1e9;
-      for (let y = ty - r; y <= ty + r; y++) for (let x = tx - r; x <= tx + r; x++) {
-        if (Math.max(Math.abs(x - tx), Math.abs(y - ty)) !== r || !this.isFree(x, y)) continue;
-        const d = (x - tx) ** 2 + (y - ty) ** 2;
-        if (d < bd) { bd = d; best = [x, y]; }
+    if (this.cell(tx, ty) === WALL) {
+      for (const [dx, dy] of DIRS4) if (this.isFree(tx + dx, ty + dy)) return [tx + dx, ty + dy];
+    }
+    const seen = new Set<number>([ty * this.w + tx]), q: Array<[number, number]> = [[tx, ty]];
+    for (let i = 0; i < q.length; i++) {
+      const [x, y] = q[i];
+      if (this.isFree(x, y)) return [x, y];
+      for (const [dx, dy] of DIRS4) {
+        const nx = x + dx, ny = y + dy, k = ny * this.w + nx;
+        if (this.cell(nx, ny) !== WALL && !seen.has(k)) { seen.add(k); q.push([nx, ny]); }
       }
-      if (best) return best;
     }
     return [tx, ty];
   }
@@ -164,14 +170,14 @@ export class House {
   }
 
   /** Pushes a circle out of everything solid. Returns true when it touched. */
-  collide(p: Pt, r: number, passLow: boolean): boolean {
+  collide(p: Pt, r: number, over = 0): boolean {
     let hit = false;
     for (let it = 0; it < 3; it++) {
       let any = false;
       for (const c of this.colliders) {
-        if (c.low && passLow) continue;
+        if (skip(c, over)) continue;
         // Landing on a low table slides him off instead of snapping.
-        if (push(p, r, c, c.low ? 5 : 1e9)) any = true;
+        if (push(p, r, c, c.height === 'tall' ? 1e9 : 5)) any = true;
       }
       const x0 = toTile(p.x - r), x1 = toTile(p.x + r), y0 = toTile(p.y - r), y1 = toTile(p.y + r);
       for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
@@ -185,8 +191,8 @@ export class House {
     return hit;
   }
 
-  circleFree(x: number, y: number, r: number, passLow = false): boolean {
-    for (const c of this.colliders) if (!(c.low && passLow) && rectDist(c, x, y) < r) return false;
+  circleFree(x: number, y: number, r: number, over = 0): boolean {
+    for (const c of this.colliders) if (!skip(c, over) && rectDist(c, x, y) < r) return false;
     for (let ty = toTile(y - r); ty <= toTile(y + r); ty++) for (let tx = toTile(x - r); tx <= toTile(x + r); tx++) {
       if (this.cell(tx, ty) !== WALL) continue;
       tmp.x0 = tx * TILE; tmp.y0 = ty * TILE; tmp.x1 = tmp.x0 + TILE; tmp.y1 = tmp.y0 + TILE;
@@ -197,12 +203,36 @@ export class House {
 
   /** The low piece under a point, if any (used for jumps and draw order). */
   lowAt(x: number, y: number, r: number): Collider | null {
-    for (const c of this.colliders) if (c.low && rectDist(c, x, y) < r) return c;
+    for (const c of this.colliders) if (c.height === 'low' && rectDist(c, x, y) < r) return c;
+    return null;
+  }
+  /** The platform under a point. */
+  platAt(x: number, y: number, margin = 0): Collider | null {
+    for (const c of this.colliders) if (c.height === 'platform' && inside(c.full, x, y, margin)) return c;
+    return null;
+  }
+  /** First platform a jump in direction (nx, ny) meets; `not` = the one he stands on. */
+  platAhead(x: number, y: number, nx: number, ny: number, max: number, not: Collider | null): { c: Collider; d: number } | null {
+    for (let d = 4; d <= max; d += 4) {
+      const px = x + nx * d, py = y + ny * d, cell = this.cell(toTile(px), toTile(py));
+      if (cell === WALL || cell === SOLID) return null;
+      const c = this.platAt(px, py);
+      if (c && c !== not) return { c, d };
+    }
+    return null;
+  }
+  /** Closest place with room to stand, not through a wall. */
+  freeSpot(x: number, y: number, r: number): Pt | null {
+    for (let q = 6; q <= 110; q += 8) for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2, px = x + Math.cos(a) * q, py = y + Math.sin(a) * q;
+      if (this.circleFree(px, py, r) && this.lineOfSight(x, y, px, py)) return { x: px, y: py };
+    }
     return null;
   }
 }
 
 export const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+const skip = (c: Collider, over: number) => (c.height === 'low' && (over & OVER_LOW) !== 0) || (c.height === 'platform' && (over & OVER_PLAT) !== 0);
 const tmp: Rect = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
 function push(p: Pt, r: number, c: Rect, cap: number): boolean {

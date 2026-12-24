@@ -103,6 +103,15 @@ function face(g: Ctx, country: CountryId, P: CountryPal, variant: number) {
       for (let x = 8; x < T; x += 16) { g.beginPath(); g.moveTo(x, fy + 6.5); g.bezierCurveTo(x - 5, fy + 3, x - 2.5, fy + 0.5, x, fy + 3); g.bezierCurveTo(x + 2.5, fy + 0.5, x + 5, fy + 3, x, fy + 6.5); g.fill(); }
       break;
     case 'japan':
+      if (variant === 3) { // fusuma: two plain sliding panels with a painted hill line and round pulls
+        g.fillStyle = '#efe6cc'; g.fillRect(0, fy, T, fh);
+        g.fillStyle = 'rgba(90,120,110,0.28)'; g.beginPath(); g.moveTo(0, fy + 34); g.quadraticCurveTo(14, fy + 18, 30, fy + 30); g.quadraticCurveTo(46, fy + 20, T, fy + 32); g.lineTo(T, fy + fh); g.lineTo(0, fy + fh); g.fill();
+        g.fillStyle = 'rgba(200,170,90,0.35)'; for (const [x, y] of [[10, 9], [22, 13], [44, 8], [54, 14]]) g.fillRect(x, fy + y, 7, 2);
+        g.fillStyle = '#2a1a16'; g.fillRect(0, fy, 2, fh); g.fillRect(T - 2, fy, 2, fh); g.fillRect(31, fy, 2.4, fh);
+        for (const x of [26, 38]) { g.beginPath(); g.arc(x, fy + 26, 2.6, 0, 7); g.fillStyle = '#2a1a16'; g.fill(); }
+        g.fillStyle = P.wainscot; g.fillRect(0, fy, T, 4); g.fillRect(0, fy + fh - 5, T, 5);
+        break;
+      }
       g.strokeStyle = P.wainscot; g.lineWidth = 2;
       for (let x = 0; x <= T; x += 16) { g.beginPath(); g.moveTo(x, fy); g.lineTo(x, fy + fh); g.stroke(); }
       for (const y of [fy + 11, fy + 23, fy + 35]) { g.beginPath(); g.moveTo(0, y); g.lineTo(T, y); g.stroke(); }
@@ -153,6 +162,8 @@ export function drawWall(ctx: Ctx, country: CountryId, tx: number, ty: number, n
   if (!nb.s && nb.e && nb.w) {
     const m = ((tx % 4) + 4) % 4;
     variant = m === 1 ? 1 : m === 3 && (tx + ty) % 2 === 0 ? 2 : 0;
+    // Japan: paper partitions, shoji lattice alternating with fusuma panels; few round windows
+    if (country === 'japan') variant = m === 1 && ty % 3 === 0 ? 1 : m === 3 && (tx + ty) % 2 === 0 ? 2 : (Math.floor(tx / 2) + ty) % 2 === 0 ? 3 : 0;
   }
   blit(ctx, wallSprite(country, mask, variant), -3, -WALL_H - 3);
 }

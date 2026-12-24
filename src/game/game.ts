@@ -1,5 +1,5 @@
 // The flow: title -> rooftop -> house -> rooftop ... -> end screen.
-import { COUNTRY_ORDER, type BreedId, type ClothingId, type LevelDef, type MusicId } from '../types';
+import { COUNTRY_ORDER, ENTRY, type BreedId, type ClothingId, type CountryId, type EntryStyle, type LevelDef, type MusicId } from '../types';
 import { audio } from '../audio';
 import { LEVELS } from '../levels';
 import { Bot } from './bot';
@@ -9,13 +9,13 @@ import { Hints } from './hints';
 import type { Controls, Input } from './input';
 import { Renderer, type Screen } from './render';
 import { fullWardrobe } from './santa';
-import { drawCountryDone, drawEnd, drawPause, drawRoof, drawTitle } from './screens';
+import { drawCountryDone, drawEnd, drawMap, drawPause, drawRoof, drawTitle } from './screens';
 import type { Ui } from './ui';
 import { clamp, damp, smooth } from './util';
 import { CLIMB_TIME, DROP_TIME, LOST_TIME, World } from './world';
 
-type Mode = 'title' | 'roof-out' | 'roof-in' | 'country' | 'house' | 'gameover' | 'win';
-export interface Flags { level: string | null; debug: boolean; god: boolean; bot: boolean; speed: number }
+type Mode = 'title' | 'roof-out' | 'roof-in' | 'country' | 'map' | 'house' | 'gameover' | 'win';
+export interface Flags { level: string | null; debug: boolean; god: boolean; bot: boolean; skill: number; speed: number }
 
 const LEVEL_LIST = [...LEVELS].sort((a, b) => COUNTRY_ORDER.indexOf(a.country) - COUNTRY_ORDER.indexOf(b.country) || a.house - b.house);
 
@@ -37,6 +37,8 @@ export class Game {
   private jumpPending = false;
   private roofP = 0;
   private leaving = false;
+  private from: CountryId = 'usa';
+  private whooshed = false;
   private seen = new Set<BreedId>();
   private newBreed: BreedId | null = null;
   private intensity = 0;
@@ -53,6 +55,10 @@ export class Game {
   }
 
   get level(): LevelDef { return LEVEL_LIST[this.index]; }
+  private get entry(): EntryStyle {
+    const v = this.level.furniture.find((f) => f.kind === 'fireplace')?.variant ?? 0;
+    return (Object.keys(ENTRY) as EntryStyle[]).find((k) => ENTRY[k] === v) ?? 'fireplace';
+  }
 
   // ------------------------------------------------------------- Flow ----
 
@@ -70,6 +76,7 @@ export class Game {
       for (const d of this.level.dogs) this.seen.add(d.breed);
       audio.play('sleigh_bells', { volume: 0.7 });
     }
+    if (m === 'map') { this.world = null; this.whooshed = false; this.play('rooftop'); audio.play('sleigh_bells'); void audio.preload(this.level.country); }
     if (m === 'country') audio.play('country_done');
     if (m === 'gameover') this.play('menu');
     if (m === 'win') { this.play('win'); audio.play('win_fanfare'); audio.play('santa_hoho'); }
@@ -81,16 +88,20 @@ export class Game {
     this.total = 0; this.index = 0; this.wearing = fullWardrobe(); this.seen.clear();
     const i = LEVEL_LIST.findIndex((l) => l.id === this.flags.level);
     if (i > 0) this.index = i;
-    this.go('roof-in');
+    this.fly(this.level.country);
   }
+
+  /** World map on the way to the current level's country. */
+  private fly(from: CountryId) { this.from = from; this.go('map'); }
+  private get mapTime() { return this.from === this.level.country ? 2.4 : 4.2; }
 
   private startHouse() {
     const L = this.level;
     void audio.preload(L.country);
     this.world = new World(L, { wearing: this.wearing, god: this.flags.god, onGift: () => { this.total++; } });
     this.view = new Renderer(this.world, this.ctx, this.screen);
-    this.hints = L.id === 'usa-1' ? new Hints(() => this.input.touched || matchMedia('(pointer: coarse)').matches) : null;
-    this.bot = this.flags.bot ? new Bot() : null;
+    this.hints = L.country === 'usa' ? new Hints(() => this.input.touched || matchMedia('(pointer: coarse)').matches, L.house === 1) : null;
+    this.bot = this.flags.bot ? new Bot(this.flags.skill) : null;
     this.hint = null;
     this.go('house');
     this.play(L.country);
@@ -114,8 +125,9 @@ export class Game {
     }
     if (id === 'play' || id === 'again') this.newRun();
     else if (id === 'next') {
-      if (this.index + 1 < LEVEL_LIST.length) { this.index++; this.go('roof-in'); } else this.go('win');
-    } else if (m === 'roof-in' && this.t > 0.35) this.leaving = true;
+      if (this.index + 1 < LEVEL_LIST.length) { const from = this.level.country; this.index++; this.fly(from); } else this.go('win');
+    } else if (m === 'map') { if (this.t > 0.35) this.go('roof-in'); }
+    else if (m === 'roof-in' && this.t > 0.35) this.leaving = true;
     else if (m === 'roof-out' && this.t > 0.35) this.t = Math.max(this.t, 1.9);
   }
 
@@ -152,6 +164,9 @@ export class Game {
     else if (this.mode === 'roof-out') {
       this.roofP = 1 - smooth(this.t / 1.1);
       if (this.t > 2) this.afterRoofOut();
+    } else if (this.mode === 'map') {
+      if (!this.whooshed && this.t > 0.7) { this.whooshed = true; audio.play('whoosh', { volume: 0.7 }); }
+      if (this.t > this.mapTime || this.flags.bot) this.go('roof-in');
     } else if (this.mode === 'roof-in') {
       if (this.t > 3.6 || this.flags.bot) this.leaving = true;
       if (this.leaving) this.roofP += dt / 0.8;
@@ -189,12 +204,17 @@ export class Game {
     switch (this.mode) {
       case 'title': drawTitle(ui, s, this.time, ins, audio.isMuted()); break;
       case 'roof-out': case 'roof-in':
-        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, newBreed: this.newBreed, wearing: this.wearing, placed: this.level.gifts }, this.time, ins);
+        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, newBreed: this.newBreed, wearing: this.wearing, placed: this.level.gifts, entry: this.entry }, this.time, ins);
         if (this.roofP > 0.8 && this.mode === 'roof-in') ui.dim(s.w, s.h, (this.roofP - 0.8) * 5);
         break;
       case 'country': {
         const next = LEVEL_LIST[this.index + 1];
-        drawCountryDone(ui, s, this.level.country, this.total, next ? next.country : null, this.time, this.wearing);
+        drawCountryDone(ui, s, this.level.country, this.total, next ? next.country : null, this.time, this.wearing, this.entry);
+        break;
+      }
+      case 'map': {
+        const to = this.level.country;
+        drawMap(ui, s, this.from, to, smooth((this.t - 0.5) / (this.mapTime - 1.1)), COUNTRY_ORDER.slice(0, COUNTRY_ORDER.indexOf(to)), this.time, ins);
         break;
       }
       case 'gameover': case 'win': drawEnd(ui, s, this.mode === 'win', this.total, this.t, this.wearing, ins); break;

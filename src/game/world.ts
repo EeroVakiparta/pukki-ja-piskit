@@ -1,9 +1,10 @@
 // One house being played: everything that moves, and the rules that tie it together.
-import { TILE, type ClothingId, type LevelDef, type PickupKind, type SfxId } from '../types';
+import { PLATFORM_Z, TILE, type ClothingId, type LevelDef, type PickupKind, type SfxId } from '../types';
 import { audio } from '../audio';
 import { SANTA } from './config';
 import { Dog } from './dog';
 import { updateDogs } from './dogs';
+import { ENTRY_INFO, type EntryInfo } from './entry';
 import { Fx } from './fx';
 import { House, centre, rectDist } from './house';
 import type { Controls } from './input';
@@ -26,12 +27,15 @@ export class World {
   readonly gifts: PlacedGift[] = [];
   readonly fx = new Fx();
   readonly god: boolean;
+  readonly entry: EntryInfo;
   phase: Phase = 'drop';
   phaseT = 0;
   time = 0;
   noise = 0;
   placed = 0; placeP = 0; placing = false; atTree = false;
   attackers = 0;
+  /** Seconds Santa has been standing on furniture (drains when he leaves). */
+  perchT = 0; mounts = 0;
   bites = 0; latches = 0; shakes = 0;
   lastLost: { id: ClothingId; t: number } | null = null;
   message: { text: string; t: number } | null = null;
@@ -42,11 +46,12 @@ export class World {
   constructor(readonly level: LevelDef, o: WorldOpts = {}) {
     this.house = new House(level);
     this.god = !!o.god;
+    this.entry = ENTRY_INFO[this.house.entry];
     this.onGift = o.onGift ?? (() => {});
     this.santa = makeSanta(this.house.spawn.x, this.house.spawn.y, o.wearing ?? fullWardrobe());
     this.dogs = level.dogs.map((d, i) => new Dog(d, i));
     this.pickups = level.pickups.map((p) => ({ kind: p.kind, x: centre(p.tx), y: centre(p.ty), taken: false }));
-    audio.play('chimney_down');
+    this.jingle(this.entry.inSfx);
   }
 
   get giftsLeft() { return this.level.gifts - this.placed; }
@@ -54,6 +59,9 @@ export class World {
   get hunters() { return this.dogs.filter((d) => d.hunting).length; }
 
   later(t: number, fn: () => void) { this.timers.push({ t, fn }); }
+  private jingle(list: EntryInfo['inSfx']) {
+    for (const [t, id, volume] of list) { if (t) this.later(t, () => audio.play(id, { volume })); else audio.play(id, { volume }); }
+  }
   say(text: string) { this.message = { text, t: 0 }; }
 
   /** Sound with distance fade and stereo; `gap` = minimum seconds between plays. */
@@ -83,10 +91,16 @@ export class World {
         s.animT += dt;
         const k = clamp(this.phaseT / DROP_TIME, 0, 1), f = this.house.fireplace, sp = this.house.spawn;
         const cx = (f.x0 + f.x1) / 2;
-        // Falls down the flue, then hops out on to the floor.
-        if (k < 0.45) { setAnim(s, 'climb'); s.x = cx; s.y = f.y1 + 1; s.z = 120 * (1 - (k / 0.45) ** 2); }
+        if (this.entry.move === 'walk') {
+          setAnim(s, 'walk'); s.away = false; s.vy = 90;
+          s.x = lerp(cx, sp.x, k); s.y = lerp(f.y1 - 6, sp.y, k);
+          if (k >= 1) { s.vy = 0; this.enter('play'); setAnim(s, 'idle'); }
+          break;
+        }
+        // Comes down the flue, rope or ladder, then hops out on to the floor.
+        if (k < 0.45) { setAnim(s, 'climb'); s.x = cx; s.y = f.y1 + 1; s.z = 120 * (1 - (k / 0.45) ** (this.entry.move === 'climb' ? 1 : 2)); }
         else {
-          if (s.anim === 'climb') { setAnim(s, 'jump'); this.fx.soot(cx, f.y1 + 4); this.fx.shake = 0.35; this.sfx('santa_land', cx, f.y1); }
+          if (s.anim === 'climb') { setAnim(s, 'jump'); if (this.entry.soot) { this.fx.soot(cx, f.y1 + 4); this.fx.shake = 0.35; } this.sfx('santa_land', cx, f.y1); }
           const q = (k - 0.45) / 0.55;
           s.x = lerp(cx, sp.x, q); s.y = lerp(f.y1 + 1, sp.y, q); s.z = 4 * 30 * q * (1 - q);
         }
@@ -105,14 +119,15 @@ export class World {
         const f = this.house.fireplace, k = clamp(this.phaseT / CLIMB_TIME, 0, 1);
         s.x = lerp(s.x, (f.x0 + f.x1) / 2, 1 - Math.exp(-12 * dt));
         s.y = lerp(s.y, f.y1 + 1, 1 - Math.exp(-12 * dt));
-        s.z = 190 * smooth((k - 0.2) / 0.8) ** 1.4;
-        if (Math.random() < dt * 14) this.fx.soot(s.x, s.y, 1);
+        if (this.entry.move === 'walk') { setAnim(s, 'walk'); s.vy = -120; s.y = f.y1 + 1 - 40 * k; }
+        else s.z = 190 * smooth((k - 0.2) / 0.8) ** 1.4;
+        if (this.entry.soot && Math.random() < dt * 14) this.fx.soot(s.x, s.y, 1);
         updateDogs(this, dt);
         if (k >= 1) this.enter('done');
         break;
       }
       case 'lost':
-        s.animT += dt; s.vx = s.vy = 0; s.z = Math.max(0, s.z - 200 * dt);
+        s.animT += dt; s.vx = s.vy = 0; s.z = Math.max(s.on ? PLATFORM_Z : 0, s.z - 200 * dt);
         updateDogs(this, dt);
         break;
     }
@@ -123,7 +138,7 @@ export class World {
   private updatePickups() {
     const s = this.santa;
     for (const p of this.pickups) {
-      if (p.taken || Math.hypot(p.x - s.x, p.y - s.y) > SANTA.r + 20) continue;
+      if (p.taken || s.on || Math.hypot(p.x - s.x, p.y - s.y) > SANTA.r + 20) continue;
       if (p.kind === 'cookie') {
         p.taken = true; s.boost = SANTA.boostTime;
         this.fx.sparkle(p.x, p.y, 14); this.fx.word('Yum! Speed!', p.x, p.y - 70, '#ffe082', 26);
@@ -151,13 +166,13 @@ export class World {
     if (this.giftsLeft <= 0) {
       s.cheerT = 0.9;
       this.later(0.45, () => this.sfx(Math.random() < 0.5 ? 'santa_hoho' : 'santa_cheer', s.x, s.y));
-      this.say('All done! Back to the chimney!');
+      this.say(`All done! ${this.entry.back}`);
     }
   }
 
   private checkExit() {
     const s = this.santa;
-    if (s.airT >= 0 || rectDist(this.house.fireplace, s.x, s.y) > SANTA.r + 7) return;
+    if (s.airT >= 0 || s.on || rectDist(this.house.fireplace, s.x, s.y) > SANTA.r + 7) return;
     // Only from the front, the side the fire is on.
     if (s.y < this.house.fireplace.y1) return;
     if (!this.exitOpen) { if (this.time > 5 && !this.message) this.say('Gifts first!'); return; }
@@ -165,7 +180,7 @@ export class World {
     s.vx = s.vy = 0; s.facing = 1; s.away = true;
     setAnim(s, 'climb');
     this.enter('climb');
-    audio.play('chimney_up');
+    this.jingle(this.entry.outSfx);
   }
 
   lose() {
@@ -182,10 +197,10 @@ export class World {
     return {
       level: this.level.id, phase: this.phase, time: +this.time.toFixed(2),
       x: Math.round(s.x), y: Math.round(s.y), tx: Math.floor(s.x / TILE), ty: Math.floor(s.y / TILE), z: Math.round(s.z),
-      wearing: wornList(s.wearing), latched: s.latched.length, boost: +s.boost.toFixed(1), inv: +s.inv.toFixed(2),
+      wearing: wornList(s.wearing), latched: s.latched.length, on: s.on ? s.on.f.kind : null, perchT: +this.perchT.toFixed(2), mounts: this.mounts, boost: +s.boost.toFixed(1), inv: +s.inv.toFixed(2),
       giftsPlaced: this.placed, giftsLeft: this.giftsLeft, exitOpen: this.exitOpen,
       bites: this.bites, latches: this.latches, shakes: this.shakes,
-      dogs: this.dogs.map((d) => ({ breed: d.def.breed, state: d.state, x: Math.round(d.x), y: Math.round(d.y), aware: +d.aware.toFixed(2) })),
+      dogs: this.dogs.map((d) => ({ breed: d.def.breed, state: d.state, up: d.up, x: Math.round(d.x), y: Math.round(d.y), aware: +d.aware.toFixed(2) })),
     };
   }
 }

@@ -1,11 +1,9 @@
 // Checks every house for mistakes. Runs in dev (console warnings), at
 // ?validate in the browser, and with `node src/levels/validate-cli.mjs`.
-import { CLOTHING, type FurnitureKind, type LevelDef } from '../types';
-import { FOOTPRINT } from './helpers';
+import { CLOTHING, ENTRY, FURNITURE_HEIGHT, type LevelDef } from '../types';
+import { ALT_FOOTPRINT, FOOTPRINT } from './helpers';
 
 export interface Problem { level: string; severity: 'error' | 'warning'; text: string }
-
-const DECOR: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>(['rug', 'dogbed']);
 
 export function validateLevel(L: LevelDef): Problem[] {
   const out: Problem[] = [];
@@ -21,15 +19,19 @@ export function validateLevel(L: LevelDef): Problem[] {
   if (w < 9) warn(`only ${w} tiles wide; the screen shows 9`);
 
   const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? ' ' : L.grid[y][x]);
-  const floor = (x: number, y: number) => '.,_D'.includes(at(x, y)) && at(x, y) !== ' ';
+  const floor = (x: number, y: number) => '.,_~DS'.includes(at(x, y)) && at(x, y) !== ' ';
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = at(x, y);
-    if (!'#.,_D '.includes(c)) err(`unknown tile "${c}" at ${x},${y}`);
-    if ((c === ',' || c === '_') && !L.floors[c]) err(`tile "${c}" used but floors["${c}"] is not set`);
+    if (!'#.,_~DS '.includes(c)) err(`unknown tile "${c}" at ${x},${y}`);
+    if ((c === ',' || c === '_' || c === '~') && !L.floors[c]) err(`tile "${c}" used but floors["${c}"] is not set`);
     if (floor(x, y)) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(x + dx, y + dy) === ' ') err(`house is open to the outside at ${x},${y}`);
     if (c === 'D') {
       const ew = at(x - 1, y) === '#' && at(x + 1, y) === '#', ns = at(x, y - 1) === '#' && at(x, y + 1) === '#';
       if (ew === ns) err(`doorway at ${x},${y} needs walls on two opposite sides`);
+    }
+    if (c === 'S') {
+      const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => floor(x + dx, y + dy)).length;
+      if (n < 2) err(`stairs at ${x},${y} lead nowhere`);
     }
   }
 
@@ -39,12 +41,12 @@ export function validateLevel(L: LevelDef): Problem[] {
     const name = `${f.kind} at ${f.tx},${f.ty}`;
     if (f.kind !== 'rug') {
       const [fw, fh] = FOOTPRINT[f.kind];
-      if (f.w !== fw || f.h !== fh) err(`${name} is ${f.w}x${f.h}, expected ${fw}x${fh}`);
+      if ((f.w !== fw || f.h !== fh) && !ALT_FOOTPRINT[f.kind]?.some(([aw, ah]) => aw === f.w && ah === f.h)) err(`${name} is ${f.w}x${f.h}, expected ${fw}x${fh}`);
     }
     for (let y = f.ty; y < f.ty + f.h; y++) for (let x = f.tx; x < f.tx + f.w; x++) {
       if (!floor(x, y)) { err(`${name} is not on the floor at ${x},${y}`); continue; }
-      if (DECOR.has(f.kind)) continue;
-      if (at(x, y) === 'D') err(`${name} blocks the doorway ${x},${y}`);
+      if (FURNITURE_HEIGHT[f.kind] === 'flat') continue;
+      if (at(x, y) === 'D' || at(x, y) === 'S') err(`${name} blocks the ${at(x, y) === 'D' ? 'doorway' : 'stairs'} ${x},${y}`);
       const k = `${x},${y}`, o = used.get(k);
       if (o) err(`${name} overlaps ${o}`);
       used.set(k, name);
@@ -55,7 +57,13 @@ export function validateLevel(L: LevelDef): Problem[] {
   if (fires.length !== 1) err(`needs exactly one fireplace, has ${fires.length}`);
   if (trees.length !== 1 || fires.length !== 1) return out;
 
-  // Walking from the fireplace (low furniture counts as blocked, no jump needed)
+  if (fires[0].variant !== undefined && !Object.values(ENTRY).some((v) => v === fires[0].variant)) err(`fireplace variant ${fires[0].variant} is not in ENTRY`);
+  for (const l of L.labels ?? []) {
+    if (!floor(l.tx, l.ty)) warn(`label "${l.text}" at ${l.tx},${l.ty} is not on the floor`);
+    else if (at(l.tx, l.ty + 1) === '#') warn(`label "${l.text}" at ${l.tx},${l.ty} hides behind the wall below it`);
+  }
+
+  // Walking from the fireplace (low furniture and platforms counts as blocked, no jump needed)
   const free = (x: number, y: number) => floor(x, y) && !used.has(`${x},${y}`);
   const F = fires[0], T = trees[0];
   const fronts = [F.tx, F.tx + 1].filter((x) => free(x, F.ty + F.h));

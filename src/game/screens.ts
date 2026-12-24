@@ -1,7 +1,8 @@
 // Title, rooftop cards, country cards, pause and end screens (CSS pixels).
-import type { BreedId, ClothingId, CountryId, LevelDef } from '../types';
+import type { BreedId, ClothingId, CountryId, EntryStyle, LevelDef } from '../types';
 import { art } from '../art';
 import { BREEDS, TOTAL_HOUSES } from './config';
+import { ENTRY_INFO } from './entry';
 import { drawBadge, drawClothes, houseNumber, type Insets } from './hud';
 import type { Screen } from './render';
 import { CREAM, GREEN, INK, RED, type Ui } from './ui';
@@ -45,11 +46,12 @@ export interface RoofView {
   newBreed: BreedId | null;
   wearing: Record<ClothingId, boolean>;
   placed: number;
+  entry: EntryStyle;
 }
 
 export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Insets) {
   const { level: L } = v, c = ui.ctx;
-  art.drawScene(c, 'rooftop', s.w, s.h, time, { country: L.country, p: v.p, wearing: v.wearing });
+  art.drawScene(c, 'rooftop', s.w, s.h, time, { country: L.country, p: v.p, wearing: v.wearing, entry: v.entry });
   const w = Math.min(s.w - 32, 360), x = (s.w - w) / 2;
   const slide = (1 - smooth(v.t / 0.3)) * -60, y = ins.top + 22 + slide;
   if (v.stage === 'out') {
@@ -72,7 +74,7 @@ export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Inse
   }
   ui.round(s.w / 2 - 121, y + h + 10, 242, 40, 20, 'rgba(255,246,227,0.85)', INK, 2.5);
   drawClothes(ui, s, v.wearing, s.w / 2, y + h + 13, 34);
-  if (v.t > 0.6 && v.p <= 0) ui.text('Tap to drop in', s.w / 2, s.h - ins.bottom - 60, 22);
+  if (v.t > 0.6 && v.p <= 0) ui.text(ENTRY_INFO[v.entry].go, s.w / 2, s.h - ins.bottom - 60, 22);
 }
 
 function drawDogRow(ui: Ui, breeds: BreedId[], count: number, cx: number, y: number, w: number, t: number) {
@@ -85,8 +87,8 @@ function drawDogRow(ui: Ui, breeds: BreedId[], count: number, cx: number, y: num
   ui.text(count === 1 ? '1 dog' : `${count} dogs`, x0 + step * breeds.length, y - 14, 17, { color: INK, stroke: null });
 }
 
-export function drawCountryDone(ui: Ui, s: Screen, country: CountryId, total: number, next: CountryId | null, t: number, wearing: Record<ClothingId, boolean>) {
-  art.drawScene(ui.ctx, 'rooftop', s.w, s.h, t, { country, p: 0, wearing });
+export function drawCountryDone(ui: Ui, s: Screen, country: CountryId, total: number, next: CountryId | null, t: number, wearing: Record<ClothingId, boolean>, entry: EntryStyle) {
+  art.drawScene(ui.ctx, 'rooftop', s.w, s.h, t, { country, p: 0, wearing, entry });
   ui.dim(s.w, s.h, 0.25);
   const w = Math.min(s.w - 32, 350), h = 262, x = (s.w - w) / 2, y = Math.max(48, s.h * 0.09);
   ui.card(x, y, w, h);
@@ -95,6 +97,12 @@ export function drawCountryDone(ui: Ui, s: Screen, country: CountryId, total: nu
   ui.text(GOODBYE[country], s.w / 2, y + 108, 18, { color: '#7a5a48', stroke: null, max: w - 30 });
   ui.text(`${gifts(total)} delivered so far`, s.w / 2, y + 142, 19, { color: INK, stroke: null });
   ui.button('next', next ? `Fly to ${COUNTRY_NAME[next]}` : 'Fly home', s.w / 2, y + 204, Math.min(w - 40, 280), 58, GREEN, 22);
+}
+
+export function drawMap(ui: Ui, s: Screen, from: CountryId, to: CountryId, p: number, visited: CountryId[], t: number, ins: Insets) {
+  art.drawScene(ui.ctx, 'worldmap', s.w, s.h, t, { from, to, p, visited });
+  ui.text(from === to ? `First stop: ${COUNTRY_NAME[to]}` : `${COUNTRY_NAME[from]} to ${COUNTRY_NAME[to]}`, s.w / 2, s.h - ins.bottom - 92, 26, { max: s.w - 30 });
+  ui.text('Tap to skip', s.w / 2, s.h - ins.bottom - 54, 16);
 }
 
 export function drawEnd(ui: Ui, s: Screen, won: boolean, total: number, t: number, wearing: Record<ClothingId, boolean>, ins: Insets) {

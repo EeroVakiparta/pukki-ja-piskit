@@ -48,7 +48,7 @@ function layout() {
 layout();
 
 const game = new Game(ctx, new Ui(ctx), new Input(canvas), screen, ins, {
-  level: q.get('level'), debug: q.get('debug') === '1', god: q.get('god') === '1', bot: q.get('bot') === '1',
+  level: q.get('level'), debug: q.get('debug') === '1', god: q.get('god') === '1', bot: q.get('bot') === '1', skill: Math.min(1, Math.max(0, Number(q.get('skill') ?? 1))),
   speed: Math.min(8, Math.max(0.1, Number(q.get('speed')) || 1)),
 }, () => { if (screen.dpr > 1.25) { maxDpr = Math.max(1.25, screen.dpr * 0.75); layout(); game.resized(); } });
 

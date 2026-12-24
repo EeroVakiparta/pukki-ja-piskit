@@ -5,7 +5,7 @@ import { rand } from './util';
 
 export type DogState =
   | 'sleep' | 'idle' | 'alert' | 'chase' | 'windup' | 'lunge' | 'recover'
-  | 'latched' | 'tumble' | 'trophy' | 'fetch' | 'eat' | 'search' | 'return';
+  | 'scramble' | 'mount' | 'paws' | 'latched' | 'tumble' | 'trophy' | 'fetch' | 'eat' | 'search' | 'return';
 
 /** Plain data; the behaviour lives in dogs.ts. */
 export class Dog {
@@ -32,6 +32,8 @@ export class Dog {
   // Breed tricks
   burst = 0; rest = 0; bursts = 0; weave = rand(0, 6); howled = false;
   cookie = -1;
+  // Furniture: up = on top of a platform, leap = this lunge goes up there
+  up = false; leap = false; z0 = 0; hop = 0; siege: Pt | null = null; siegeT = 0;
   // Idle life
   way = 0; wait = rand(0.5, 2); look = this.dir;
   facing: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
@@ -48,8 +50,8 @@ export class Dog {
 
   set(s: DogState) { if (this.state !== s) { this.state = s; this.t = 0; } }
 
-  get hunting() { const s = this.state; return s === 'alert' || s === 'chase' || s === 'windup' || s === 'lunge' || s === 'recover' || s === 'latched'; }
-  get attacking() { return this.state === 'windup' || this.state === 'lunge'; }
+  get hunting() { const s = this.state; return s === 'alert' || s === 'chase' || s === 'windup' || s === 'lunge' || s === 'recover' || s === 'latched' || s === 'scramble' || s === 'mount' || s === 'paws'; }
+  get attacking() { return this.state === 'windup' || this.state === 'lunge' || this.state === 'paws'; }
 
   pose(): DogPose {
     const p: DogPose = { breed: this.def.breed, anim: 'idle', animT: this.animT, facing: this.facing, away: this.moving && Math.sin(this.dir) < -0.75, z: this.z };
@@ -58,8 +60,8 @@ export class Dog {
     switch (this.state) {
       case 'sleep': p.anim = 'sleep'; p.bubble = this.aware > 0.35 ? 'confused' : 'sleep'; break;
       case 'alert': p.anim = 'bark'; p.bubble = 'alert'; break;
-      case 'windup': p.anim = 'bark'; p.bubble = 'alert'; break;
-      case 'lunge': p.anim = 'lunge'; break;
+      case 'scramble': case 'paws': case 'windup': p.anim = 'bark'; p.bubble = 'alert'; break;
+      case 'mount': case 'lunge': p.anim = 'lunge'; break;
       case 'latched':
         if (this.b.size === 'small') { p.anim = 'latched'; p.latchSpot = this.spot; } else { p.anim = 'tug'; p.carrying = this.piece; }
         break;
@@ -67,7 +69,7 @@ export class Dog {
       case 'eat': p.anim = 'eat'; break;
       case 'search': p.anim = this.moving ? run : 'idle'; p.bubble = 'confused'; break;
       default:
-        p.anim = this.moving ? run : 'idle';
+        p.anim = this.hop > 0 ? 'bark' : this.moving ? run : 'idle';
         if (this.state === 'idle' && this.aware > 0.3) p.bubble = 'confused';
     }
     return p;

@@ -1,5 +1,5 @@
 // Dev-only art gallery: /art-gallery.html?s=santa|dogs|furn|floor|misc|scene-title|scene-rooftop|scene-gameover|scene-win&t=1.3&c=usa
-import { CLOTHING, COUNTRY_ORDER, TILE, type BreedId, type ClothingId, type CountryId, type DogAnim, type FurnitureKind, type LatchSpot, type LevelDef, type SantaAnim, type SantaPose } from '../types';
+import { CLOTHING, COUNTRY_ORDER, TILE, type BreedId, type ClothingId, type CountryId, type DogAnim, type EntryStyle, type FurnitureKind, type LatchSpot, type LevelDef, type SantaAnim, type SantaPose } from '../types';
 import { art } from './index';
 
 const q = new URLSearchParams(location.search);
@@ -85,7 +85,87 @@ function furn(t: number) {
   });
 }
 
+type F = { kind: FurnitureKind; w: number; h: number; variant?: number; label?: string };
+function grid(list: F[], cols: readonly CountryId[], colW: number, H: number, t: number, extra?: (f: F, c: CountryId, W: number, D: number) => void) {
+  const W = cols.length * colW + 20; size(W, H); bg(W, H);
+  cols.forEach((c, ci) => {
+    const x = 20 + ci * colW; let y = 150, rowH = 0, cx = x; label(c, x + colW / 2 - 10, 14);
+    list.forEach((f) => {
+      if (cx + f.w * TILE > x + colW - 16) { cx = x; y += rowH + 150; rowH = 0; }
+      ctx.save(); ctx.translate(cx, y);
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.strokeRect(0, 0, f.w * TILE, f.h * TILE);
+      art.drawFurniture(ctx, { kind: f.kind, tx: 0, ty: 0, w: f.w, h: f.h, variant: f.variant }, c, t);
+      extra?.(f, c, f.w * TILE, f.h * TILE);
+      label(f.label ?? f.kind, f.w * TILE / 2, f.h * TILE + 14);
+      ctx.restore();
+      cx += f.w * TILE + 16; rowH = Math.max(rowH, f.h * TILE);
+    });
+  });
+}
+function newKinds(t: number) {
+  grid([
+    { kind: 'stove', w: 1, h: 1 }, { kind: 'stove', w: 2, h: 1 }, { kind: 'stove', w: 2, h: 2 }, { kind: 'hay', w: 1, h: 1 },
+    { kind: 'scooter', w: 2, h: 1, variant: 0 }, { kind: 'scooter', w: 1, h: 2, variant: 1 }, { kind: 'altar', w: 2, h: 1 },
+    { kind: 'watertank', w: 2, h: 2 }, { kind: 'laundry', w: 2, h: 1 }, { kind: 'cow', w: 2, h: 1 },
+    { kind: 'bench', w: 2, h: 1 }, { kind: 'bench', w: 1, h: 2 },
+    { kind: 'special', w: 2, h: 1, variant: 0, label: 'special 0' }, { kind: 'special', w: 2, h: 1, variant: 1, label: 'special 1' }, { kind: 'special', w: 2, h: 1, variant: 2, label: 'special 2' },
+    { kind: 'tree', w: 2, h: 2 },
+  ], COUNTRY_ORDER, 440, 1960, t);
+}
+function entries(t: number) {
+  const names = ['fireplace', 'range', 'irori', 'kamado', 'balcony', 'ladder', 'loft'];
+  grid(names.map((n, i) => ({ kind: 'fireplace' as FurnitureKind, w: 2, h: 1, variant: i, label: i + ' ' + n })), COUNTRY_ORDER, 310, 1560, t, (_f, _c, W, D) => {
+    if (_f.variant === 2 || _f.variant === 4) { ctx.save(); ctx.translate(W + 4, D + 30); art.drawSanta(ctx, sp({ anim: 'idle', animT: t, sack: true, facing: -1 })); ctx.restore(); }
+  });
+}
+function platforms(t: number) {
+  const Zp = 26;
+  grid([{ kind: 'sofa', w: 3, h: 1 }, { kind: 'armchair', w: 1, h: 1 }, { kind: 'table', w: 2, h: 2 }, { kind: 'bench', w: 2, h: 1 }, { kind: 'bench', w: 1, h: 2 }, { kind: 'bed', w: 2, h: 3 }], COUNTRY_ORDER, 440, 1250, t, (f, _c, W, D) => {
+    const one = f.w === 1 && f.h === 1;
+    const sx = one ? W / 2 : W * 0.3, sy = D * (f.h > 1 ? 0.6 : 0.62);
+    ctx.save(); ctx.translate(sx, sy); ctx.save(); ctx.translate(0, -Zp); art.drawShadow(ctx, 22, 0); ctx.restore(); art.drawSanta(ctx, sp({ anim: 'idle', animT: t, z: Zp, sack: !one })); ctx.restore();
+    if (!one) { const dx = f.w === 1 ? W / 2 : W * 0.72, dy = f.w === 1 ? D * 0.25 : D * (f.h > 1 ? 0.45 : 0.62); ctx.save(); ctx.translate(dx, dy); ctx.save(); ctx.translate(0, -Zp); art.drawShadow(ctx, 12, 0); ctx.restore(); art.drawDog(ctx, { breed: 'yorkie', anim: 'bark', animT: t, facing: -1, away: false, z: Zp }); ctx.restore(); }
+    // a second yorkie on the floor in front, for scale
+    ctx.save(); ctx.translate(W - 10, D + 26); art.drawShadow(ctx, 12, 0); art.drawDog(ctx, { breed: 'yorkie', anim: 'idle', animT: t, facing: -1, away: false, z: 0 }); ctx.restore();
+  });
+}
+function floor2Level(c: CountryId, v: number): LevelDef {
+  const base = { id: c + '-g' + v, country: c, house: 1, name: 'Gallery', dogs: [], pickups: [], gifts: 1 };
+  if (v === 1) return { ...base,
+    grid: [
+      '############     ',
+      '#.....#,,,,#~~~~~',
+      '#.....D,,,,D~~~~~',
+      '#.....#,,,,#~~~~~',
+      '###S###,,,,#~~~~~',
+      '#_____#,,,,#~~~~~',
+      '#_____S,,,,D~~~~~',
+      '#_____#,,,,#~~~~~',
+      '############     ',
+    ],
+    floors: { '.': 'plank', ',': 'earth', '_': 'straw', '~': 'snow' },
+    furniture: [{ kind: 'fireplace', tx: 2, ty: 1, w: 2, h: 1, variant: 1 }, { kind: 'stove', tx: 5, ty: 1, w: 1, h: 1 }, { kind: 'rug', tx: 1, ty: 2, w: 2, h: 1 }, { kind: 'cow', tx: 1, ty: 5, w: 2, h: 1 }, { kind: 'hay', tx: 4, ty: 7, w: 1, h: 1 }, { kind: 'bench', tx: 9, ty: 1, w: 2, h: 1 }, { kind: 'laundry', tx: 13, ty: 4, w: 2, h: 1 }],
+    labels: [],
+  };
+  return { ...base,
+    grid: [
+      '#############~~~~',
+      '#.....#,,,,,#~~~~',
+      '#.....D,,,,,D~~~~',
+      '#.....#,,,,,#~~~~',
+      '##SS#####D###~~~~',
+      '#______#....#~~~~',
+      '#______S....#~~~~',
+      '#______#....#~~~~',
+      '       ######    ',
+    ],
+    floors: { '.': c === 'japan' ? 'tatami' : 'wood', ',': 'earth', '_': 'terrace', '~': 'garden' },
+    furniture: [{ kind: 'fireplace', tx: 2, ty: 1, w: 2, h: 1, variant: c === 'japan' ? 2 : 5 }, { kind: 'altar', tx: 9, ty: 5, w: 2, h: 1 }, { kind: 'watertank', tx: 1, ty: 5, w: 2, h: 2 }, { kind: 'laundry', tx: 4, ty: 7, w: 2, h: 1 }, { kind: 'scooter', tx: 8, ty: 1, w: 2, h: 1 }, { kind: 'bench', tx: 13, ty: 1, w: 1, h: 2 }, { kind: 'plant', tx: 15, ty: 5, w: 1, h: 1 }],
+    labels: [],
+  };
+}
 function floorLevel(c: CountryId): LevelDef {
+  if (q.has('v')) return floor2Level(c, Number(q.get('v')));
   return {
     id: c + '-g', country: c, house: 1, name: 'Gallery',
     grid: [
@@ -149,15 +229,20 @@ function misc(t: number) {
   ctx.save(); ctx.translate(620, 440); ctx.fillStyle = '#1b2040'; ctx.fillRect(-6, -6, 240, 44); CLOTHING.forEach((c, i) => { ctx.save(); ctx.translate(i * 38, 0); art.drawClothingIcon(ctx, c, i !== 1 && i !== 4, 32); ctx.restore(); }); ctx.restore();
 }
 
-function scene(name: 'title' | 'rooftop' | 'gameover' | 'win', t: number) {
+function scene(name: 'title' | 'rooftop' | 'gameover' | 'win' | 'worldmap', t: number) {
   const W = 390, H = 844; size(W, H); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  art.drawScene(ctx, name, W, H, t, { country, p: q.has('p') ? Number(q.get('p')) : 0, wearing: name === 'rooftop' ? wear('hat') : undefined });
+  art.drawScene(ctx, name, W, H, t, { country, p: q.has('p') ? Number(q.get('p')) : 0, wearing: name === 'rooftop' ? wear('hat') : undefined,
+    entry: (q.get('e') ?? undefined) as EntryStyle | undefined, from: (q.get('from') ?? undefined) as CountryId | undefined, to: (q.get('to') ?? undefined) as CountryId | undefined,
+    visited: q.has('vis') ? (q.get('vis')!.split(',').filter(Boolean) as CountryId[]) : undefined });
 }
 
 function frame(t: number) {
   if (section === 'santa') santa(t);
   else if (section === 'dogs') dogs(t);
   else if (section === 'furn') furn(t);
+  else if (section === 'new') newKinds(t);
+  else if (section === 'entry') entries(t);
+  else if (section === 'plat') platforms(t);
   else if (section === 'floor') floor(t);
   else if (section === 'misc') misc(t);
   else if (section.startsWith('scene-')) scene(section.slice(6) as 'title', t);

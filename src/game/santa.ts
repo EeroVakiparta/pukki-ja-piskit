@@ -1,12 +1,12 @@
-import { CLOTHING, type ClothingId, type SantaAnim } from '../types';
+import { CLOTHING, PLATFORM_Z, type ClothingId, type SantaAnim } from '../types';
 import { audio } from '../audio';
-import { GIFT, HITSTOP, LATCH, SANTA } from './config';
+import { GIFT, HITSTOP, LATCH, PERCH, SANTA } from './config';
 import type { Dog } from './dog';
 import { isHeavyLatcher, tumbleDog } from './dogs';
 import type { Controls } from './input';
 import { clamp, pick, rand } from './util';
 import type { World } from './world';
-import { rectDist } from './house';
+import { OVER_LOW, OVER_PLAT, rectDist, type Collider, type Pt } from './house';
 
 export interface Santa {
   x: number; y: number; vx: number; vy: number; z: number;
@@ -15,6 +15,12 @@ export interface Santa {
   wearing: Record<ClothingId, boolean>;
   /** Seconds in the air, or -1 on the ground. */
   airT: number;
+  /** This jump: height it started from, arc height and time, landing spot if any. */
+  base: number; arc: number; arcT: number; target: Pt | null; targetOn: Collider | null;
+  /** The furniture he stands on. */
+  on: Collider | null;
+  /** Platform a jump would reach right now (highlighted). */
+  aimed: Collider | null;
   jumpCd: number; jumpBuf: number;
   inv: number; boost: number; hurtT: number; cheerT: number;
   latched: Dog[];
@@ -32,7 +38,7 @@ export const wornList = (w: Record<ClothingId, boolean>) => CLOTHING.filter((c) 
 export function makeSanta(x: number, y: number, wearing: Record<ClothingId, boolean>): Santa {
   return {
     x, y, vx: 0, vy: 0, z: 0, facing: 1, away: false, anim: 'idle', animT: 0, wearing,
-    airT: -1, jumpCd: 0, jumpBuf: 0, inv: 0, boost: 0, hurtT: 0, cheerT: 0, latched: [],
+    airT: -1, base: 0, arc: 0, arcT: 1, target: null, targetOn: null, on: null, aimed: null, jumpCd: 0, jumpBuf: 0, inv: 0, boost: 0, hurtT: 0, cheerT: 0, latched: [],
     stepD: 0, squash: 0, puff: 0, sneaking: false,
   };
 }
@@ -70,6 +76,7 @@ export function updateSanta(w: World, c: Controls, dt: number) {
   want *= Math.max(SANTA.minSpeedFactor, slow);
   const air = s.airT >= 0;
   if (air) want *= SANTA.airSpeed;
+  else if (s.on) want *= PERCH.speed;
   const nx = mag > 0.12 ? c.x / mag : 0, ny = mag > 0.12 ? c.y / mag : 0;
   const tvx = nx * want, tvy = ny * want;
   const speed0 = Math.hypot(s.vx, s.vy);
@@ -82,17 +89,29 @@ export function updateSanta(w: World, c: Controls, dt: number) {
   // --- jump -------------------------------------------------------------
   if (c.jumpPressed) s.jumpBuf = SANTA.jumpBuffer;
   s.jumpBuf -= dt;
-  if (s.jumpBuf > 0 && !air && s.jumpCd <= 0) startJump(w);
+  s.aimed = !air && mag > 0.12 ? w.house.platAhead(s.x, s.y, nx, ny, PERCH.reach, s.on)?.c ?? null : null;
+  if (s.jumpBuf > 0 && !air && s.jumpCd <= 0) startJump(w, nx, ny);
   if (s.airT >= 0) {
     s.airT += dt;
-    const k = s.airT / SANTA.jumpTime;
-    if (k >= 1) land(w); else s.z = 4 * SANTA.jumpHeight * k * (1 - k);
+    const k = s.airT / s.arcT, z = s.base + 4 * s.arc * k * (1 - k);
+    // Only a body that is still high enough comes down on the furniture.
+    const under = k > 0.5 && z > PLATFORM_Z - 14 ? w.house.platAt(s.x, s.y, 2) : null, floor = under ? PLATFORM_Z : 0;
+    if (k > 0.5 && z <= floor) land(w, under); else s.z = Math.max(0, z);
+    if (s.airT >= 0 && s.target) {
+      // Guided on to the furniture; the stick can still shift the spot a little.
+      const g = s.targetOn ? PLATFORM_Z : 0, end = s.arcT * (0.5 + Math.sqrt(0.25 - (g - s.base) / (4 * s.arc)));
+      const left = Math.max(0.02, end - s.airT);
+      if (s.targetOn) { s.target.x += nx * 70 * dt; s.target.y += ny * 70 * dt; clampOn(w, s.target, s.targetOn); }
+      s.vx = (s.target.x - s.x) / left; s.vy = (s.target.y - s.y) / left;
+      const v = Math.hypot(s.vx, s.vy);
+      if (v > 340) { s.vx *= 340 / v; s.vy *= 340 / v; }
+    }
   }
 
   // --- move, slide and squeeze round corners ----------------------------
   const px = s.x, py = s.y;
   s.x += s.vx * dt; s.y += s.vy * dt;
-  const passLow = s.airT >= 0;
+  const passLow = s.airT >= 0 || s.on ? OVER_LOW | OVER_PLAT : 0;
   if (w.house.collide(s, SANTA.r, passLow) && want > 0) {
     const moved = ((s.x - px) * nx + (s.y - py) * ny) / dt;
     if (moved < want * 0.35) {
@@ -110,6 +129,9 @@ export function updateSanta(w: World, c: Controls, dt: number) {
     if (Math.abs(ax) < Math.abs(s.vx)) s.vx = ax;
     if (Math.abs(ay) < Math.abs(s.vy)) s.vy = ay;
   }
+
+  if (s.on && s.airT < 0) stayOrStep(w, px, py);
+  w.perchT = s.on ? w.perchT + dt : Math.max(0, w.perchT - 1.2 * dt);
 
   // --- noise and footsteps ----------------------------------------------
   const speed = Math.hypot(s.vx, s.vy);
@@ -135,9 +157,43 @@ export function updateSanta(w: World, c: Controls, dt: number) {
   else setAnim(s, 'idle');
 }
 
-function startJump(w: World) {
+/** Keeps a landing spot on the piece and clear of walls and tall furniture. */
+function clampOn(w: World, p: Pt, c: Collider) {
+  const f = c.full, m = 13;
+  p.x = clamp(p.x, f.x0 + m, f.x1 - m); p.y = clamp(p.y, f.y0 + m, f.y1 - m);
+  w.house.collide(p, SANTA.r, OVER_LOW | OVER_PLAT);
+}
+
+/** On furniture: walk on, on to a touching piece, or hop down when there is floor below. */
+function stayOrStep(w: World, px: number, py: number) {
+  const s = w.santa, c = w.house.platAt(s.x, s.y);
+  if (c) { if (c !== s.on) { s.on = c; w.perchT *= 0.6; } return; }
+  const f = s.on!.full, cx = clamp(s.x, f.x0, f.x1), cy = clamp(s.y, f.y0, f.y1);
+  const d = Math.hypot(s.x - cx, s.y - cy) || 1, ox = (s.x - cx) / d, oy = (s.y - cy) / d;
+  for (const k of [22, 34]) for (const side of [0, 14, -14, 28, -28]) {
+    const x = cx + ox * k - oy * side, y = cy + oy * k + ox * side;
+    if (!w.house.circleFree(x, y, SANTA.r - 1)) continue;
+    takeOff(s, PERCH.hopHeight, PERCH.hopTime); s.target = { x, y };
+    w.fx.dust(s.x, s.y - PLATFORM_Z, 2, 30);
+    return;
+  }
+  // Nothing to step on to: the edge holds him.
+  s.x = clamp(px, f.x0 + 1, f.x1 - 1); s.y = clamp(py, f.y0 + 1, f.y1 - 1);
+}
+
+function takeOff(s: Santa, arc: number, time: number) {
+  s.base = s.on ? PLATFORM_Z : 0; s.arc = arc; s.arcT = time; s.airT = 0; s.on = null; s.target = null; s.targetOn = null;
+}
+
+function startJump(w: World, nx: number, ny: number) {
   const s = w.santa;
-  s.airT = 0; s.jumpBuf = 0; s.squash = -0.22;
+  const ahead = nx || ny ? w.house.platAhead(s.x, s.y, nx, ny, PERCH.reach, s.on) : null;
+  takeOff(s, SANTA.jumpHeight, SANTA.jumpTime);
+  if (ahead) {
+    s.targetOn = ahead.c; s.target = { x: s.x + nx * (ahead.d + 26), y: s.y + ny * (ahead.d + 26) };
+    clampOn(w, s.target, ahead.c);
+  }
+  s.jumpBuf = 0; s.squash = -0.22;
   w.fx.dust(s.x, s.y, 6);
   w.sfx('santa_jump', s.x, s.y, 0.8, 0.2);
   w.sfx('whoosh', s.x, s.y, 0.35, 0.2);
@@ -153,12 +209,24 @@ export function shakeOff(w: World) {
   if (n) { w.sfx('dog_tumble', s.x, s.y); w.fx.stars(s.x, s.y, 45, 6); w.fx.shake = Math.max(w.fx.shake, 0.25); }
 }
 
-function land(w: World) {
-  const s = w.santa;
-  s.airT = -1; s.z = 0; s.jumpCd = SANTA.jumpCooldown; s.squash = 0.24;
-  w.noise = Math.max(w.noise, 1.1);
-  w.fx.dust(s.x, s.y, 7, 80);
-  w.sfx('santa_land', s.x, s.y, 0.6);
+function land(w: World, on: Collider | null) {
+  const s = w.santa, big = s.arc > 20;
+  s.airT = -1; s.target = null; s.targetOn = null; s.on = on; s.z = on ? PLATFORM_Z : 0;
+  if (on) {
+    w.mounts++;
+    s.vx *= 0.45; s.vy *= 0.45;
+    w.fx.dust(s.x, s.y - PLATFORM_Z, 6, 70);
+    w.fx.ring(s.x, s.y - PLATFORM_Z, 34, '#fff3c4');
+  } else if (!w.house.circleFree(s.x, s.y, SANTA.r - 4)) {
+    // Came down on a toy box or a table edge: bounce to the nearest free floor.
+    const p = w.house.freeSpot(s.x, s.y, SANTA.r);
+    if (p) { takeOff(s, 12, 0.2); s.target = p; return; }
+  }
+  s.jumpCd = SANTA.jumpCooldown; s.squash = 0.24;
+  if (!big) { s.jumpCd = 0.05; s.squash = 0.14; }
+  w.noise = Math.max(w.noise, big ? 1.1 : 0.6);
+  if (!on) w.fx.dust(s.x, s.y, big ? 7 : 4, 80);
+  w.sfx('santa_land', s.x, s.y, big ? 0.6 : 0.35);
 }
 
 /** One piece of clothing gone. Returns it, or null when nothing was taken. */
@@ -190,8 +258,8 @@ export function updateGifts(w: World, dt: number) {
   w.placing = false;
   if (left <= 0) return;
   const near = rectDist(w.house.tree, s.x, s.y) < GIFT.reach;
-  w.atTree = near;
-  if (near && s.airT < 0 && s.hurtT <= 0 && Math.hypot(s.vx, s.vy) < GIFT.maxSpeed) {
+  w.atTree = near && !s.on;
+  if (near && s.airT < 0 && !s.on && s.hurtT <= 0 && Math.hypot(s.vx, s.vy) < GIFT.maxSpeed) {
     w.placing = true;
     w.placeP += dt / GIFT.time;
     if (w.placeP >= 1) { w.placeP = 0; w.placeGift(); }

@@ -1,14 +1,14 @@
 // Draws the house. World units, y-sorted, then the night with its light pools.
-import { TILE, VIEW_W, type SantaPose } from '../types';
+import { PLATFORM_Z, TILE, VIEW_W, type FurnitureDef, type SantaPose } from '../types';
 import { art } from '../art';
 import type { Dog } from './dog';
 import { centre, isDecor, isLow, type Rect } from './house';
-import { GIFT } from './config';
+import { GIFT, PERCH } from './config';
 import { clamp, damp } from './util';
 import type { World } from './world';
 
 export interface Screen { w: number; h: number; dpr: number }
-interface Item { y: number; draw: () => void; /** Area where a character would be hidden behind this piece. */ hide?: Rect; alpha?: number; x0: number; x1: number; y0: number; y1: number }
+interface Item { y: number; draw: () => void; /** Area where a character would be hidden behind this piece. */ hide?: Rect; on?: FurnitureDef; alpha?: number; x0: number; x1: number; y0: number; y1: number }
 interface Light { x: number; y: number; r: number; a: number; warm: number; flicker: number }
 
 const MAX_FLOOR_PIXELS = 14e6;
@@ -35,7 +35,7 @@ export class Renderer {
       const x = f.tx * TILE, y = f.ty * TILE, fw = f.w * TILE, fh = f.h * TILE;
       const draw = () => { ctx.save(); ctx.translate(x, y); art.drawFurniture(ctx, f, L.country, w.time); ctx.restore(); };
       if (isDecor(f)) this.decor.push(draw);
-      else this.statics.push({ y: y + fh - (isLow(f) ? 10 : 6), draw, x0: x - 70, x1: x + fw + 70, y0: y - 200, y1: y + fh + 40, hide: isLow(f) || f.kind === 'fireplace' ? undefined : { x0: x - 8, x1: x + fw + 8, y0: y - 60, y1: y + 4 } });
+      else this.statics.push({ y: y + fh - (isLow(f) ? 10 : 6), draw, x0: x - 70, x1: x + fw + 70, y0: y - 200, y1: y + fh + 40, on: f, hide: isLow(f) || f.kind === 'fireplace' ? undefined : { x0: x - 8, x1: x + fw + 8, y0: y - 60, y1: y + 4 } });
       const mx = x + fw / 2, my = y + fh / 2;
       if (f.kind === 'fireplace') this.lights.push({ x: mx, y: y + fh + 10, r: 270, a: 1, warm: 0.26, flicker: 1 });
       if (f.kind === 'tree') this.lights.push({ x: mx, y: my, r: 250, a: 0.95, warm: 0.2, flicker: 0.3 });
@@ -90,6 +90,7 @@ export class Renderer {
 
     const fs = this.floorScale;
     ctx.drawImage(this.floor as CanvasImageSource, 0, 0, this.floor.width / fs, this.floor.height / fs);
+    this.drawLabels();
     for (const d of this.decor) d();
     for (const d of w.dogs) this.drawCone(d);
     if (w.exitOpen) this.drawExitGlow();
@@ -111,22 +112,23 @@ export class Renderer {
       });
     }
     for (const d of w.dogs) if (d.state !== 'latched' && seen(d)) {
-      const over = d.z > 6 ? w.house.lowAt(d.x, d.y, 20) : null;
-      add(over ? Math.max(d.y, over.y1 + 8) : d.y, () => this.drawDog(d));
+      const over = d.up ? w.house.platAt(d.x, d.y) : d.z > 6 && d.def.breed === 'ridgeback' ? w.house.lowAt(d.x, d.y, 20) : null;
+      add(over ? Math.max(d.y, over.full.y1 + 1 + d.y / 1e4) : d.y, () => this.drawDog(d));
     }
     const heavy = sa.latched.filter((d) => d.b.size !== 'small'), small = sa.latched.filter((d) => d.b.size === 'small');
-    const table = sa.z > 0 ? w.house.lowAt(sa.x, sa.y, 24) : null;
-    if (w.phase !== 'done') add(table ? Math.max(sa.y, table.y1 + 8) : sa.y, () => {
+    const table = sa.on ?? (sa.z > 0 ? w.house.platAt(sa.x, sa.y, sa.z > 14 ? 10 : 0) ?? w.house.lowAt(sa.x, sa.y, 24) : null);
+    if (w.phase !== 'done') add(table ? Math.max(sa.y, table.full.y1 + 1 + sa.y / 1e4) : sa.y, () => {
       for (const d of heavy) this.drawDog(d);
       this.drawSanta();
       for (const d of small) this.drawDog(d);
     });
     // Whatever hides Santa or an awake dog turns see-through.
-    const bodies: Array<{ x: number; y: number }> = [sa, ...w.dogs.filter((d) => d.state !== 'latched')];
+    const bodies: Array<{ x: number; y: number }> = [...(sa.on ? [] : [sa]), ...w.dogs.filter((d) => d.state !== 'latched' && !d.up)];
+    if (sa.aimed && w.phase === 'play') add(sa.aimed.full.y1 + 0.9, () => this.drawAimed());
     items.sort((a, b) => a.y - b.y);
     for (const i of items) {
       if (i.hide) {
-        const h = i.hide, hit = bodies.some((b) => b.x > h.x0 && b.x < h.x1 && b.y > h.y0 && b.y < h.y1);
+        const h = i.hide, hit = i.on !== sa.on?.f && bodies.some((b) => b.x > h.x0 && b.x < h.x1 && b.y > h.y0 && b.y < h.y1);
         i.alpha = (i.alpha ?? 1) + ((hit ? 0.42 : 1) - (i.alpha ?? 1)) * 0.2;
         ctx.globalAlpha = i.alpha > 0.98 ? 1 : i.alpha;
       }
@@ -140,6 +142,31 @@ export class Renderer {
     if (debug) this.drawDebug();
   }
 
+  /** Storey names, painted faintly on the floor. */
+  private drawLabels() {
+    const { ctx } = this;
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '800 25px "Baloo 2","Chalkboard SE","Comic Sans MS",system-ui,sans-serif';
+    for (const l of this.w.level.labels ?? []) {
+      ctx.fillStyle = 'rgba(45,25,20,0.28)'; ctx.fillText(l.text, centre(l.tx) + 1, centre(l.ty) + 2);
+      ctx.fillStyle = 'rgba(255,246,227,0.42)'; ctx.fillText(l.text, centre(l.tx), centre(l.ty));
+    }
+    ctx.restore();
+  }
+
+  /** Where the shadow falls: the seat or the floor. */
+  private shadow(x: number, y: number, r: number, z: number, up: boolean) {
+    const { ctx, w } = this, g = up || (z >= PLATFORM_Z - 1 && w.house.platAt(x, y)) ? PLATFORM_Z : 0;
+    ctx.save(); ctx.translate(0, -Math.min(g, z)); art.drawShadow(ctx, r, Math.max(0, z - g)); ctx.restore();
+  }
+
+  /** Glow on the seat a jump would reach. */
+  private drawAimed() {
+    const { ctx, w } = this, f = w.santa.aimed!.full, k = 0.5 + 0.5 * Math.sin(w.time * 7);
+    ctx.save(); ctx.strokeStyle = `rgba(255,236,150,${0.4 + 0.35 * k})`; ctx.lineWidth = 4; ctx.setLineDash([12, 9]); ctx.lineDashOffset = -w.time * 26;
+    ctx.beginPath(); ctx.roundRect(f.x0 + 5, f.y0 + 5 - PLATFORM_Z, f.x1 - f.x0 - 10, f.y1 - f.y0 - 10, 12); ctx.stroke(); ctx.restore();
+  }
+
   private drawSanta() {
     const { ctx, w } = this, s = w.santa;
     const pose: SantaPose = {
@@ -151,9 +178,11 @@ export class Renderer {
     if (w.phase === 'climb' || w.phase === 'drop') {
       // Inside the flue only the part below the mantelpiece is visible.
       const f = w.house.fireplace;
-      if (s.anim === 'climb') { ctx.rect(-90, f.y0 - 4 - s.y, 180, f.y1 - f.y0 + 24); ctx.clip(); }
+      const mv = w.entry.move, top = mv === 'flue' ? 4 : 74;
+      if (mv === 'walk') ctx.globalAlpha = w.phase === 'drop' ? clamp(w.phaseT * 5, 0, 1) : clamp(1.6 - w.phaseT * 1.5, 0, 1);
+      if (s.anim === 'climb' && mv !== 'rope') { ctx.rect(-90, f.y0 - top - s.y, 180, f.y1 - f.y0 + top + 20); ctx.clip(); }
     }
-    art.drawShadow(ctx, 21, s.z);
+    this.shadow(s.x, s.y, 21, s.z, !!s.on);
     if (Math.abs(s.squash) > 0.01) { ctx.translate(0, -s.z); ctx.scale(1 + s.squash * 0.7, 1 - s.squash); ctx.translate(0, s.z); }
     art.drawSanta(ctx, pose);
     ctx.restore();
@@ -162,13 +191,19 @@ export class Renderer {
   private drawDog(d: Dog) {
     const { ctx, w } = this;
     ctx.save(); ctx.translate(d.x, d.y);
-    if (d.state !== 'latched') art.drawShadow(ctx, d.b.r * 1.15, d.z);
+    if (d.state !== 'latched') this.shadow(d.x, d.y, d.b.r * 1.15, d.z, d.up && d.state !== 'lunge' && d.state !== 'mount');
     if (d.state === 'windup') {
       // Crouch and tremble: the tell before the leap.
       const k = clamp(d.t / 0.14, 0, 1);
       ctx.translate(Math.sin(w.time * 85) * 1.6 * k - Math.cos(d.aim) * 7 * k, 0);
       ctx.scale(1 + 0.13 * k, 1 - 0.2 * k);
-    } else if (d.state === 'lunge') { ctx.scale(1.1, 0.94); }
+    } else if (d.state === 'lunge' || d.state === 'mount') { ctx.scale(1.1, 0.94); }
+    else if (d.state === 'scramble' || d.state === 'paws') {
+      // Front paws on the edge, hind legs kicking.
+      const k = clamp(d.t / 0.2, 0, 1);
+      ctx.translate(Math.sin(w.time * 60) * 1.5, -7 * k - Math.abs(Math.sin(w.time * 16)) * (d.state === 'scramble' ? 6 : 1));
+      ctx.rotate(-0.5 * k * d.facing);
+    } else if (d.hop > 0) ctx.rotate(-0.34 * Math.sin(clamp(d.hop / 0.42, 0, 1) * Math.PI) * d.facing);
     art.drawDog(ctx, d.pose());
     ctx.restore();
   }
@@ -249,6 +284,11 @@ export class Renderer {
         const m = Math.max(...s.latched.map((d) => d.hang));
         arc(s.x, s.y - 122, 15, clamp(1 - m / 3, 0, 1), '#ff7a5c');
       }
+      if (s.on && !s.latched.length && w.hunters) {
+        // How long the perch stays safe.
+        const k = clamp(1 - w.perchT / PERCH.safe, 0, 1);
+        arc(s.x, s.y - 122 - PLATFORM_Z, 13, k || 1, k > 0.5 ? '#9be38a' : k > 0 ? '#ffca5f' : '#ff5a45');
+      }
       for (const d of w.dogs) if ((d.state === 'idle' || d.state === 'sleep' || d.state === 'return') && d.aware > 0.08) {
         arc(d.x + d.b.r + 8, d.y - d.b.r * 2 - 6, 8, d.aware, '#ffb347', 4);
       }
@@ -266,7 +306,7 @@ export class Renderer {
   private drawDebug() {
     const { ctx, w } = this, H = w.house, s = w.santa;
     ctx.save(); ctx.lineWidth = 2; ctx.font = '14px monospace'; ctx.textAlign = 'center';
-    for (const c of H.colliders) { ctx.strokeStyle = c.low ? '#4fc3f7' : '#ff5252'; ctx.strokeRect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0); }
+    for (const c of H.colliders) { ctx.strokeStyle = c.height === 'low' ? '#4fc3f7' : c.height === 'platform' ? '#69f0ae' : '#ff5252'; ctx.strokeRect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0); }
     ctx.strokeStyle = '#69f0ae'; ctx.beginPath(); ctx.arc(s.x, s.y, 17, 0, 7); ctx.stroke();
     ctx.beginPath(); ctx.roundRect(H.tree.x0 - GIFT.reach, H.tree.y0 - GIFT.reach, H.tree.x1 - H.tree.x0 + GIFT.reach * 2, H.tree.y1 - H.tree.y0 + GIFT.reach * 2, GIFT.reach); ctx.stroke();
     for (const d of w.dogs) {

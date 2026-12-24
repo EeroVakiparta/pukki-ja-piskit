@@ -1,8 +1,8 @@
 // Dog brains: senses, state machine, breed tricks.
-import { TILE, type LatchSpot } from '../types';
-import { AKITA_LEASH, BULLDOG, LABRADOR_COOKIE, LATCH, MAX_ATTACKERS, SANTA, SPOT_CLOTHING, TROPHY, TUMBLE, barkSfx, growlSfx } from './config';
+import { PLATFORM_Z, TILE, type LatchSpot } from '../types';
+import { AKITA_LEASH, BULLDOG, LABRADOR_COOKIE, LATCH, LEAPERS, MAX_ATTACKERS, PAWS, PERCH, SANTA, SPOT_CLOTHING, TROPHY, TUMBLE, barkSfx, growlSfx } from './config';
 import type { Dog } from './dog';
-import { centre } from './house';
+import { OVER_LOW, OVER_PLAT, centre, rectDist } from './house';
 import { findPath, lineWalkable, smoothPath } from './pathfinding';
 import { biteSanta } from './santa';
 import { angDiff, clamp, damp, pick, rand, turnTo } from './util';
@@ -10,6 +10,8 @@ import type { World } from './world';
 
 const jumpsLow = (d: Dog) => d.def.breed === 'ridgeback';
 const bodyR = (d: Dog) => Math.min(d.b.r, 22);
+/** What this dog's body may pass over right now. */
+const over = (d: Dog) => (jumpsLow(d) ? OVER_LOW : 0) | (d.up || (d.state === 'tumble' && d.z > 6) ? OVER_PLAT | OVER_LOW : 0);
 export const isHeavyLatcher = (d: Dog) => d.b.size !== 'small';
 
 export function updateDogs(w: World, dt: number) {
@@ -46,11 +48,16 @@ function updateDog(w: World, d: Dog, dt: number) {
       if (d.t > (isHeavyLatcher(d) ? 0.7 : 0.5)) d.set('chase');
       break;
     case 'latched': hang(w, d, dt); break;
+    case 'scramble': scramble(w, d, dt); break;
+    case 'mount': mount(w, d, dt); break;
+    case 'paws': paws(w, d, dt, dist); break;
     case 'tumble':
       d.x += d.vx * dt; d.y += d.vy * dt;
       d.vx *= Math.exp(-3.2 * dt); d.vy *= Math.exp(-3.2 * dt);
-      if (d.z > 0 || d.vz > 0) { d.vz -= 900 * dt; d.z = Math.max(0, d.z + d.vz * dt); if (d.z === 0) { w.fx.dust(d.x, d.y, 4); d.vz = d.vz < -140 ? -d.vz * 0.4 : 0; } }
-      if (d.t > TUMBLE) { d.z = 0; d.cd = 0.6; d.set('chase'); d.lostT = 0; }
+      const g = d.up && w.house.platAt(d.x, d.y) ? PLATFORM_Z : 0;
+      if (!g) d.up = false;
+      if (d.z > g || d.vz > 0) { d.vz -= 900 * dt; d.z = Math.max(g, d.z + d.vz * dt); if (d.z === g) { w.fx.dust(d.x, d.y, 4); d.vz = d.vz < -140 ? -d.vz * 0.4 : 0; } }
+      if (d.t > TUMBLE) { d.z = g; d.cd = 0.6; d.set('chase'); d.lostT = 0; }
       break;
     case 'trophy':
       if (!d.goal || move(w, d, d.goal.x, d.goal.y, d.b.run * 0.95, dt)) d.goal = null;
@@ -71,11 +78,13 @@ function updateDog(w: World, d: Dog, dt: number) {
   }
 
   if (d.state !== 'latched') {
-    w.house.collide(d, bodyR(d), jumpsLow(d));
-    if (d.state !== 'tumble' && d.state !== 'lunge') {
-      const over = jumpsLow(d) && w.house.lowAt(d.x, d.y, 16);
-      d.z += ((over ? 34 : 0) - d.z) * damp(over ? 16 : 12, dt);
-      if (d.z < 0.5) d.z = 0;
+    w.house.collide(d, bodyR(d), over(d));
+    if (d.state !== 'tumble' && d.state !== 'lunge' && d.state !== 'mount') {
+      if (d.up && !w.house.platAt(d.x, d.y)) d.up = false; // stepped off the edge
+      const low = jumpsLow(d) && w.house.lowAt(d.x, d.y, 16), goal = d.up ? PLATFORM_Z : low ? 34 : 0;
+      d.z += (goal - d.z) * damp(low ? 16 : 12, dt);
+      if (Math.abs(d.z - goal) < 0.5) d.z = goal;
+      if (d.hop > 0) { d.hop -= dt; d.z = Math.max(d.z, goal + Math.sin(clamp(d.hop / 0.42, 0, 1) * Math.PI) * 19); }
     }
   }
   if (d.state !== 'sleep' && d.state !== 'tumble' && Math.abs(Math.cos(d.dir)) > 0.2) d.facing = Math.cos(d.dir) > 0 ? 1 : -1;
@@ -104,7 +113,7 @@ function notice(w: World, d: Dog, dt: number, dist: number) {
   let up = 0;
   if (d.state === 'sleep') {
     if (d.hears) up = 0.9 + 1.6 * (1 - clamp(dist / (d.b.hear * TILE), 0, 1));
-    if (dist < d.b.r + SANTA.r && w.santa.airT < 0 && w.phase === 'play') up = 9;
+    if (dist < d.b.r + SANTA.r && w.santa.airT < 0 && !w.santa.on && w.phase === 'play') up = 9;
     if (!d.hears && dist < 2.4 * TILE && w.santa.sneaking) w.sfx('santa_shh', w.santa.x, w.santa.y, 0.6, 14);
   } else {
     if (d.sees) up = 1.1 + 3.4 * near;
@@ -195,17 +204,25 @@ function chase(w: World, d: Dog, dt: number, dist: number) {
     if (d.burst <= 0) { d.rest = BULLDOG.rest; return; }
   }
 
+  if (s.on && !d.up) { besiege(w, d, dt, dist, speed); return; }
+  d.siege = null;
+
   // Attack?
   const ready = d.cd <= 0 && s.inv < d.b.windup && d.los && s.latched.length < LATCH.maxDogs;
   if (dist < d.b.range * TILE) d.nearT += dt; else d.nearT = 0;
   if (ready && dist < d.b.range * TILE && (canReach(w, d) || d.nearT > 1.6) && w.attackers < MAX_ATTACKERS) {
     d.nearT = 0;
     w.attackers++;
-    d.set('windup'); d.aim = Math.atan2(s.y - d.y, s.x - d.x);
-    w.sfx(growlSfx(br), d.x, d.y, 1, 0.1);
+    crouch(w, d);
     return;
   }
   const hold = d.b.r + SANTA.r + 26;
+  if (d.up && s.on) {
+    // On the furniture together: go straight for him.
+    const a = Math.atan2(s.y - d.y, s.x - d.x), go = dist > d.b.r + SANTA.r + 8 ? speed * 0.5 : 0;
+    steer(d, Math.cos(a), Math.sin(a), go, dt); d.dir = a;
+    return;
+  }
   if (dist < hold + 40 && d.los && (d.cd > 0 || w.attackers >= MAX_ATTACKERS || Math.hypot(s.vx, s.vy) < 60)) {
     // Waiting for its turn: circle at a polite distance.
     const a = Math.atan2(d.y - s.y, d.x - s.x), side = d.id % 2 ? 1 : -1;
@@ -222,6 +239,86 @@ function chase(w: World, d: Dog, dt: number, dist: number) {
     if (lineWalkable(w.house, d.x, d.y, ox, oy, 14)) { tx = ox; ty = oy; }
   }
   if (move(w, d, tx, ty, speed, dt) && !d.sees && !d.hears) d.set('search');
+}
+
+function crouch(w: World, d: Dog, leap = false) {
+  d.set('windup'); d.leap = leap; d.aim = Math.atan2(w.santa.y - d.y, w.santa.x - d.x);
+  w.sfx(growlSfx(d.def.breed), d.x, d.y, 1, 0.1);
+}
+
+/** Santa stands on furniture and this dog is below: circle, bark, jump up, get bolder. */
+function besiege(w: World, d: Dog, dt: number, dist: number, speed: number) {
+  const s = w.santa, c = s.on!, br = d.def.breed;
+  const edge = rectDist(c.full, d.x, d.y), free = d.cd <= 0 && s.inv < 0.3 && d.los && w.attackers < MAX_ATTACKERS;
+  if (LEAPERS.has(br) && free && dist < 2.4 * TILE) { w.attackers++; crouch(w, d, true); return; }
+  if (d.b.size === 'small' && w.perchT > PERCH.safe && d.cd <= 0 && edge < 36 && !w.dogs.some((o) => o !== d && (o.state === 'scramble' || o.state === 'mount' || (o.up && o.hunting)))) {
+    d.set('scramble'); d.dir = Math.atan2(s.y - d.y, s.x - d.x);
+    w.sfx(growlSfx(br), d.x, d.y, 1, 0.1);
+    return;
+  }
+  const paw = PAWS.has(br) ? c.f.kind !== 'table' && c.f.kind !== 'bed' : d.b.size !== 'small' && br !== 'bulldog' && !LEAPERS.has(br) && w.perchT > PERCH.nip;
+  if (paw && free && edge < d.b.r + 12 && dist < pawReach(d)) { w.attackers++; d.set('paws'); w.sfx(growlSfx(br), d.x, d.y, 1, 0.1); return; }
+
+  d.siegeT -= dt;
+  if (!d.siege || d.siegeT <= 0) { d.siege = siegeSpot(w, d, paw ? 15 : 70); d.siegeT = rand(1, 1.9); }
+  const at = Math.hypot(d.siege.x - d.x, d.siege.y - d.y) < 16;
+  if (at) { brake(d, dt); d.dir = turnTo(d.dir, Math.atan2(s.y - d.y, s.x - d.x), 12 * dt); }
+  else { move(w, d, d.siege.x, d.siege.y, Math.min(speed, edge < 70 ? 150 : 1e9), dt); }
+  // Jumps up at him, all teeth and no reach.
+  if (at && d.hop <= 0 && Math.random() < dt * 1.7) {
+    d.hop = 0.42;
+    w.sfx(barkSfx(br), d.x, d.y, 0.8, 0.3);
+    if (w.perchT > PERCH.safe) for (const o of w.dogs) if (o !== d) wake(w, o, d, 6);
+  }
+}
+const pawReach = (d: Dog) => d.b.r + SANTA.r + Math.min(d.b.pad, 6) + PERCH.pawReach;
+
+/** A free spot beside the piece, close to Santa but not always the same one. */
+function siegeSpot(w: World, d: Dog, spread: number) {
+  const f = w.santa.on!.full, s = w.santa, m = bodyR(d) + 1, P = 2 * (f.x1 - f.x0 + f.y1 - f.y0);
+  let best = { x: d.lastSeen.x, y: d.lastSeen.y }, bs = 1e9;
+  for (let i = 0; i < 14; i++) {
+    let q = Math.random() * P, x = 0, y = 0;
+    const W = f.x1 - f.x0, H = f.y1 - f.y0;
+    if (q < W) { x = f.x0 + q; y = f.y1 + m; } else if ((q -= W) < W) { x = f.x0 + q; y = f.y0 - m; }
+    else if ((q -= W) < H) { x = f.x0 - m; y = f.y0 + q; } else { x = f.x1 + m; y = f.y0 + q - H; }
+    if (!w.house.circleFree(x, y, bodyR(d) - 1) || !w.house.lineOfSight(x, y, s.x, s.y)) continue;
+    const sc = Math.hypot(x - s.x, y - s.y) + Math.hypot(x - d.x, y - d.y) * 0.25 + rand(0, spread) + (y < f.y0 && spread > 20 ? 90 : 0); // behind the backrest nobody sees the dog
+    if (sc < bs) { bs = sc; best = { x, y }; }
+  }
+  return best;
+}
+
+/** Small dog clawing its way up: a full second of warning. */
+function scramble(w: World, d: Dog, dt: number) {
+  const s = w.santa;
+  brake(d, dt);
+  if (!s.on || w.phase !== 'play') { d.set('chase'); return; }
+  d.dir = Math.atan2(s.y - d.y, s.x - d.x);
+  if (Math.random() < dt * 9) w.fx.dust(d.x, d.y - 12, 1, 25);
+  if (d.t < PERCH.scramble) return;
+  const f = s.on.full, x = clamp(d.x, f.x0 + 15, f.x1 - 15), y = clamp(d.y, f.y0 + 15, f.y1 - 15);
+  d.up = true; d.z0 = d.z; d.set('mount');
+  d.vx = (x - d.x) / PERCH.mount; d.vy = (y - d.y) / PERCH.mount;
+  w.sfx('whoosh', d.x, d.y, 0.4, 0.1);
+}
+function mount(w: World, d: Dog, dt: number) {
+  const k = clamp(d.t / PERCH.mount, 0, 1);
+  d.x += d.vx * dt; d.y += d.vy * dt;
+  d.z = d.z0 + (PLATFORM_Z - d.z0) * k + Math.sin(k * Math.PI) * 14;
+  if (k >= 1) { d.vx = d.vy = 0; d.cd = 0.25; d.set('chase'); w.sfx(barkSfx(d.def.breed), d.x, d.y, 1); }
+}
+
+/** Big paws on the cushion, then a bite at whoever stands at this edge. */
+function paws(w: World, d: Dog, dt: number, dist: number) {
+  const s = w.santa;
+  brake(d, dt, 18);
+  d.dir = Math.atan2(s.y - d.y, s.x - d.x);
+  if (d.t < PERCH.paws) return;
+  d.cd = d.b.cooldown;
+  w.sfx('bite', d.x, d.y, 0.5);
+  if (s.on && s.airT < 0 && s.inv <= 0 && dist < pawReach(d)) { runWithTrophy(w, d, biteSanta(w, d)); return; }
+  d.hop = 0.42; d.set('chase');
 }
 
 /** No point in crouching when Santa will be long gone by the time it leaps. */
@@ -241,8 +338,11 @@ function windup(w: World, d: Dog, dt: number, dist: number) {
   }
   d.dir = d.aim;
   if (d.t >= d.b.windup) {
-    d.set('lunge'); d.hit = false;
-    d.vx = Math.cos(d.aim) * d.b.lungeV; d.vy = Math.sin(d.aim) * d.b.lungeV;
+    d.set('lunge'); d.hit = false; d.z0 = d.z;
+    // A leap on to furniture is measured, so the dog lands on top.
+    const v = d.leap ? Math.min(d.b.lungeV, (dist + 6) / d.b.lungeT) : d.b.lungeV;
+    if (d.leap) d.up = true;
+    d.vx = Math.cos(d.aim) * v; d.vy = Math.sin(d.aim) * v;
     w.fx.dust(d.x, d.y, 5, 80);
     w.sfx('whoosh', d.x, d.y, 0.5, 0.1);
   }
@@ -252,12 +352,14 @@ function lunge(w: World, d: Dog, dt: number) {
   const s = w.santa, k = d.t / d.b.lungeT;
   const bx = d.x + d.vx * dt, by = d.y + d.vy * dt;
   d.x = bx; d.y = by;
-  d.z = Math.sin(clamp(k, 0, 1) * Math.PI) * (d.b.size === 'large' ? 14 : 20);
-  const blocked = w.house.collide(d, bodyR(d), jumpsLow(d));
-  if (!d.hit && s.inv <= 0 && s.z < SANTA.dodgeZ && w.phase === 'play' &&
+  const top = d.up ? PLATFORM_Z : 0;
+  d.z = d.z0 + (top - d.z0) * clamp(k * 1.6, 0, 1) + Math.sin(clamp(k, 0, 1) * Math.PI) * (d.b.size === 'large' ? 14 : 20);
+  const blocked = w.house.collide(d, bodyR(d), over(d));
+  if (!d.hit && s.inv <= 0 && s.z - top < SANTA.dodgeZ && s.z - top > -14 && w.phase === 'play' &&
       Math.hypot(s.x - d.x, s.y - d.y) < d.b.r + SANTA.r + d.b.pad) { d.hit = true; connect(w, d); return; }
   if (k >= 1 || (blocked && Math.hypot(d.x - bx, d.y - by) > d.b.lungeV * dt * 0.7)) {
-    d.z = 0; d.cd = d.b.cooldown; d.vx *= 0.35; d.vy *= 0.35; d.set('recover');
+    d.up = d.up && !!w.house.platAt(d.x, d.y); d.leap = false;
+    d.cd = d.b.cooldown; d.vx *= 0.35; d.vy *= 0.35; d.set('recover');
     w.fx.dust(d.x, d.y, 4);
   }
 }
@@ -281,7 +383,9 @@ function connect(w: World, d: Dog) {
 }
 
 function runWithTrophy(w: World, d: Dog, id: ReturnType<typeof biteSanta>) {
-  d.z = 0; d.set('trophy'); d.cd = 1;
+  d.up = !!w.house.platAt(d.x, d.y) && w.santa.on !== null && d.state !== 'paws';
+  if (!d.up) d.z = 0;
+  d.leap = false; d.set('trophy'); d.cd = 1;
   d.goal = escapeSpot(w, d);
   if (id) w.fx.cloth(id, w.santa.x, w.santa.y, 60, d, () => { d.carrying = id; });
 }
@@ -309,7 +413,7 @@ function hang(w: World, d: Dog, dt: number) {
   if (s.inv <= 0) d.hang += dt;
   if (isHeavyLatcher(d)) {
     d.x = s.x - s.facing * 40; d.y = s.y + 3; d.dir = s.facing > 0 ? 0 : Math.PI;
-    w.house.collide(d, 14, true);
+    w.house.collide(d, 14, OVER_LOW | OVER_PLAT);
   } else { d.x = s.x; d.y = s.y + 0.5; d.facing = s.facing; }
   d.z = s.z;
   w.sfx(growlSfx(d.def.breed), d.x, d.y, 0.6, 0.9);
@@ -327,7 +431,7 @@ export function tumbleDog(w: World, d: Dog, ang: number) {
   d.vx = Math.cos(ang) * v; d.vy = Math.sin(ang) * v; d.dir = ang;
   d.facing = Math.cos(ang) > 0 ? 1 : -1;
   d.x += Math.cos(ang) * 12; d.y += Math.sin(ang) * 12;
-  d.z = Math.max(d.z, 34); d.vz = d.b.size === 'small' ? 210 : 90;
+  d.up = w.santa.base > 0; d.z = Math.max(d.z, 34); d.vz = d.b.size === 'small' ? 210 : 90;
   w.sfx('whine', d.x, d.y, 0.8, 0.1);
 }
 
@@ -364,8 +468,8 @@ function move(w: World, d: Dog, tx: number, ty: number, speed: number, dt: numbe
     else {
       const p = findPath(w.house, d.x, d.y, tx, ty, low);
       if (!p) { brake(d, dt); return true; }
-      if (p.length > 1) p.shift();
-      d.path = d.rawT > 0 ? p : smoothPath(w.house, d.x, d.y, p, r, low);
+      if (p.length > 1 && !d.up) p.shift();
+      d.path = d.up ? [p[0]] : d.rawT > 0 ? p : smoothPath(w.house, d.x, d.y, p, r, low);
     }
   }
   while (d.path.length > 1 && Math.hypot(d.path[0].x - d.x, d.path[0].y - d.y) < 16) d.path.shift();
@@ -391,18 +495,18 @@ function separate(w: World) {
     if (a.state === 'latched') continue;
     for (let j = i + 1; j < ds.length; j++) {
       const b = ds[j];
-      if (b.state === 'latched' || a.rawT > 0 || b.rawT > 0) continue; // two dogs jammed in a doorway slip past
+      if (b.state === 'latched' || a.up !== b.up || a.rawT > 0 || b.rawT > 0) continue; // two dogs jammed in a doorway slip past
       const dx = b.x - a.x, dy = b.y - a.y, min = (a.b.r + b.b.r) * 1.05, d2 = dx * dx + dy * dy;
       if (d2 >= min * min) continue;
       const d = Math.sqrt(d2) || 0.01, ux = d2 ? dx / d : 1, uy = d2 ? dy / d : 0, k = (min - d) * 0.25;
       const fa = a.state === 'sleep' ? 0 : 1, fb = b.state === 'sleep' ? 0 : 1;
       a.x -= ux * k * fa; a.y -= uy * k * fa; b.x += ux * k * fb; b.y += uy * k * fb;
-      if (fa) w.house.collide(a, bodyR(a), jumpsLow(a));
-      if (fb) w.house.collide(b, bodyR(b), jumpsLow(b));
+      if (fa) w.house.collide(a, bodyR(a), over(a));
+      if (fb) w.house.collide(b, bodyR(b), over(b));
     }
-    if (s.airT < 0 && a.state !== 'lunge' && a.state !== 'tumble' && a.state !== 'sleep') {
+    if (s.airT < 0 && a.state !== 'lunge' && a.state !== 'tumble' && a.state !== 'sleep' && a.state !== 'trophy' && a.up === !!s.on) {
       const dx = a.x - s.x, dy = a.y - s.y, min = a.b.r + SANTA.r - 4, d = Math.hypot(dx, dy) || 0.01;
-      if (d < min) { const k = (min - d) * 0.35; a.x += (dx / d) * k; a.y += (dy / d) * k; w.house.collide(a, bodyR(a), jumpsLow(a)); }
+      if (d < min) { const k = (min - d) * 0.35; a.x += (dx / d) * k; a.y += (dy / d) * k; w.house.collide(a, bodyR(a), over(a)); }
     }
   }
 }

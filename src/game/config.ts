@@ -26,6 +26,29 @@ export const SANTA = {
 
 export const GIFT = { time: 0.6, reach: 42, maxSpeed: 130 };
 export const LATCH = { tug: 3, smallSlow: 0.15, heavySlow: 0.45, maxDogs: 3 };
+/** Standing on furniture. */
+export const PERCH = {
+  /** Walking speed on top. */
+  speed: 0.7,
+  /** How far ahead (world units) a jump looks for a platform to land on. */
+  reach: 84,
+  /** Safe seconds on a piece before small dogs scramble up... */
+  safe: 2.5,
+  /** ...and before medium dogs jump up to nip at the edge. */
+  nip: 5,
+  scramble: 1,
+  mount: 0.24,
+  paws: 0.65,
+  /** Reach of a dog with its paws on the edge, beyond the two bodies. */
+  pawReach: 22,
+  hopHeight: 8,
+  hopTime: 0.2,
+};
+/** Can leap on to a platform at any time. */
+export const LEAPERS: ReadonlySet<BreedId> = new Set<BreedId>(['ridgeback', 'shiba']);
+/** Rest their paws on low seats and bite whoever stands near that edge. */
+export const PAWS: ReadonlySet<BreedId> = new Set<BreedId>(['bernese', 'stbernard']);
+
 export const TUMBLE = 1.5;
 export const TROPHY = 4;
 export const HITSTOP = 0.06;

@@ -1,4 +1,6 @@
-import type { ClothingId, CountryId, SantaPose } from '../types';
+import type { ClothingId, CountryId, EntryStyle, SantaPose } from '../types';
+import { rooftop } from './rooftop';
+import { worldmap } from './worldmap';
 import { C, COUNTRY, OUT } from './palette';
 import { type Ctx, clamp, dot, ell, fs, glow, hash, lerp, limb, line, rng, rr, smooth, sparkle, star, wob } from './helpers';
 import { drawSanta } from './santa';
@@ -8,14 +10,14 @@ import { drawClothing, drawShadow } from './pickups';
 type Wearing = Record<ClothingId, boolean>;
 const ALL: Wearing = { hat: true, beard: true, coat: true, gloves: true, boots: true, trousers: true };
 const NONE: Wearing = { hat: false, beard: false, coat: false, gloves: false, boots: false, trousers: false };
-const FONT = '"Baloo 2", "Fredoka One", "Chalkboard SE", "Marker Felt", "Comic Sans MS", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+export const FONT = '"Baloo 2", "Fredoka One", "Chalkboard SE", "Marker Felt", "Comic Sans MS", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
 
-function sky(ctx: Ctx, W: number, H: number, top: string, mid: string, low: string, horizon: number) {
+export function sky(ctx: Ctx, W: number, H: number, top: string, mid: string, low: string, horizon: number) {
   const g = ctx.createLinearGradient(0, 0, 0, H * horizon);
   g.addColorStop(0, top); g.addColorStop(0.7, mid); g.addColorStop(1, low);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 }
-function stars(ctx: Ctx, W: number, H: number, t: number, n = 60) {
+export function stars(ctx: Ctx, W: number, H: number, t: number, n = 60) {
   for (let i = 0; i < n; i++) {
     const x = hash(i, 1) * W, y = hash(i, 2) * H, tw = 0.5 + 0.5 * Math.sin(t * (1 + hash(i, 3) * 2) + i);
     ctx.globalAlpha = 0.35 + tw * 0.65;
@@ -23,14 +25,14 @@ function stars(ctx: Ctx, W: number, H: number, t: number, n = 60) {
   }
   ctx.globalAlpha = 1;
 }
-function moon(ctx: Ctx, x: number, y: number, r: number) {
+export function moon(ctx: Ctx, x: number, y: number, r: number) {
   glow(ctx, x, y, r * 2.4, '#fff3c0', 0.55);
   ell(ctx, x, y, r, r); fs(ctx, '#fff5cf', 3, '#e6cf8a');
   ctx.globalAlpha = 0.35;
   dot(ctx, x - r * 0.35, y - r * 0.2, r * 0.2, '#e3cd8c'); dot(ctx, x + r * 0.3, y + r * 0.3, r * 0.26, '#e3cd8c'); dot(ctx, x + r * 0.15, y - r * 0.5, r * 0.12, '#e3cd8c');
   ctx.globalAlpha = 1;
 }
-function snowfall(ctx: Ctx, W: number, H: number, t: number, n = 70) {
+export function snowfall(ctx: Ctx, W: number, H: number, t: number, n = 70) {
   ctx.fillStyle = '#ffffff';
   for (let i = 0; i < n; i++) {
     const sp = 22 + hash(i, 5) * 40, r = 1 + hash(i, 6) * 2.2;
@@ -93,7 +95,7 @@ function lettering(ctx: Ctx, text: string, cx: number, y: number, size: number, 
   ctx.restore();
 }
 
-function pose(anim: SantaPose['anim'], t: number, wearing: Wearing, extra: Partial<SantaPose> = {}): SantaPose {
+export function pose(anim: SantaPose['anim'], t: number, wearing: Wearing, extra: Partial<SantaPose> = {}): SantaPose {
   return { anim, animT: t, facing: 1, away: false, speed: 1, z: 0, wearing, sack: false, boosted: false, invulnerable: false, ...extra };
 }
 
@@ -120,7 +122,7 @@ function reindeer(ctx: Ctx, t: number, sil: string | null, lead: boolean, gallop
   ctx.strokeStyle = c('#d9b98a'); ctx.lineWidth = 2.4; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(26, -51); ctx.quadraticCurveTo(24, -62, 30, -68); ctx.moveTo(26, -58); ctx.lineTo(20, -64); ctx.moveTo(27, -63); ctx.lineTo(34, -62); ctx.stroke();
 }
-function sleigh(ctx: Ctx, t: number, sil: string | null, withSanta: boolean, deer: number, gallop: boolean) {
+export function sleigh(ctx: Ctx, t: number, sil: string | null, withSanta: boolean, deer: number, gallop: boolean) {
   const c = (col: string) => sil ?? col;
   const o = sil ?? OUT, lw = sil ? 0 : 2.6;
   ctx.save();
@@ -186,7 +188,7 @@ function title(ctx: Ctx, W: number, H: number, t: number) {
 }
 
 // ------------------------------------------------------------- rooftop ----
-function skyline(ctx: Ctx, country: CountryId, W: number, y: number, t: number) {
+export function skyline(ctx: Ctx, country: CountryId, W: number, y: number, t: number) {
   const dk = '#1a1f44', md = '#2b3266';
   const win = (x: number, yy: number) => { ctx.fillStyle = '#ffd772'; ctx.fillRect(x, yy, 5, 6); };
   switch (country) {
@@ -253,83 +255,6 @@ function skyline(ctx: Ctx, country: CountryId, W: number, y: number, t: number) 
   }
 }
 
-function rooftop(ctx: Ctx, W: number, H: number, t: number, country: CountryId, p: number, wearing: Wearing) {
-  const P = COUNTRY[country];
-  sky(ctx, W, H, P.sky, P.sky2, country === 'vietnam' ? '#b0607a' : '#7a7ab8', 0.7);
-  stars(ctx, W, H * 0.5, t, 60);
-  moon(ctx, W * 0.18, H * 0.16, 30);
-  const sy = H * 0.58;
-  skyline(ctx, country, W, sy, t);
-  // haze between skyline and the roof
-  const hz = ctx.createLinearGradient(0, sy - 30, 0, sy + 30); hz.addColorStop(0, 'rgba(20,24,60,0)'); hz.addColorStop(1, 'rgba(20,24,60,0.55)');
-  ctx.fillStyle = hz; ctx.fillRect(0, sy - 30, W, 70);
-  // the roof we stand on
-  const ry0 = H * 0.7, ry1 = H * 0.64;
-  const roofY = (x: number) => lerp(ry0, ry1, x / W);
-  const roofCol: Record<CountryId, [string, string]> = { usa: ['#5a4a52', '#463a42'], finland: ['#a83a32', '#862c28'], switzerland: ['#74462a', '#56311c'], japan: ['#4a5560', '#38424c'], vietnam: ['#c8643a', '#a84c2a'] };
-  const [rc, rd] = roofCol[country];
-  ctx.beginPath(); ctx.moveTo(-10, ry0); ctx.lineTo(W + 10, ry1); ctx.lineTo(W + 10, H + 10); ctx.lineTo(-10, H + 10); ctx.closePath(); ctx.fillStyle = rc; ctx.fill();
-  ctx.save(); ctx.clip();
-  ctx.strokeStyle = rd; ctx.lineWidth = 2;
-  for (let r = 0; r < 14; r++) {
-    const yy = ry0 + 26 + r * 22;
-    ctx.beginPath(); ctx.moveTo(-10, yy); ctx.lineTo(W + 10, yy - (ry0 - ry1)); ctx.stroke();
-    for (let x = (r % 2) * 16; x < W + 20; x += 32) {
-      const y0 = yy - ((ry0 - ry1) * x) / W;
-      if (country === 'japan' || country === 'vietnam') { ctx.beginPath(); ctx.arc(x, y0 - 11, 15, 0.25, Math.PI - 0.25); ctx.stroke(); }
-      else { ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 - 22); ctx.stroke(); }
-    }
-  }
-  ctx.restore();
-  if (P.snow) {
-    const pts = [-10, ry0 - 9];
-    for (let i = 0; i <= 10; i++) pts.push((i / 10) * (W + 20) - 10, roofY((i / 10) * W) - 10 - (i % 2) * 3);
-    for (let i = 10; i >= 0; i--) pts.push((i / 10) * (W + 20) - 10, roofY((i / 10) * W) + 16 + ((i * 7) % 3) * 6);
-    smooth(ctx, pts); fs(ctx, '#f2f6ff', 2.6, '#aab6dc');
-  } else { ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-10, ry0); ctx.lineTo(W + 10, ry1); ctx.stroke(); line(ctx, [-10, ry0 + 6, W + 10, ry1 + 6], rd, 5); }
-
-  // sleigh on the left
-  ctx.save(); ctx.translate(W * 0.15, roofY(W * 0.15) - 8); ctx.rotate(-Math.atan2(ry0 - ry1, W)); ctx.scale(1.05, 1.05);
-  sleigh(ctx, t, null, false, 1, false);
-  ctx.restore();
-
-  // chimney
-  const cx = W * 0.8, cw = 74, cTop = roofY(cx) - 96, cBot = roofY(cx) + 40;
-  const brick = country === 'finland' ? ['#f1ece2', '#cfc8ba'] : country === 'japan' ? ['#6a6570', '#4d4954'] : country === 'switzerland' ? ['#9a9aa2', '#76767f'] : ['#b5523c', '#8c3a2c'];
-  // opening (back rim)
-  ell(ctx, cx, cTop, cw / 2 + 4, 11); fs(ctx, '#1e1216', 3);
-  // Santa hopping in / out
-  const k1 = clamp(p / 0.6), k2 = clamp((p - 0.6) / 0.4);
-  const sx0 = W * 0.56, sY0 = roofY(sx0) - 6;
-  const sx = lerp(sx0, cx, k1), arc = Math.sin(k1 * Math.PI) * 120;
-  const syy = lerp(sY0, cTop + 4, k1) - arc + k2 * 150;
-  ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, W, cTop + 6 + (k1 < 1 ? H : 0)); ctx.clip();
-  ctx.translate(sx, syy); ctx.scale(1.55, 1.55);
-  if (p <= 0.001) drawSanta(ctx, pose('idle', t, wearing, { sack: true }));
-  else if (k2 > 0) drawSanta(ctx, pose('climb', t, wearing, { sack: false }));
-  else drawSanta(ctx, pose('jump', 0.2, wearing, { sack: true, z: 10 }));
-  ctx.restore();
-  if (p <= 0.001) { ctx.save(); ctx.translate(sx0, sY0 + 2); drawShadow(ctx, 30, 0); ctx.restore(); }
-  // chimney body (covers Santa as he sinks in)
-  ctx.save();
-  wob(ctx, cx - cw / 2, cTop, cw, cBot - cTop, 3, 3, 1); fs(ctx, brick[0], 3);
-  wob(ctx, cx - cw / 2, cTop, cw, cBot - cTop, 3, 3, 1); ctx.clip();
-  ctx.strokeStyle = brick[1]; ctx.lineWidth = 1.8;
-  for (let r = 0; r < 12; r++) for (let i = -1; i < 5; i++) ctx.strokeRect(cx - cw / 2 + i * 24 + (r % 2) * 12, cTop + r * 12, 24, 12);
-  ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(cx - cw / 2, cTop, 9, cBot - cTop);
-  ctx.restore();
-  // front rim
-  ctx.beginPath(); ctx.ellipse(cx, cTop, cw / 2 + 4, 11, 0, 0, Math.PI); ctx.lineTo(cx - cw / 2 - 4, cTop + 9); ctx.ellipse(cx, cTop + 9, cw / 2 + 4, 11, 0, Math.PI, 0, true); ctx.closePath();
-  fs(ctx, P.snow ? '#f2f6ff' : brick[1], 3, P.snow ? '#aab6dc' : OUT);
-  // roof in front of the chimney foot
-  ctx.fillStyle = P.snow ? '#f2f6ff' : rc;
-  smooth(ctx, [cx - cw / 2 - 14, cBot + 6, cx - cw / 2, cBot - 14, cx, cBot - 8, cx + cw / 2, cBot - 16, cx + cw / 2 + 14, cBot + 6]); ctx.fill();
-  if (k2 > 0.2) for (let i = 0; i < 4; i++) { const q = (t * 1.5 + i / 4) % 1; ctx.globalAlpha = 1 - q; dot(ctx, cx + Math.sin(i * 3 + t) * 20, cTop - 6 - q * 30, 5 + q * 8, '#cfd6ea'); }
-  ctx.globalAlpha = 1;
-  if (P.snow) snowfall(ctx, W, H, t, 55);
-}
-
 // ------------------------------------------------------------ gameover ----
 function gameover(ctx: Ctx, W: number, H: number, t: number, wearing: Wearing) {
   ctx.fillStyle = '#1a1230'; ctx.fillRect(0, 0, W, H);
@@ -393,8 +318,8 @@ function win(ctx: Ctx, W: number, H: number, t: number) {
 }
 
 export function drawScene(
-  ctx: Ctx, scene: 'title' | 'rooftop' | 'gameover' | 'win', w: number, h: number, t: number,
-  opts?: { country?: CountryId; p?: number; wearing?: Record<ClothingId, boolean> },
+  ctx: Ctx, scene: 'title' | 'rooftop' | 'gameover' | 'win' | 'worldmap', w: number, h: number, t: number,
+  opts?: { country?: CountryId; p?: number; wearing?: Record<ClothingId, boolean>; entry?: EntryStyle; from?: CountryId; to?: CountryId; visited?: CountryId[] },
 ): void {
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -403,8 +328,9 @@ export function drawScene(
   ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
   ctx.scale(s, s);
   if (scene === 'title') title(ctx, W, H, t);
-  else if (scene === 'rooftop') rooftop(ctx, W, H, t, opts?.country ?? 'usa', clamp(opts?.p ?? 0), opts?.wearing ?? ALL);
+  else if (scene === 'rooftop') rooftop(ctx, W, H, t, opts?.country ?? 'usa', clamp(opts?.p ?? 0), opts?.wearing ?? ALL, opts?.entry ?? 'fireplace');
   else if (scene === 'gameover') gameover(ctx, W, H, t, opts?.wearing ?? NONE);
+  else if (scene === 'worldmap') worldmap(ctx, W, H, t, opts?.from, opts?.to ?? opts?.country ?? 'usa', clamp(opts?.p ?? 0), opts?.visited ?? []);
   else win(ctx, W, H, t);
   ctx.restore();
 }
