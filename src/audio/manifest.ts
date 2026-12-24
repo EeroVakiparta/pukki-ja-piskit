@@ -97,10 +97,10 @@ export const SFX: Partial<Record<SfxId, SfxEntry>> = {
 };
 
 export const MUSIC: Partial<Record<MusicId, MusicEntry>> = {
-  bonus_outpost: {"url":"/audio/music/bonus_outpost.mp3","loopStart":0.12,"loopEnd":63.12526},
+  bonus_outpost: {"url":"/audio/music/bonus_outpost.mp3","loopStart":0.12,"loopEnd":63.1256},
   bonus_puppies: {"url":"/audio/music/bonus_puppies.mp3","loopStart":0.12,"loopEnd":66.80503},
   bonus_scissors: {"url":"/audio/music/bonus_scissors.mp3","loopStart":0.12,"loopEnd":65.10782},
-  bonus_ghosts: {"url":"/audio/music/bonus_ghosts.mp3","loopStart":0.12,"loopEnd":66.33472},
+  bonus_ghosts: {"url":"/audio/music/bonus_ghosts.mp3","loopStart":0.12,"loopEnd":66.33458},
   bonus_hotel: {"url":"/audio/music/bonus_hotel.mp3","loopStart":0.12,"loopEnd":67.4076},
   bonus_cat: {"url":"/audio/music/bonus_cat.mp3","loopStart":0.12,"loopEnd":73.43154},
   menu: {"url":"/audio/music/menu.mp3","loopStart":0.12,"loopEnd":64.74249},

@@ -8,6 +8,7 @@
 <label><input id="mute" type="checkbox"> Mute</label>
 <label>Language <select id="lang"><option>usa<option>finland<option>switzerland<option>japan<option>vietnam</select></label>
 <h2>Music</h2><div id="music"></div><h2>Effects</h2><div id="sfx"></div><h2>Lost clothes</h2><div id="lost"></div>
+<h2>Film winks</h2><div id="quotes"></div>
 <script type="module">
 import { audio } from '/src/audio/index.ts';
 import { SFX, MUSIC } from '/src/audio/manifest.ts';
@@ -30,4 +31,5 @@ for (const id of Object.keys(SFX)) btn('sfx', `${id} (${SFX[id].takes.length})`,
 for (const v of ['hat', 'beard', 'coat', 'gloves', 'boots', 'trousers']) btn('lost', v, () => audio.play('santa_lostclothes', { variant: v }));
 btn('sfx', 'herder_spot: boy', () => audio.play('herder_spot', { variant: 'boy' }));
 btn('sfx', 'clock_midnight: first', () => audio.play('clock_midnight', { variant: 'first' }));
+for (const t of SFX.bonus_quote?.takes ?? []) btn('quotes', t.variant, () => audio.play('bonus_quote', { variant: t.variant }));
 </script>

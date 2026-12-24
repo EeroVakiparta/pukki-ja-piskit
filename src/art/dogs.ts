@@ -18,6 +18,8 @@ interface Breed {
   fluff: number;
   /** Custom looks only: never shows the angry eyes or bared teeth. */
   friendly?: boolean;
+  /** Custom looks only: iris colour (the default eye is a plain dark dot). */
+  eyeC?: string;
 }
 
 const tan = '#d2924a', steel = '#66778f';
@@ -217,7 +219,8 @@ function head(ctx: Ctx, b: Breed, r: Rig, carrying: DogPose['carrying']) {
   else if (r.eye === 'dizzy') { line(ctx, [ex - er, ey - er, ex + er, ey + er], OUT, 1.5); line(ctx, [ex + er, ey - er, ex - er, ey + er], OUT, 1.5); }
   else {
     if (r.eye === 'angry') { ell(ctx, ex, ey, er * 1.5, er * 1.5); ctx.fillStyle = '#fff'; ctx.fill(); }
-    dot(ctx, ex, ey, er, '#241512'); dot(ctx, ex + er * 0.35, ey - er * 0.35, er * 0.35, '#fff');
+    if (b.eyeC) { dot(ctx, ex, ey, er * 1.35, b.eyeC); ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(ex, ey, er * 1.35, 0, 7); ctx.stroke(); dot(ctx, ex + er * 0.15, ey, er * 0.6, '#241512'); dot(ctx, ex + er * 0.5, ey - er * 0.5, er * 0.3, '#fff'); }
+    else { dot(ctx, ex, ey, er, '#241512'); dot(ctx, ex + er * 0.35, ey - er * 0.35, er * 0.35, '#fff'); }
     if (r.eye === 'angry') line(ctx, [ex - er * 2, ey - er * 2.3, ex + er * 1.8, ey - er * 0.9], OUT, 2);
   }
   if (b.mark === 'yorkie') {

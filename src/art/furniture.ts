@@ -1,6 +1,6 @@
 import { ENTRY, PLATFORM_Z, TILE, type CountryId, type FurnitureDef } from '../types';
 import { COUNTRY, type CountryPal, OUT } from './palette';
-import { type Ctx, blit, dark, dot, ell, fs, glow, hash, heart, light, limb, line, rng, rr, smooth, sprite, star, wob } from './helpers';
+import { type Ctx, blit, dark, dot, ell, fs, glow, hash, heart, light, limb, line, rng, rr, smooth, sparkle, sprite, star, wob } from './helpers';
 
 import { box, floorShadow } from './fbase';
 import { altar, altarAnim, bathtub, bathtubAnim, bench, carvedSofa, cow, cowAnim, entry, entryAnim, hay, laundry, laundryAnim, piano, scooter, stove, stoveAnim, watertank } from './furniture2';
@@ -697,16 +697,86 @@ function specialAnim(ctx: Ctx, c: CountryId, W: number, D: number, t: number, v:
   }
 }
 
+// ---- garden pieces of the bonus houses: hedge (plant 1), topiary (plant 2), ice block (watertank 1), ice angel (watertank 2)
+function leaves(g: Ctx, x: number, y: number, w: number, h: number, seed: number, col: string) {
+  const R = rng(seed);
+  g.strokeStyle = col; g.lineWidth = 1.5;
+  for (let i = 0; i < (w * h) / 55; i++) { const lx = x + 4 + R() * (w - 8), ly = y + 4 + R() * (h - 8), a = R() * 3; g.beginPath(); g.arc(lx, ly, 3, a, a + 2.2); g.stroke(); }
+}
+function hedge(g: Ctx, W: number, D: number) {
+  // square to the tile edges so neighbours join into walls and mazes
+  const H = 34, top = '#3f9455', front = '#2c7442';
+  floorShadow(g, 0, D - 6, W, 10);
+  rr(g, 0, D - H, W, H, 3); fs(g, front);
+  leaves(g, 0, D - H, W, H, 7, '#1f5a32');
+  rr(g, 0, -H, W, D, 5); fs(g, top);
+  leaves(g, 0, -H, W, D, 3, '#2c7442'); leaves(g, 0, -H, W, D, 5, '#6cbc74');
+  // a little snow on top
+  const R = rng(11);
+  for (let i = 0; i < Math.max(2, (W * D) / 1500); i++) { const x = 8 + R() * (W - 30), y = -H + 5 + R() * (D - 18); wob(g, x, y, 14 + R() * 12, 6 + R() * 4, 4, i + 2, 1.2); fs(g, '#fbfdff', 1.6, '#b8cfe0'); }
+}
+function topiary(g: Ctx, W: number, D: number) {
+  const cx = W / 2, by = D - 6, gr = '#3f9455';
+  floorShadow(g, cx - 24, by - 8, 48, 12);
+  rr(g, cx - 22, by - 14, 44, 14, 4); fs(g, '#2c7442'); leaves(g, cx - 22, by - 14, 44, 14, 4, '#1f5a32');
+  // a sitting dog, clipped out of the hedge
+  smooth(g, [cx - 20, by - 26, cx - 27, by - 38, cx - 22, by - 44, cx - 15, by - 30]); fs(g, gr, 2.2); // tail
+  smooth(g, [cx - 19, by - 12, cx - 20, by - 34, cx - 8, by - 48, cx + 8, by - 48, cx + 14, by - 30, cx + 15, by - 12]); fs(g, gr);
+  for (const s of [-1, 1]) { smooth(g, [cx + 5 + s * 5, by - 62, cx + 7 + s * 10, by - 80, cx + 12 + s * 8, by - 60]); fs(g, gr, 2.2); }
+  ell(g, cx + 7, by - 56, 13.5, 12); fs(g, gr);
+  ell(g, cx + 19, by - 52, 8, 5.5); fs(g, gr, 2.2);
+  dot(g, cx + 25.5, by - 53.5, 2, '#1f5a32'); dot(g, cx + 10, by - 59, 1.8, '#1f5a32');
+  g.save(); smooth(g, [cx - 19, by - 12, cx - 20, by - 34, cx - 8, by - 48, cx + 8, by - 48, cx + 14, by - 30, cx + 15, by - 12]); g.clip(); leaves(g, cx - 20, by - 48, 36, 36, 9, '#2c7442'); leaves(g, cx - 20, by - 48, 36, 36, 12, '#6cbc74'); g.restore();
+  g.save(); ell(g, cx + 7, by - 56, 12, 10.5); g.clip(); leaves(g, cx - 6, by - 67, 26, 22, 14, '#6cbc74'); g.restore();
+  for (const [x, y, w] of [[cx - 2, by - 70, 14], [cx - 14, by - 48, 12]]) { wob(g, x, y, w, 5, 3, x, 1); fs(g, '#fbfdff', 1.5, '#b8cfe0'); }
+  for (const [x, y, r] of [[cx + 26, by - 3, 0.5], [cx - 27, by - 1, 2.2], [cx + 21, by + 2, 1.4]]) { g.save(); g.translate(x, y); g.rotate(r); ell(g, 0, 0, 3.4, 1.6); fs(g, '#6cbc74', 1.2); g.restore(); } // clippings
+}
+function iceBlock(g: Ctx, W: number, D: number) {
+  const m = 8, H = 50, x0 = m, x1 = W - m, y0 = m + 6, y1 = D - m, edge = '#5f9fd0';
+  floorShadow(g, x0 - 2, y1 - 8, x1 - x0 + 4, 14);
+  rr(g, x0, y1 - H, x1 - x0, H, 4); fs(g, '#9fd0f0', 2.4, edge);
+  rr(g, x0, y0 - H, x1 - x0, y1 - y0, 6); fs(g, '#d6f0ff', 2.4, edge);
+  g.save(); rr(g, x0 + 2, y1 - H + 2, x1 - x0 - 4, H - 4, 3); g.clip();
+  g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.moveTo(x0 + 10, y1 - H); g.lineTo(x0 + 24, y1 - H); g.lineTo(x0 + 6, y1); g.lineTo(x0 - 8, y1); g.fill();
+  g.beginPath(); g.moveTo(x0 + 32, y1 - H); g.lineTo(x0 + 38, y1 - H); g.lineTo(x0 + 20, y1); g.lineTo(x0 + 14, y1); g.fill();
+  g.restore();
+  line(g, [x1 - 30, y1 - H + 8, x1 - 22, y1 - H + 20, x1 - 28, y1 - H + 30, x1 - 18, y1 - 8], '#f4fbff', 1.6); line(g, [x1 - 22, y1 - H + 20, x1 - 12, y1 - H + 24], '#f4fbff', 1.4);
+  line(g, [x0 + 10, y0 - H + 8, x1 - 24, y0 - H + 8], '#ffffff', 2.2);
+  for (const [x, y, r] of [[x1 - 14, y0 - H + 14, 5], [x0 + 16, y1 - H - 10, 3.5]]) { sparkle(g, x, y, r, '#ffffff'); }
+}
+function iceAngel(g: Ctx, W: number, D: number) {
+  const cx = W / 2, by = D - 10, ice = '#cfeaff', iceD = '#9fd0f0', edge = '#5f9fd0';
+  floorShadow(g, cx - 36, by - 8, 72, 14);
+  rr(g, cx - 34, by - 14, 68, 14, 3); fs(g, iceD, 2.4, edge); rr(g, cx - 34, by - 26, 68, 16, 5); fs(g, '#d6f0ff', 2.4, edge);
+  for (const s of [-1, 1]) { // wings, feathered
+    smooth(g, [cx + s * 6, by - 72, cx + s * 30, by - 96, cx + s * 44, by - 78, cx + s * 40, by - 56, cx + s * 30, by - 46, cx + s * 14, by - 44]); fs(g, ice, 2.4, edge);
+    for (let i = 0; i < 3; i++) line(g, [cx + s * (14 + i * 7), by - 72 - i * 5, cx + s * (22 + i * 7), by - 50 - i * 2], iceD, 1.5);
+  }
+  smooth(g, [cx - 9, by - 78, cx + 9, by - 78, cx + 22, by - 22, cx - 22, by - 22]); fs(g, ice, 2.4, edge); // robe
+  for (const x of [-9, 0, 9]) line(g, [cx + x * 0.5, by - 60, cx + x * 1.4, by - 26], iceD, 1.5);
+  for (const s of [-1, 1]) limb(g, cx + s * 9, by - 72, cx + s * 2, by - 58, 6, ice, s * 3, edge, 2); // hands folded
+  ell(g, cx, by - 58, 4.4, 3.4); fs(g, '#eaf7ff', 1.8, edge);
+  ell(g, cx, by - 90, 11, 10.5); fs(g, ice, 2.4, edge);
+  smooth(g, [cx - 11, by - 90, cx - 9, by - 100, cx, by - 102, cx + 9, by - 100, cx + 11, by - 90, cx + 6, by - 96, cx - 6, by - 96]); fs(g, iceD, 1.8, edge); // hair
+  for (const x of [-4, 4]) { g.beginPath(); g.arc(cx + x, by - 89, 2, 0.2, Math.PI - 0.2); g.strokeStyle = edge; g.lineWidth = 1.4; g.stroke(); }
+  g.beginPath(); g.arc(cx, by - 85.5, 2.4, 0.3, Math.PI - 0.3); g.stroke();
+  g.beginPath(); g.ellipse(cx, by - 107, 9, 3, 0, 0, 7); g.strokeStyle = edge; g.lineWidth = 3.6; g.stroke(); g.strokeStyle = '#f4fbff'; g.lineWidth = 1.8; g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.moveTo(cx - 6, by - 76); g.lineTo(cx - 1, by - 76); g.lineTo(cx - 10, by - 26); g.lineTo(cx - 17, by - 26); g.fill();
+  for (const [x, y, r] of [[cx + 36, by - 92, 4.5], [cx - 30, by - 40, 3.5], [cx + 16, by - 30, 3]]) sparkle(g, x, y, r, '#ffffff');
+}
+
 type Painter = (g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, variant: number) => void;
 const PAINT: Partial<Record<FurnitureDef['kind'], Painter>> = {
   fireplace, tree,
   sofa: (g, c, P, W, D) => sofa(g, c, P, W, D, false),
   armchair: (g, c, P, W, D) => sofa(g, c, P, W, D, true),
-  table, coffeetable, bed, bookshelf, cabinet, kitchen, plant, dogbed, toybox, lamp, special,
-  stove, scooter, altar, watertank, laundry, hay, cow, bench,
+  table, coffeetable, bed, bookshelf, cabinet, kitchen, dogbed, toybox, lamp, special,
+  plant: (g, c, P, W, D, v) => (v === 1 ? hedge(g, W, D) : v === 2 ? topiary(g, W, D) : plant(g, c, P, W, D)),
+  watertank: (g, c, P, W, D, v) => (v === 1 ? iceBlock(g, W, D) : v === 2 ? iceAngel(g, W, D) : watertank(g, c, P, W, D)),
+  stove, scooter, altar, laundry, hay, cow, bench,
 };
 /** Which kinds have looks that depend on `variant` (others ignore it). */
-const VARIANTS: Partial<Record<FurnitureDef['kind'], number>> = { bed: 4, scooter: 4, special: 3, fireplace: 7, table: 2 };
+const VARIANTS: Partial<Record<FurnitureDef['kind'], number>> = { bed: 4, scooter: 4, special: 3, fireplace: 7, table: 2, plant: 3, watertank: 3 };
 
 export function drawFurniture(ctx: Ctx, f: FurnitureDef, country: CountryId, t: number): void {
   if (f.kind === 'rug') return; // rugs are baked into the floor
@@ -716,7 +786,7 @@ export function drawFurniture(ctx: Ctx, f: FurnitureDef, country: CountryId, t: 
   // entry style and signature piece default to 0; beds and scooters vary by position
   // `variant: 'desk'` is accepted too, should the contract grow that spelling
   const fv = (f.variant as unknown) === 'desk' ? DESK : f.variant;
-  const v = (fv ?? (f.kind === 'fireplace' || f.kind === 'special' || f.kind === 'table' ? 0 : Math.floor(hash(f.tx, f.ty) * 4))) % nv;
+  const v = (fv ?? (f.kind === 'fireplace' || f.kind === 'special' || f.kind === 'table' || f.kind === 'plant' || f.kind === 'watertank' ? 0 : Math.floor(hash(f.tx, f.ty) * 4))) % nv;
   const key = `f_${f.kind}_${country}_${f.w}x${f.h}_${v}`;
   const top = Math.max(TOP_M, f.kind === 'scooter' ? 30 : 0);
   const spr = sprite(key, -12, -top, W + 24, D + top + 10, (g) => paint(g, country, COUNTRY[country], W, D, v));

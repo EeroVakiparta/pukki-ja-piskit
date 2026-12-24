@@ -420,6 +420,12 @@ function treefall(t: number) {
     label(i === 0 && ps.length > 1 ? c + ' furniture' : 'p ' + p, x + 64 * zz, y + 150 * zz);
   }));
 }
+function garden(t: number) {
+  grid([{ kind: 'plant', w: 1, h: 1, label: 'plant' }, { kind: 'plant', w: 1, h: 1, variant: 1, label: 'hedge 1' }, { kind: 'plant', w: 1, h: 1, variant: 1, label: '' }, { kind: 'plant', w: 2, h: 1, variant: 1, label: 'hedge 2x1' }, { kind: 'plant', w: 1, h: 2, variant: 1, label: 'hedge 1x2' }, { kind: 'plant', w: 1, h: 1, variant: 2, label: 'topiary 2' },
+    { kind: 'watertank', w: 2, h: 2, label: 'tank' }, { kind: 'watertank', w: 2, h: 2, variant: 1, label: 'ice 1' }, { kind: 'watertank', w: 1, h: 1, variant: 1, label: 'ice 1x1' }, { kind: 'watertank', w: 2, h: 2, variant: 2, label: 'angel 2' }, { kind: 'watertank', w: 1, h: 1, variant: 2, label: 'angel 1x1' }], ['usa', 'finland'], 640, 900, t, (f, _c, W, D) => {
+    if (f.label === 'topiary 2' || f.label === 'angel 2') { ctx.save(); ctx.translate(W + 34, D); art.drawSanta(ctx, sp({ animT: t, facing: -1 })); ctx.restore(); }
+  });
+}
 function desks(t: number) {
   grid([{ kind: 'table', w: 2, h: 2, label: 'table' }, { kind: 'table', w: 2, h: 2, variant: 1, label: 'table variant 1 = desk' }, { kind: 'table', w: 2, h: 1, variant: 1, label: 'desk 2x1' }, { kind: 'table', w: 3, h: 1, variant: 1, label: 'desk 3x1' }], COUNTRY_ORDER, 470, 520, t, (f, _c, W, D) => {
     if (f.w === 2 && f.h === 2 && f.variant === 1) { ctx.save(); ctx.translate(W + 30, D); art.drawSanta(ctx, sp({ animT: t, facing: -1 })); ctx.restore(); }
@@ -467,6 +473,7 @@ function creatures(t: number) {
     ([[-22, 4, 1, 0], [24, 6, -1, 1], [34, -8, -1, 2], [-34, -6, 1, 3], [4, 12, 1, 5]] as Array<[number, number, 1 | -1, number]>).forEach(([x, yy, fc, lk]) => { ctx.save(); ctx.translate(x, yy); art.drawCreature(ctx, { kind: 'puppy', anim: lk % 2 ? 'special' : 'run', animT: t + lk, facing: fc, away: false, speed: 1, look: lk }); ctx.restore(); });
   }, zz);
   at(560 * zz, y, () => { art.drawDog(ctx, { breed: 'yorkie', anim: 'idle', animT: t, facing: 1, away: false, z: 0 }); ctx.translate(34, 0); art.drawCreature(ctx, { kind: 'puppy', anim: 'idle', animT: t, facing: 1, away: false, speed: 0, look: 2 }); ctx.translate(40, 0); art.drawDog(ctx, { breed: 'labrador', anim: 'idle', animT: t, facing: 1, away: false, z: 0 }); ctx.translate(62, 0); art.drawCreature(ctx, { kind: 'husky', anim: 'idle', animT: t, facing: 1, away: false, speed: 0, breath: true }); }, zz);
+  if (q.has('dk')) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = 'rgba(14,18,54,0.5)'; ctx.fillRect(0, 0, W, H); } // the game's darkness overlay
   ctx.textAlign = 'center'; label('impostor latched (facing 1, -1, jumping)  ·  puppy swarm  ·  yorkie / puppy / labrador / husky', 380 * zz, y + 16);
 }
 
@@ -488,6 +495,7 @@ function frame(t: number) {
   else if (section === 'treefall') treefall(t);
   else if (section === 'desk') desks(t);
   else if (section === 'creatures') creatures(t);
+  else if (section === 'garden') garden(t);
   else if (section === 'misc') misc(t);
   else if (section.startsWith('scene-')) scene(section.slice(6) as 'title', t);
 }

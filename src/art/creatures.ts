@@ -8,7 +8,7 @@ import { LATCH } from './santa';
 const TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- husky ----
-const HUSKY_BASE: DogBreed = { len: 40, h: 20, leg: 14, legW: 6, head: 12.5, snout: 8.5, snoutH: 5.2, ear: 'prick', tail: 'curl', mark: 'urajiro', body: '#8a93a6', headC: '#8a93a6', legC: '#f4f1ea', under: '#fbf8f0', muzzle: '#fbf8f0', earC: '#6a7284', fluff: 0.7, friendly: true };
+const HUSKY_BASE: DogBreed = { len: 40, h: 20, leg: 14, legW: 6, head: 12.5, snout: 8.5, snoutH: 5.2, ear: 'prick', tail: 'curl', mark: 'urajiro', body: '#8a93a6', headC: '#8a93a6', legC: '#f4f1ea', under: '#fbf8f0', muzzle: '#fbf8f0', earC: '#6a7284', fluff: 0.7, friendly: true, eyeC: '#8fd6ff' };
 const HUSKY_LOOKS: Array<Partial<DogBreed>> = [
   {},
   { body: '#5c6474', headC: '#5c6474', earC: '#454c5a' },
@@ -94,15 +94,15 @@ function impostorBody(ctx: Ctx, t: number, o: { step: number; reach: number; mou
   if (o.shadow) { ctx.save(); ctx.globalAlpha *= 0.25; ell(ctx, 0, 2, 30, 7); ctx.fillStyle = '#150a1e'; ctx.fill(); ctx.restore(); }
   const leg = (i: number, far: boolean) => {
     const hx = -18 + i * 6.2, ph = o.step + i * 1.9, dir = i < 3 ? -1 : 1;
-    const kx = hx + dir * (6 + (i % 2) * 5) * g, ky = -20 - (15 + (i % 3) * 5) * g + Math.sin(ph) * 2;
+    const kx = hx + dir * (6 + (i % 2) * 5) * g, ky = -17 - (4 + (i % 3) * 3) * g + Math.sin(ph) * 2;
     const fx = hx + dir * (9 + (i % 2) * 7) * g + Math.sin(ph) * 5, fy = -Math.max(0, Math.cos(ph)) * 5;
     limb(ctx, hx, -18, kx, ky, 4, far ? furD : fur, 0, OUT, 1.8); limb(ctx, kx, ky, fx, fy - 2, 3.4, far ? furD : fur, 0, OUT, 1.8);
     ell(ctx, fx + 1.5, fy - 1.6, 4, 2.4); fs(ctx, '#f4f1ea', 1.6);
   };
   for (const i of [0, 2, 4, 6]) leg(i, true);
   // curly tentacles off the back
-  const tn: Array<[number, number, number, number]> = [[-16, -2.5, 30, -2.6], [-7, -2.0, 36, 2.8], [2, -1.5, 32, -2.9], [-22, -2.9, 24, 2.4]];
-  tn.forEach(([bx, a, L, c], i) => tentacle(ctx, bx, -27, a + Math.sin(t * 3 + i * 1.7) * 0.25 + o.reach * (1.6 + i * 0.1), L * g * (1 + o.reach * 0.35), (c + Math.sin(t * 4 + i) * 0.5) * (1 - o.reach * 0.75), 4.4, pink));
+  const tn: Array<[number, number, number, number]> = [[-18, -2.5, 44, -2.6], [-9, -2.0, 50, 2.8], [1, -1.5, 46, -2.9], [-23, -2.9, 38, 2.4], [8, -1.2, 40, 2.6], [-14, -1.75, 54, -2.3]];
+  tn.forEach(([bx, a, L, c], i) => tentacle(ctx, bx, -27, a + Math.sin(t * 3 + i * 1.7) * 0.25 + o.reach * (1.6 + i * 0.1), L * g * (1 + o.reach * 0.35), (c + Math.sin(t * 4 + i) * 0.5) * (1 - o.reach * 0.75), 6.2, i % 2 ? pink : '#b85a8a'));
   // eye on a stalk
   if (g > 0.5) { const sx = -10 + Math.sin(t * 2.3) * 3, sy = -48 - Math.cos(t * 2.3) * 2; limb(ctx, -4, -30, sx, sy + 4, 2.4, fur, 3, OUT, 1.5); dot(ctx, sx, sy, 4.6, '#fff'); ctx.strokeStyle = OUT; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx, sy, 4.6, 0, 7); ctx.stroke(); dot(ctx, sx + 1.4, sy + 0.4, 1.8, '#1a1620'); }
   // shaggy body
@@ -112,8 +112,9 @@ function impostorBody(ctx: Ctx, t: number, o: { step: number; reach: number; mou
   ell(ctx, -2, -16.5, 13, 5.5); ctx.fillStyle = '#7a7290'; ctx.fill();
   for (const [x, y, r] of [[-12, -25, 2.4], [-3, -28, 1.9]]) { dot(ctx, x, y, r, '#ffe24a'); ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); dot(ctx, x + 0.5, y, r * 0.4, '#1a1620'); }
   for (const i of [1, 3, 5]) leg(i, false);
-  tentacle(ctx, -14, -28, -1.9 + Math.sin(t * 3.4) * 0.3 + o.reach * 1.5, 40 * g * (1 + o.reach * 0.3), (2.7 + Math.sin(t * 4) * 0.5) * (1 - o.reach * 0.8), 5.6, '#d87aaa');
-  tentacle(ctx, 4, -30, -1.25 + Math.cos(t * 3.1) * 0.3 + o.reach * 1.1, 34 * g * (1 + o.reach * 0.3), (-2.9 + Math.cos(t * 4) * 0.5) * (1 - o.reach * 0.8), 5, '#d87aaa');
+  tentacle(ctx, -14, -28, -1.9 + Math.sin(t * 3.4) * 0.3 + o.reach * 1.5, 48 * g * (1 + o.reach * 0.3), (2.7 + Math.sin(t * 4) * 0.5) * (1 - o.reach * 0.8), 7.4, '#d87aaa');
+  tentacle(ctx, 4, -30, -1.25 + Math.cos(t * 3.1) * 0.3 + o.reach * 1.1, 44 * g * (1 + o.reach * 0.3), (-2.9 + Math.cos(t * 4) * 0.5) * (1 - o.reach * 0.8), 6.8, '#d87aaa');
+  tentacle(ctx, -6, -24, 2.6 + Math.sin(t * 2.7) * 0.3 - o.reach * 2.2, 36 * g, (-2.4 + Math.sin(t * 3.3) * 0.5) * (1 - o.reach * 0.8), 6, '#d87aaa');
   huskyHead(ctx, 19, -30 + Math.sin(o.step) * 1, o.eyes, o.mouth, t);
 }
 
@@ -383,7 +384,8 @@ function drawTrike(ctx: Ctx, p: CreaturePose) {
 }
 
 // ------------------------------------------------------------------- cat ----
-const CAT = '#2b2733', CATL = '#4d4760', CATO = '#120f18';
+// dark plum-grey with a pale rim instead of the usual brown outline, so it still reads in an unlit room
+const CAT = '#3d384c', CATL = '#7a7296', CATO = '#a49cc4';
 function catHead(ctx: Ctx, x: number, y: number, eyes: 'open' | 'wide' | 'shut' | 'dizzy' | 'slit' | 'none', mouth: boolean, t: number, rot = 0) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
   for (const s of [-1, 1]) { smooth(ctx, [s * 2.4 - 1, -4.5, s * 6.6 - 1, -14, s * 8, -3]); fs(ctx, CAT, 1.9, CATO); if (eyes !== 'none') { smooth(ctx, [s * 4 - 0.6, -5.5, s * 6.2 - 0.6, -10.6, s * 6.8, -5]); ctx.fillStyle = '#b86a7a'; ctx.fill(); } }
@@ -393,7 +395,7 @@ function catHead(ctx: Ctx, x: number, y: number, eyes: 'open' | 'wide' | 'shut' 
     for (const ex of [-2.2, 4.4]) {
       if (eyes === 'shut') { ctx.beginPath(); ctx.arc(ex, -0.4, 2.1, 0.2, Math.PI - 0.2); ctx.strokeStyle = '#ffe24a'; ctx.lineWidth = 1.4; ctx.stroke(); }
       else if (eyes === 'dizzy') { ctx.beginPath(); for (let a = 0; a < 9; a += 0.4) ctx.lineTo(ex + Math.cos(a + t * 9) * a * 0.27, -0.8 + Math.sin(a + t * 9) * a * 0.27); ctx.strokeStyle = '#ffe24a'; ctx.lineWidth = 1.1; ctx.stroke(); }
-      else { ell(ctx, ex, -0.8, 2.9, eyes === 'slit' ? 2.2 : 3.1); ctx.fillStyle = '#ffe24a'; ctx.fill(); ell(ctx, ex + 0.3, -0.8, eyes === 'wide' ? 2 : 0.8, eyes === 'wide' ? 2.3 : 2.4); ctx.fillStyle = CATO; ctx.fill(); dot(ctx, ex + 1.1, -1.9, 0.6, '#fff'); }
+      else { ell(ctx, ex, -0.8, 2.9, eyes === 'slit' ? 2.2 : 3.1); ctx.fillStyle = '#ffe24a'; ctx.fill(); ell(ctx, ex + 0.3, -0.8, eyes === 'wide' ? 2 : 0.8, eyes === 'wide' ? 2.3 : 2.4); ctx.fillStyle = '#120f18'; ctx.fill(); dot(ctx, ex + 1.1, -1.9, 0.6, '#fff'); }
     }
     dot(ctx, 3.4, 2.6, 0.9, '#e88aa0');
     if (mouth) { smooth(ctx, [1.4, 3.6, 5.6, 3.6, 3.5, 7]); ctx.fillStyle = '#b8405a'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(1.8, 3.6, 1, 1.6); ctx.fillRect(4.4, 3.6, 1, 1.6); }
@@ -404,7 +406,7 @@ function catHead(ctx: Ctx, x: number, y: number, eyes: 'open' | 'wide' | 'shut' 
 function catTail(ctx: Ctx, pts: number[]) {
   for (const [lw, c] of [[5.6, CATO], [3.4, CAT]] as Array<[number, string]>) { ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); ctx.bezierCurveTo(pts[2], pts[3], pts[4], pts[5], pts[6], pts[7]); ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.stroke(); }
 }
-const catLeg = (ctx: Ctx, x: number, y: number, a: number, L: number, far = false) => { const fx = x + Math.sin(a) * L, fy = y + Math.cos(a) * L; limb(ctx, x, y, fx, fy, 3.6, far ? '#221f29' : CAT, 0, CATO, 1.7); ell(ctx, fx + 1.2, fy, 2.8, 1.7); fs(ctx, far ? '#221f29' : CAT, 1.5, CATO); };
+const catLeg = (ctx: Ctx, x: number, y: number, a: number, L: number, far = false) => { const fx = x + Math.sin(a) * L, fy = y + Math.cos(a) * L; limb(ctx, x, y, fx, fy, 3.6, far ? '#2e2a3a' : CAT, 0, far ? '#7a7296' : CATO, 1.7); ell(ctx, fx + 1.2, fy, 2.8, 1.7); fs(ctx, far ? '#2e2a3a' : CAT, 1.5, far ? '#7a7296' : CATO); };
 const catShadow = (ctx: Ctx, rx: number) => { ctx.save(); ctx.globalAlpha *= 0.25; ell(ctx, 0, 1, rx, 4); ctx.fillStyle = '#150a1e'; ctx.fill(); ctx.restore(); };
 
 function drawCat(ctx: Ctx, p: CreaturePose) {
