@@ -9,7 +9,7 @@ import { drawHud, type Insets } from './hud';
 import { Hints } from './hints';
 import type { Controls, Input } from './input';
 import { Renderer, type Screen } from './render';
-import { allHouses, clothesAfter, clothesFor, drawRun, history, isDetour, newSeed, noteRun, noteSeen } from './run';
+import { allHouses, clothesAfter, clothesFor, drawRun, history, isDetour, newSeed, noteFinished, noteRun, noteSeen } from './run';
 import { NameForm } from './nameform';
 import { fullWardrobe } from './santa';
 import { loadScores, sendScore, type Score } from './scores';
@@ -63,6 +63,12 @@ export class Game {
   /** The house the sleigh leaves from on the map; null = the first stop of the night. */
   private from: LevelDef | null = null;
   private whooshed = false;
+  /** Grinch night by the dev menu or ?grinch=1: every run. Otherwise the title's own button makes one run a Grinch run. */
+  private grinchBase = MODE.grinch;
+  /** A run has been played to its end on this device: the title offers the Grinch run. */
+  private grinchOpen = false;
+  /** The last flight of the night: from the last house home to Finland, then the end screen. */
+  private home = false;
   private seen = new Set<BreedId>();
   private intros: BreedId[] = []; private introAt = 0;
   private intensity = 0;
@@ -134,7 +140,8 @@ export class Game {
     this.input.release();
     if (m !== 'house') audio.setIntensity(0);
     if (m === 'title' || m === 'gameover' || m === 'win') audio.setLanguage?.('usa');
-    if (m === 'title') { this.world = null; this.play('menu'); }
+    if (m === 'title') { MODE.grinch = this.grinchBase; this.grinchOpen = history().finished > 0; this.world = null; this.play('menu'); }
+    if ((m === 'gameover' || m === 'win') && !this.practice && !this.flags.bot) noteFinished();
     if (m === 'roof-out') { this.roofP = 1; this.play('rooftop'); audio.play('house_done'); }
     if (m === 'roof-in') {
       this.roofP = 0; this.world = null; this.play('rooftop');
@@ -162,8 +169,10 @@ export class Game {
   }
 
   /** World map on the way to the current level's place. Detours are short hops. */
-  private fly(from: LevelDef | null) { this.from = from; this.go('map'); }
-  private get mapTime() { return !this.from ? 2.4 : this.detour() || this.detour(this.index - 1) ? 3.2 : 4.2; }
+  private fly(from: LevelDef | null, home = false) { this.from = from; this.home = home; this.go('map'); }
+  /** The flight is over (or was skipped). */
+  private landed() { if (this.home) { this.home = false; this.go('win'); } else this.approach(); }
+  private get mapTime() { return this.home || !this.from ? 3.2 : this.detour() || this.detour(this.index - 1) ? 3.2 : 4.2; }
   /** Countries whose houses are behind him, for the ticks on the map. */
   private get visited(): CountryId[] { return COUNTRY_ORDER.filter((c) => { const at = this.run.map((l, i) => (l.country === c && !this.detour(i) ? i : -1)).filter((i) => i >= 0); return at.length > 0 && at[at.length - 1] < this.index; }); }
 
@@ -185,7 +194,7 @@ export class Game {
     if (this.demo) { this.wearing = fullWardrobe(); this.approach(); return; }
     const next = this.run[this.index + 1];
     // Back from a detour: straight on, with no "country done" card (the country was done before it).
-    if (this.detour()) { if (next) { const from = this.level; this.index++; this.fly(from); } else this.go('win'); return; }
+    if (this.detour()) { if (next) { const from = this.level; this.index++; this.fly(from); } else this.fly(this.level, true); return; }
     if (!next || next.country !== this.level.country || this.detour(this.index + 1)) this.go('country');
     else { this.index++; this.approach(); }
   }
@@ -205,10 +214,12 @@ export class Game {
       if (id === 'quit') this.go('title');
       return;
     }
-    if (id === 'play' || id === 'again') this.newRun();
+    // The title's two ways in: as Santa, or (once a run has been played to its end) as the Grinch. "Play again" repeats what was played.
+    if (id === 'play' || id === 'grinch') { MODE.grinch = this.grinchBase || id === 'grinch'; this.newRun(); }
+    else if (id === 'again') this.newRun();
     else if (id === 'next') {
-      if (this.index + 1 < this.run.length) { const from = this.level; this.index++; this.fly(from); } else this.go('win');
-    } else if (m === 'map') { if (this.t > 0.35) this.approach(); }
+      if (this.index + 1 < this.run.length) { const from = this.level; this.index++; this.fly(from); } else this.fly(this.level, true);
+    } else if (m === 'map') { if (this.t > 0.35) this.landed(); }
     else if (m === 'dogs') { if (this.t > 0.5) { if (++this.introAt < this.intros.length) this.showDog(); else this.go('roof-in'); } }
     else if (m === 'roof-in' && this.t > 0.35) this.leaving = true;
     else if (m === 'roof-out' && this.t > 0.35) this.t = Math.max(this.t, 1.9);
@@ -265,7 +276,8 @@ export class Game {
       if (this.t > 2) this.afterRoofOut();
     } else if (this.mode === 'map') {
       if (!this.whooshed && this.t > 0.7) { this.whooshed = true; audio.play('whoosh', { volume: 0.7 }); }
-      if (this.t > this.mapTime || this.flags.bot) this.approach();
+      // The bot skips the flights, but not the one home: that is the end of the night.
+      if (this.t > this.mapTime || (this.flags.bot && !this.home)) this.landed();
     } else if (this.mode === 'roof-in') {
       if (this.flags.bot) this.leaving = true;
       if (this.leaving) this.roofP += dt / HOP_TIME;
@@ -308,7 +320,7 @@ export class Game {
     css();
     ctx.globalAlpha = 1;
     switch (this.mode) {
-      case 'title': drawTitle(ui, s, this.time, ins, audio.isMuted()); if (this.board) drawBoard(ui, s, this.board, this.time, ins); break;
+      case 'title': drawTitle(ui, s, this.time, ins, audio.isMuted(), this.grinchOpen && !this.grinchBase); if (this.board) drawBoard(ui, s, this.board, this.time, ins); break;
       case 'roof-out': case 'roof-in':
         drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry, grinch: isGrinch(this.level), note: this.note, guest: this.guest, place: this.demo ? 'Test house' : this.practice && this.level.bonus ? 'Bonus house' : `House ${this.index + 1} / ${this.run.length}${this.level.bonus ? '  ·  special' : ''}` }, this.time, ins);
         if (this.roofP > 0.8 && this.mode === 'roof-in') ui.dim(s.w, s.h, (this.roofP - 0.8) * 5);
@@ -317,11 +329,11 @@ export class Game {
       case 'country': {
         // The button names the next country of the run; a detour on the way there is a surprise.
         const next = this.run.find((_, i) => i > this.index && !this.detour(i));
-        drawCountryDone(ui, s, this.level.country, this.total, next ? next.country : null, this.time, this.wearing, this.entry);
+        drawCountryDone(ui, s, this.level.country, this.total, next ? next.country : null, this.time, this.wearing, this.entry, isGrinch(this.level));
         break;
       }
       case 'map': {
-        drawMap(ui, s, this.from, this.level, this.detour(), smooth((this.t - 0.5) / (this.mapTime - 1.1)), this.visited, this.time, ins);
+        drawMap(ui, s, this.from, this.level, this.detour(), smooth((this.t - 0.5) / (this.mapTime - 1.1)), this.visited, this.time, ins, this.home ? 'to' : this.from ? null : 'from');
         break;
       }
       case 'gameover': case 'win': this.drawEnd(); break;
@@ -334,7 +346,7 @@ export class Game {
     const { ui, screen: s, ins } = this;
     const row = (country: Tally) => { const done = this.done.get(country) ?? 0; return { country, done, of: this.practice ? done : this.run.filter((l) => this.tally(l) === country).length }; };
     const countries = [...COUNTRY_ORDER.map(row), ...(this.practice ? [] : [row('special')])];
-    const at = drawEnd(ui, s, { won: this.mode === 'win', why: this.why, total: this.total, of: this.run.reduce((n, l) => n + l.gifts, 0), countries, wearing: this.wearing, seconds: this.played, diehard: MODE.diehard, keepsake: this.keepsake, form: this.form.open || !!this.board }, this.t, ins);
+    const at = drawEnd(ui, s, { won: this.mode === 'win', why: this.why, total: this.total, of: this.run.reduce((n, l) => n + l.gifts, 0), countries, wearing: this.wearing, seconds: this.played, grinch: MODE.grinch, diehard: MODE.diehard, keepsake: this.keepsake, form: this.form.open || !!this.board }, this.t, ins);
     if (this.form.open) { const r = this.ctx.canvas.getBoundingClientRect(); this.form.place(r.left + at.x, r.top + at.y, at.w); }
     if (this.board) drawBoard(ui, s, this.board, this.time, ins);
   }
@@ -370,6 +382,6 @@ export class Game {
   resized() { if (this.world && this.mode === 'house') this.view = new Renderer(this.world, this.ctx, this.screen); }
 
   snapshot() {
-    return { screen: this.mode, music: this.track, paused: this.paused, total: this.total, houseIndex: this.index, diehard: MODE.diehard, seed: this.seed, run: this.run.map((l) => l.id), practice: this.practice, detour: this.mode !== 'title' && this.detour(), firstRun: history().runs === 0, seen: history().seen, played: +this.played.toFixed(1), clothes: Object.values(this.wearing).filter(Boolean).length, clever: this.memory.clever, board: this.board && { from: this.board.from, offline: this.board.offline, rank: this.board.list?.rank ?? null, rows: this.board.list?.scores.length ?? null }, nameForm: this.form.open, intro: this.mode === 'dogs' ? this.intros[this.introAt] : null, levelId: this.mode === 'title' ? null : this.level.id, ...(this.world?.snapshot() ?? {}) };
+    return { screen: this.mode, music: this.track, paused: this.paused, total: this.total, houseIndex: this.index, diehard: MODE.diehard, grinch: MODE.grinch, home: this.mode === 'map' && this.home, seed: this.seed, run: this.run.map((l) => l.id), practice: this.practice, detour: this.mode !== 'title' && this.detour(), firstRun: history().runs === 0, seen: history().seen, played: +this.played.toFixed(1), clothes: Object.values(this.wearing).filter(Boolean).length, clever: this.memory.clever, board: this.board && { from: this.board.from, offline: this.board.offline, rank: this.board.list?.rank ?? null, rows: this.board.list?.scores.length ?? null }, nameForm: this.form.open, intro: this.mode === 'dogs' ? this.intros[this.introAt] : null, levelId: this.mode === 'title' ? null : this.level.id, ...(this.world?.snapshot() ?? {}) };
   }
 }

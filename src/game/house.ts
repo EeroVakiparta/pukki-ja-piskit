@@ -1,5 +1,5 @@
 // Geometry of one storey: tiles, colliders, doors, rooms, line of sight.
-import { ENTRY, FURNITURE_HEIGHT, TILE, type EntryStyle, type FurnitureDef, type LevelDef, type StoreyDef } from '../types';
+import { ENTRY, FURNITURE_HEIGHT, TILE, type EntryStyle, type FurnitureDef, type FurnitureKind, type LevelDef, type StoreyDef } from '../types';
 
 /** Tile kinds. DOOR and LIFT are only there while shut: open ones are FREE. */
 export const FREE = 0, WALL = 1, SOLID = 2, LOW = 3, PLAT = 4, STAIR = 5, DOOR = 6, LIFT = 7;
@@ -9,7 +9,13 @@ export const OVER_LOW = 1, OVER_PLAT = 2;
 export const NO_STAIRS = 4, IN_LIFT = 8;
 
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
-export interface Collider extends Rect { height: 'low' | 'platform' | 'tall'; f: FurnitureDef; /** Whole footprint (the collider itself is a little smaller). */ full: Rect }
+export interface Collider extends Rect {
+  height: 'low' | 'platform' | 'tall'; f: FurnitureDef;
+  /** Whole slot on the tile grid. The collider itself is the part of it that the piece really fills. */
+  full: Rect;
+  /** Where somebody can stand on a platform: what is seen of it from above. The same as `full` for a piece that fills its slot. */
+  top: Rect;
+}
 export interface Pt { x: number; y: number }
 export interface Door {
   tx: number; ty: number;
@@ -31,6 +37,40 @@ export const isWallChar = (c: string | undefined) => c === undefined || c === '#
 export function stairExit(free: (tx: number, ty: number) => boolean, tx: number, ty: number): [number, number] {
   for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]] as Array<[number, number]>) if (free(tx + dx, ty + dy)) return [dx, dy];
   return [0, 1];
+}
+
+// ---- What is solid inside a slot --------------------------------------------------------------------------
+// A piece does not always fill its tiles: a lamp is a pole, a bed is shorter than three tiles, and in 3D whatever
+// has a wall behind it stands in the gap that the thin walls leave. The box follows what is seen, so that nobody
+// bumps into air. The tile grid (cells, opaque) stays whole slots: path-finding and sight lines do not change.
+
+/** true: the boxes follow the 3D models (pukki-ja-piskit-3d). false: the drawn game, whose pictures fill their
+ *  tiles, so only the thin pieces get a smaller box. The one line that differs between the two repos. */
+const MODELS_3D = false;
+/** How far the box stands in from its slot, world units: [each side, back, front] in the piece's own frame. Measured
+ *  in 3D on every house (the smallest gap any model of the kind leaves, less about 3 of give); 6 all round for the rest. */
+const SAME: readonly [number, number, number] = [6, 6, 6];
+const HUG: Partial<Record<FurnitureKind, readonly [number, number, number]>> = MODELS_3D ? {
+  lamp: [16, 16, 16], plant: [14, 14, 14], watertank: [12, 12, 12], scooter: [16, 14, 10],
+  bookshelf: [6, 6, 40], cabinet: [6, 6, 12], kitchen: [6, 6, 22],
+  bed: [14, 6, 54], bench: [6, 6, 24], sofa: [6, 6, 14],
+  coffeetable: [6, 6, 14], toybox: [6, 14, 14], laundry: [10, 14, 14],
+} : { lamp: [16, 16, 16], plant: [14, 14, 14] };
+/** In 3D a piece with a whole wall behind it is moved back into the gap in front of the thin wall (src/three/house.ts, `push`). */
+const PUSH_TALL = MODELS_3D ? 22 : 0, PUSH = MODELS_3D ? 11 : 0;
+/** The most a box gives way at the front. Tall: he is never more than half a tile from floor a dog can walk to.
+ *  Platform: the middle of every tile of the slot stays on top of it, for whoever thinks in tiles (the cat). */
+const DEEPEST = { tall: 48, platform: 31, low: 48 } as const;
+
+/** Null: the whole slot less 6, wherever it stands. */
+function hugOf(level: LevelDef, f: FurnitureDef, island: boolean): readonly [number, number, number] | null {
+  // Wider than their slot at the front: the leafy plants of Vietnam, a kitchen-island table with its stools.
+  if (f.kind === 'table' || (f.kind === 'plant' && level.country === 'vietnam')) return null;
+  // Other looks of the same kind are bigger: the office and building site of Die Hard, hedges and every other
+  // variant, a futon, the sauna benches of Finland, a kitchen island.
+  if (f.variant || level.id.startsWith('diehard')) return SAME;
+  if (MODELS_3D && ((f.kind === 'bed' && level.country === 'japan') || (f.kind === 'bench' && level.country === 'finland') || (f.kind === 'kitchen' && island))) return SAME;
+  return HUG[f.kind] ?? SAME;
 }
 
 export const isDecor = (f: FurnitureDef) => FURNITURE_HEIGHT[f.kind] === 'flat';
@@ -96,15 +136,67 @@ export class House {
         // Tall pieces also block a dog's view, so Santa can hide behind them.
         if (height === 'tall') this.opaque[y * this.w + x] = 1;
       }
-      const i = f.kind === 'fireplace' ? 0 : 6;
-      this.colliders.push({ x0: full.x0 + i, y0: full.y0 + i, x1: full.x1 - i, y1: full.y1 - i, height, f, full });
     }
+    // The boxes come after the grid: each one looks at the tiles around its slot.
+    for (const f of this.plan.furniture) if (!isDecor(f)) this.colliders.push(this.solid(level, f));
     this.tree = tree; this.fireplace = fire;
     this.entry = (Object.keys(ENTRY) as EntryStyle[]).find((k) => ENTRY[k] === (fireDef?.variant ?? 0)) ?? 'fireplace';
     this.floodRooms();
     this.refresh();
     if (fireDef) this.spawn = this.findSpawn(fireDef);
     this.floodReachable();
+  }
+
+  /** The box of a piece inside its slot, and the top of it that can be stood on. */
+  private solid(level: LevelDef, f: FurnitureDef): Collider {
+    const full = { x0: f.tx * TILE, y0: f.ty * TILE, x1: (f.tx + f.w) * TILE, y1: (f.ty + f.h) * TILE }, height = FURNITURE_HEIGHT[f.kind] as Collider['height'];
+    if (f.kind === 'fireplace') return { ...full, height, f, full, top: full };
+    // A piece that closes a gap keeps its whole slot, as before, so the gap stays shut.
+    const whole: Collider = { x0: full.x0 + 6, y0: full.y0 + 6, x1: full.x1 - 6, y1: full.y1 - 6, height, f, full, top: full };
+    if (this.plugs(f)) return whole;
+    // Its back is the side with the most wall behind it: the same choice as the 3D renderer makes.
+    const wall = (x: number, y: number) => { const c = this.plan.grid[y]?.[x]; return c === '#' || c === 'W'; };
+    const cover = (dx: number, dy: number) => {
+      let n = 0, len = 0;
+      if (dy) for (let x = f.tx; x < f.tx + f.w; x++, len++) n += wall(x, dy < 0 ? f.ty - 1 : f.ty + f.h) ? 1 : 0;
+      else for (let y = f.ty; y < f.ty + f.h; y++, len++) n += wall(dx < 0 ? f.tx - 1 : f.tx + f.w, y) ? 1 : 0;
+      return n / len;
+    };
+    const natWide = f.kind !== 'bed', wide = f.w >= f.h;
+    const sides: Array<[number, number]> = f.w === f.h ? [[0, -1], [-1, 0], [1, 0], [0, 1]] : natWide === wide ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]];
+    let best = sides[0], bc = -1;
+    for (const s of sides) { const c = cover(s[0], s[1]); if (c > bc + 0.01) { bc = c; best = s; } }
+    const hug = hugOf(level, f, bc < 0.5);
+    if (!hug) return whole;
+    const [side, b0, f0] = hug;
+    const push = bc > 0.99 && f.kind !== 'tree' ? (height === 'tall' ? PUSH_TALL : PUSH) : 0;
+    const back = Math.max(0, b0 - push), front = Math.min(DEEPEST[height], f0 + push);
+    // [left, top, right, bottom]
+    const i = best[1] < 0 ? [side, back, side, front] : best[1] > 0 ? [side, front, side, back] : best[0] < 0 ? [back, side, front, side] : [front, side, back, side];
+    const g = i.map((v) => Math.max(0, v - 6));
+    return {
+      x0: full.x0 + i[0], y0: full.y0 + i[1], x1: full.x1 - i[2], y1: full.y1 - i[3], height, f, full,
+      top: { x0: full.x0 + g[0], y0: full.y0 + g[1], x1: full.x1 - g[2], y1: full.y1 - g[3] },
+    };
+  }
+
+  /** Does the piece stand in a gap? True when the floor tiles around its slot do not hang together without it: then
+   *  a smaller box would let him squeeze past, into a corner or along a way that the furniture shuts. */
+  private plugs(f: FurnitureDef): boolean {
+    const x0 = f.tx - 1, y0 = f.ty - 1, w = f.w + 2, h = f.h + 2, ring: number[] = [];
+    const open = (x: number, y: number) => {
+      if (x < x0 || y < y0 || x >= x0 + w || y >= y0 + h || (x >= f.tx && x < f.tx + f.w && y >= f.ty && y < f.ty + f.h)) return false;
+      const c = this.cell(x, y);
+      return c === FREE || c >= STAIR;
+    };
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (open(x, y)) ring.push((y - y0) * w + x - x0);
+    if (ring.length < 2) return false;
+    const seen = new Set<number>([ring[0]]), q = [ring[0]];
+    while (q.length) {
+      const k = q.pop()!, x = x0 + (k % w), y = y0 + ((k / w) | 0);
+      for (const [dx, dy] of DIRS4) { const n = (y + dy - y0) * w + x + dx - x0; if (open(x + dx, y + dy) && !seen.has(n)) { seen.add(n); q.push(n); } }
+    }
+    return seen.size < ring.length;
   }
 
   cell(tx: number, ty: number): number {
@@ -216,7 +308,7 @@ export class House {
   }
 
   /** Distance a ray travels before it meets something you cannot see through. */
-  raycast(x: number, y: number, ang: number, max: number): number {
+  raycast(x: number, y: number, ang: number, max: number, through = -1): number {
     const dx = Math.cos(ang), dy = Math.sin(ang);
     let tx = toTile(x), ty = toTile(y);
     const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
@@ -227,12 +319,17 @@ export class House {
     for (;;) {
       if (nx < ny) { d = nx; nx += ddx; tx += sx; } else { d = ny; ny += ddy; ty += sy; }
       if (d >= max) return max;
-      if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h || this.opaque[ty * this.w + tx]) return d;
+      if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h || (this.opaque[ty * this.w + tx] && ty * this.w + tx !== through)) return d;
     }
   }
   lineOfSight(ax: number, ay: number, bx: number, by: number): boolean {
     const d = Math.hypot(bx - ax, by - ay);
-    return d < 1 || this.raycast(ax, ay, Math.atan2(by - ay, bx - ax), d) >= d - 0.01;
+    if (d < 1) return true;
+    // Somebody in the free part of a tall piece's slot (in front of a bookshelf that stands back against the wall) is
+    // not hidden by that tile itself. A point inside the box, such as the middle of the tree, stays out of sight.
+    const tx = toTile(bx), ty = toTile(by);
+    const own = this.cell(tx, ty) === SOLID && !this.colliders.some((c) => c.height === 'tall' && inside(c, bx, by)) ? ty * this.w + tx : -1;
+    return this.raycast(ax, ay, Math.atan2(by - ay, bx - ax), d, own) >= d - 0.01;
   }
 
   private shut(tx: number, ty: number, over: number): boolean {
@@ -279,14 +376,16 @@ export class House {
   }
   /** The platform under a point. */
   platAt(x: number, y: number, margin = 0): Collider | null {
-    for (const c of this.colliders) if (c.height === 'platform' && inside(c.full, x, y, margin)) return c;
+    for (const c of this.colliders) if (c.height === 'platform' && inside(c.top, x, y, margin)) return c;
     return null;
   }
   /** First platform a jump in direction (nx, ny) meets; `not` = the one he stands on. */
   platAhead(x: number, y: number, nx: number, ny: number, max: number, not: Collider | null): { c: Collider; d: number } | null {
+    const ox = toTile(x), oy = toTile(y);
     for (let d = 4; d <= max; d += 4) {
-      const px = x + nx * d, py = y + ny * d, cell = this.cell(toTile(px), toTile(py));
-      if (cell === WALL || cell === SOLID || cell >= STAIR) return null;
+      const px = x + nx * d, py = y + ny * d, tx = toTile(px), ty = toTile(py), cell = this.cell(tx, ty);
+      // A tall piece is in the way, except the one in whose slot he stands himself.
+      if (cell === WALL || (cell === SOLID && (tx !== ox || ty !== oy)) || cell >= STAIR) return null;
       const c = this.platAt(px, py);
       if (c && c !== not) return { c, d };
     }

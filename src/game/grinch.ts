@@ -27,17 +27,18 @@ export function takeGift(w: World) {
 
 function fall(w: World) {
   const t = w.tree;
-  w.treeFall = 0; w.quote('mid', 0.7);
+  w.treeFall = 0; w.quote('mid', 0.7, true);
   w.sfx('tree_fall', (t.x0 + t.x1) / 2, t.y1);
   w.later(GRINCH.fall * 0.8, () => {
     w.fx.shake = 1; w.noise = 1.6;
     if (w.storey === w.treeStorey) { w.fx.dust(t.x1 + (w.treeLeft ? -3 : 1) * TILE, t.y1, 16, 150); w.fx.sparkle(t.x1, t.y1, 10, 20); }
-    if (w.phase === 'play') w.say(`Everybody is awake!\n${w.entry.back}`);
-    wakeAll(w);
+    const own = wakeAll(w);
+    if (w.phase === 'play') w.say(own ?? `Everybody is awake!\n${w.entry.back}`);
   });
 }
 
-function wakeAll(w: World) {
+/** The line the house has for it, if it has one of its own. */
+function wakeAll(w: World): string | null {
   const t = w.tree, at = { x: (t.x0 + t.x1) / 2, y: t.y1 + 20 };
   w.floors.forEach((f, i) => {
     if (i === w.treeStorey && i === w.storey) { for (const d of f.dogs) comeRunning(w, d, at); return; }
@@ -49,6 +50,8 @@ function wakeAll(w: World) {
   });
   const m = w.mom;
   if (m && m.storey === w.storey) { m.aware = 1; m.lastSeen.x = at.x; m.lastSeen.y = at.y; }
+  // The houses with rules of their own: whoever lives there instead of dogs (or as well).
+  return w.rules?.treeFell(at, w.treeStorey) ?? null;
 }
 
 /** The side with more open floor is where the tree goes down. */

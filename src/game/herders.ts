@@ -203,6 +203,14 @@ export class Herders extends Rules {
     w.fx.stars(h.x, h.y, 80, 8); w.fx.shake = Math.max(w.fx.shake, 0.4); w.sfx('herder_lost', h.x, h.y, 0.8); w.sfx('dog_tumble', h.x, h.y, 0.7);
   }
   lost() { for (const h of this.list) if (h.state === 'grab') h.set('proud'); }
+  /** Grinch night: all three come to see what fell, from every storey. */
+  treeFell(at: Pt, storey: number) {
+    for (const h of this.list) {
+      if (h.climb || h.state === 'grab' || h.state === 'stunned' || h.hunting) continue;
+      h.last = { storey, x: at.x, y: at.y }; h.lostT = 0; h.calm = 0; h.aware = 0; h.set('search'); h.t = 0; h.there = false;
+    }
+    return null;
+  }
 
   hint() { return this.w.time > 2 && this.w.time < 6 ? 'They are up and waiting for you.\nStay out of the light!' : null; }
   snapshot() {

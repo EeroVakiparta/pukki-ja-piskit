@@ -261,6 +261,21 @@ export class Outpost extends Rules {
     for (const o of w.lights!.zones) { o.lit = true; o.left = O.gen; }
     w.sfx('generator_on', w.santa.x, w.santa.y); w.fx.shake = Math.max(w.fx.shake, 0.4);
   }
+  /** Grinch night: the lamps go out, the real dogs run about howling, and the kennel door does not hold what is in there. */
+  treeFell(at: Pt) {
+    const w = this.w, was = this.state;
+    w.lights?.blow();
+    if (was === 'caught') { this.state = 'loose'; w.house.lock(this.kennel.tx, this.kennel.ty, false); this.kennel.shake = 1; }
+    for (const h of this.list) {
+      if (h.monster) {
+        if (h.state === 'latched') continue;
+        if (h.state === 'caught' || h.state === 'flee') { h.opens = true; h.set('prowl'); }
+        h.lostT = 0; h.last = { x: at.x, y: at.y };
+      } else if (h.state !== 'turn') { h.set('wild'); h.wait = 0; h.voice = rand(0, 1.2); }
+    }
+    w.sfx('husky_howl', at.x, at.y);
+    return was === 'caught' ? 'The kennel door flew open!\nIt is out, and the lamps are dead!' : was === 'loose' ? 'The lamps went out!\nEverybody is awake!' : null;
+  }
   lockedLine(o: Door) { return o === this.kennel ? 'That door stays shut!' : 'Locked. First find the husky\nthat has no breath!'; }
 
   // ----------------------------------------------------- Told and shown ----

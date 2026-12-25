@@ -186,7 +186,7 @@ export function updateSanta(w: World, c: Controls, dt: number) {
 
 /** Keeps a landing spot on the piece and clear of walls and tall furniture. */
 function clampOn(w: World, p: Pt, c: Collider) {
-  const f = c.full, m = 13;
+  const f = c.top, m = 13;
   p.x = clamp(p.x, f.x0 + m, f.x1 - m); p.y = clamp(p.y, f.y0 + m, f.y1 - m);
   w.house.collide(p, SANTA.r, OVER_LOW | OVER_PLAT);
 }
@@ -197,7 +197,7 @@ const cabin = (w: World) => (w.trip?.kind === 'lift' ? IN_LIFT : 0);
 function stayOrStep(w: World, px: number, py: number) {
   const s = w.santa, c = w.house.platAt(s.x, s.y);
   if (c) { if (c !== s.on) { s.on = c; w.perchT *= 0.6; } return; }
-  const f = s.on!.full, cx = clamp(s.x, f.x0, f.x1), cy = clamp(s.y, f.y0, f.y1);
+  const f = s.on!.top, cx = clamp(s.x, f.x0, f.x1), cy = clamp(s.y, f.y0, f.y1);
   const d = Math.hypot(s.x - cx, s.y - cy) || 1, ox = (s.x - cx) / d, oy = (s.y - cy) / d;
   for (const k of [22, 34]) for (const side of [0, 14, -14, 28, -28]) {
     const x = cx + ox * k - oy * side, y = cy + oy * k + ox * side;

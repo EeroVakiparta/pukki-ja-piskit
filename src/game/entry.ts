@@ -24,5 +24,6 @@ export const ENTRY_INFO: Record<EntryStyle, EntryInfo> = {
   kamado: { go: 'down the smoke vent', back: 'Back up the smoke vent!', move: 'rope', soot: true, inSfx: [[0, 'whoosh', 0.8]], outSfx: [[0, 'whoosh', 0.8], [0.5, 'whoosh', 0.5]] },
   balcony: { go: 'by the balcony door', back: 'Back out to the balcony!', move: 'walk', soot: false, inSfx: steps(3, 0.24), outSfx: steps(4, 0.24) },
   ladder: { go: 'down from the roof terrace', back: 'Back up the ladder!', move: 'climb', soot: false, inSfx: steps(4, 0.18), outSfx: steps(6, 0.18) },
+  airlock: { go: 'through the airlock', back: 'Back to the airlock!', move: 'climb', soot: false, inSfx: steps(3, 0.24), outSfx: steps(4, 0.24) },
   loft: { go: 'down the loft ladder', back: 'Back up the ladder!', move: 'climb', soot: false, inSfx: steps(4, 0.18), outSfx: steps(6, 0.18) },
 };

@@ -212,7 +212,7 @@ export function validateLevel(L: LevelDef): Problem[] {
   if ((L.special === 'pet') !== !!L.pet) err('special "pet" and the pet position go together');
   if ((L.special === 'herders') !== !!L.herders?.length) err('special "herders" and the herder positions go together');
   if (L.special === 'traps' && !L.traps?.length) err('special "traps" needs traps');
-  const cast: Partial<Record<NonNullable<LevelDef['special']>, [CreatureKind, number]>> = { outpost: ['husky', 6], puppies: ['puppy', 15], scissors: ['scissorman', 1], ghosts: ['ghostdog', 4], hotel: ['trike', 1], cat: ['cat', 1] };
+  const cast: Partial<Record<NonNullable<LevelDef['special']>, [CreatureKind, number]>> = { outpost: ['husky', 6], puppies: ['puppy', 15], scissors: ['scissorman', 1], ghosts: ['ghostdog', 4], hotel: ['trike', 1], cat: ['cat', 1], castle: ['cat', 1] };
   const [who, many] = (L.special && cast[L.special]) ?? [null, 0], crew = L.creatures ?? [];
   if (crew.length !== many || crew.some((c) => c.kind !== who)) err(who ? `special "${L.special}" needs ${many} x ${who} and no other creatures` : 'creatures without a special house that uses them');
   for (const c of crew) {

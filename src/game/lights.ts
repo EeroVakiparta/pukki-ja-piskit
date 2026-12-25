@@ -50,6 +50,12 @@ export class Lights {
     this.w.sfx('light_switch', centre(z.at.tx), centre(z.at.ty));
     if (z.lit) this.w.rules?.lampOn(z);
   }
+  /** The fuse blows: every lamp is out at once (each can be switched on again). */
+  blow() {
+    const s = this.w.santa;
+    if (this.zones.some((z) => z.lit)) this.w.sfx('light_switch', s.x, s.y, 0.9);
+    for (const z of this.zones) z.lit = false;
+  }
   update(dt: number) {
     for (const z of this.zones) {
       if (z.lit && (z.left -= dt) <= 0) { z.lit = false; if (z.storey === this.w.storey) this.w.sfx('light_switch', centre(z.at.tx), centre(z.at.ty), 0.7); }

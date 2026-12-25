@@ -6,6 +6,8 @@ import { LEVELS } from '../levels';
 import { DEMO } from '../levels/demo';
 import { DIEHARD_LEVELS } from '../levels/diehard';
 import { BONUS_LEVELS } from '../levels/bonus';
+import { CASTLE_LEVELS } from '../levels/special-castle';
+import { NIGHTINGALE } from '../levels/special-nightingale';
 import { MODE } from './config';
 
 /** Normal houses per country, in COUNTRY_ORDER. A special house follows the USA, Finland, Switzerland and Vietnam. */
@@ -17,23 +19,25 @@ const pool = LEVELS.filter((l) => !l.bonus);
 /** The tower: the longest one. Only ever the finale; always the finale in Die Hard mode. */
 const BONUS: LevelDef[] = DIEHARD_LEVELS;
 /** Everything outside the country pools: the special houses of a run, and the dev menu's list. */
-export const EXTRA: LevelDef[] = [...DIEHARD_LEVELS, ...BONUS_LEVELS];
+export const EXTRA: LevelDef[] = [...DIEHARD_LEVELS, ...BONUS_LEVELS, NIGHTINGALE, ...CASTLE_LEVELS];
 /** House 3 is one of the gentler ones; the first special a new player meets is always the Trap House, the second London. */
 const EASY = ['bonus-traps', 'bonus-puppies', 'bonus-pet', 'bonus-cat'], FIRST = ['bonus-traps', 'bonus-puppies'];
 /** How often the tower is the finale, for a player who has finished or started a run before. */
 const TOWER_CHANCE = 0.25;
 
 // ---- What this player has met before (this device only) ----
-const RUNS = 'pukki.runs', SEEN = 'pukki.seen';
+const RUNS = 'pukki.runs', SEEN = 'pukki.seen', FINISHED = 'pukki.finished';
 const read = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
 const write = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode, or no storage at all */ } };
-export interface History { /** Runs started on this device. 0 = first playthrough. */ runs: number; /** Ids of the special houses he has dropped into. */ seen: string[] }
-export const history = (): History => ({ runs: Math.max(0, Math.floor(Number(read(RUNS)) || 0)), seen: read(SEEN).split(',').filter((id) => EXTRA.some((l) => l.id === id)) });
+export interface History { /** Runs started on this device. 0 = first playthrough. */ runs: number; /** Ids of the special houses he has dropped into. */ seen: string[]; /** Runs played to their end screen, won or lost: the first one opens the Grinch run on the title. */ finished: number }
+export const history = (): History => ({ runs: Math.max(0, Math.floor(Number(read(RUNS)) || 0)), seen: read(SEEN).split(',').filter((id) => EXTRA.some((l) => l.id === id)), finished: Math.max(0, Math.floor(Number(read(FINISHED)) || 0)) });
 /** A real run begins. */
 export function noteRun() { write(RUNS, String(history().runs + 1)); }
+/** A real run reached its end screen. */
+export function noteFinished() { write(FINISHED, String(history().finished + 1)); }
 export function noteSeen(id: string) { const h = history(); if (!h.seen.includes(id)) write(SEEN, [...h.seen, id].join(',')); }
 /** Dev menu: the next run is a first playthrough again (or, `first` false, is not). */
-export function setFirstRun(first: boolean) { write(RUNS, first ? null : String(Math.max(1, history().runs))); if (first) write(SEEN, null); }
+export function setFirstRun(first: boolean) { write(RUNS, first ? null : String(Math.max(1, history().runs))); if (first) { write(SEEN, null); write(FINISHED, null); } }
 
 /** "traps" or "bonus-traps" or "diehard": the names of ?specials=. */
 export const specialById = (name: string): LevelDef | null => EXTRA.find((l) => l.id === name || l.id === `bonus-${name}` || l.id === `${name}-1`) ?? null;
@@ -53,7 +57,7 @@ export interface RunOptions { diehard?: boolean; history?: History; /** ?special
 
 /** The four special houses of a run, in order. The same seed and the same history give the same four. */
 function drawSpecials(rnd: () => number, o: Required<RunOptions>): LevelDef[] {
-  const h = o.history, out: LevelDef[] = [], film = BONUS_LEVELS, by = (id: string) => EXTRA.find((l) => l.id === id)!;
+  const h = o.history, out: LevelDef[] = [], film = [...BONUS_LEVELS] /* the new houses (NIGHTINGALE, CASTLE_LEVELS) stay in the dev menu until they have been played through */, by = (id: string) => EXTRA.find((l) => l.id === id)!;
   /** Never twice in a run; the ones he has not met come first. */
   const pick = (from: LevelDef[]) => {
     const free = from.filter((l) => !out.includes(l)), fresh = free.filter((l) => !h.seen.includes(l.id)), list = fresh.length ? fresh : free;
@@ -84,13 +88,38 @@ export function drawRun(seed: number, opts: RunOptions = {}): LevelDef[] {
     return picked.sort((a, b) => a.house - b.house);
   });
   const specials = drawSpecials(rnd, o);
-  return COUNTRY_ORDER.flatMap((c, i) => [...normal[i], ...(SPECIAL_AFTER.includes(c) ? [specials[SPECIAL_AFTER.indexOf(c)]] : [])]);
+  return drawMums(COUNTRY_ORDER.flatMap((c, i) => [...normal[i], ...(SPECIAL_AFTER.includes(c) ? [specials[SPECIAL_AFTER.indexOf(c)]] : [])]), seed);
 }
 
-/** A run by its house ids (one kept over a reload): what was drawn then, whatever the history says now. */
-export function runFromIds(ids: string[]): LevelDef[] | null {
+/** How often a run has two mums and not one. */
+const TWO_MUMS = 0.5;
+/**
+ * The mum (easter egg): `mom` in a level file is where she can stand, and a run keeps her in one or two of its houses
+ * and takes her out of the others. Never in the first house, never in two houses next to each other, and a second mum
+ * is from another country when one is free. A special house is never drawn; one that has her in its file keeps her and
+ * counts. The same seed and the same houses give the same mums. A house opened alone (?level=, the dev menu) is not a
+ * run and keeps what its file says.
+ */
+export function drawMums(run: LevelDef[], seed: number): LevelDef[] {
+  const rnd = random((seed ^ 0x6d756d73) >>> 0), keep = run.map((l, i) => (l.bonus && l.mom ? i : -1)).filter((i) => i >= 0).slice(0, 2);
+  const want = rnd() < TWO_MUMS ? 2 : 1;
+  while (keep.length < want) {
+    const free = run.map((_, i) => i).filter((i) => i > 0 && !!run[i].mom && !run[i].bonus && keep.every((k) => Math.abs(k - i) > 1));
+    const abroad = free.filter((i) => keep.every((k) => run[k].country !== run[i].country)), from = abroad.length ? abroad : free;
+    if (!from.length) break;
+    // The country first: Japan's three houses do not make her Japanese more often.
+    const lands = [...new Set(from.map((i) => run[i].country))], land = lands[Math.floor(rnd() * lands.length)], there = from.filter((i) => run[i].country === land);
+    keep.push(there[Math.floor(rnd() * there.length)]);
+  }
+  return run.map((l, i) => (l.mom && !keep.includes(i) ? { ...l, mom: undefined } : l));
+}
+/** Which houses of a run have the mum (house numbers from 0). */
+export const mumHouses = (run: LevelDef[]): number[] => run.map((l, i) => (l.mom ? i : -1)).filter((i) => i >= 0);
+
+/** A run by its house ids (one kept over a reload): what was drawn then, whatever the history says now. With the run's seed, its mums too. */
+export function runFromIds(ids: string[], seed?: number): LevelDef[] | null {
   const run = ids.map((id) => [...pool, ...EXTRA].find((l) => l.id === id));
-  return run.every((l): l is LevelDef => !!l) ? run : null;
+  return run.every((l): l is LevelDef => !!l) ? (seed === undefined ? run : drawMums(run, seed)) : null;
 }
 
 /** In a run, a special house away from the country the run is in: flown to and back, outside that country's count. */

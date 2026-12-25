@@ -83,6 +83,8 @@ export class Hotel extends Rules {
     s.inv = 3; s.push = { vx: (k.vx / v) * 170 + ox * 190, vy: (k.vy / v) * 170 + oy * 190, t: T.knock, slide: true, done: down };
   }
 
+  /** Grinch night: nobody sleeps here. What changes is the way out, as after the gifts on any night. */
+  treeFell() { return this.back; }
   lockedLine(o: Door) { return this.shut && o.tx === SP.kitchenDoor.tx && o.ty === SP.kitchenDoor.ty ? 'Somebody locked it!\nTry the garden.' : o.tx === SP.gardenDoor.tx && o.ty === SP.gardenDoor.ty ? 'The garden is snowed in.\nGifts first!' : 'Locked. Better so...'; }
   hint() {
     const w = this.w, k = this.trike;

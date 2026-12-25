@@ -401,3 +401,26 @@ as it was for the sound, the language and the look of the house.
 
 **Not built.** London and the far north have no rooftop or skyline of their own yet: they use the
 look of their `country` (USA, Finland).
+
+## Additions (Grinch run, home is Finland)
+
+**Grinch run.** Once a run has been played to its end screen on a device (won or lost;
+`localStorage` `pukki.finished`, cleared with the first-run reset), the title has a second button,
+"Play as the Grinch": the whole run of 15 houses as the Grinch. `?grinch=1` and the dev menu still
+turn every run into one. A Grinch run never goes on the high-score list.
+- The stolen gifts count into the run's total when he gets out with them; cards say "stolen", not
+  "delivered", and a won run ends with "What a haul!".
+- He steals in the special houses too. Each keeps its own rules and tune, and when the tree falls
+  it answers in its own way (`Rules.treeFell`): traps = the neighbours wake at once (the countdown
+  starts); pet = the fuse blows, lamps out, the pet is out of its box; herders = all come looking
+  at the tree; outpost = lamps out, the kennel springs open, every husky up; puppies = all run to
+  the tree, or to the foot of the stairs; scissors = he comes to "help"; ghosts = lamps out and
+  they come; hotel = the kitchen is locked, out through the garden; cat = wide awake at once;
+  tower = plain dogs, as in any house. (2D only: castle = all three heads up again;
+  nightingale = the house is raised as after the third chirp.)
+- The houses' own "mid" lines are not spoken on a Grinch night, so "Oops." is kept for the tree.
+
+**Home is Finland.** The night's first flight starts from home, and after the last house there is
+one more short flight, "Home to Finland" (tap skips), before the end screen. On the 3D map home is
+Rovaniemi on the Arctic Circle (25.7 E, 66.5 N), with Finland's flag standing there for those two
+flights; on the drawn map home is Finland's own badge.

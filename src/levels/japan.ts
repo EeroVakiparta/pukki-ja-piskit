@@ -131,6 +131,7 @@ export const JAPAN: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 11, 2, 1, 3, 1)],
+    mom: { storey: 0, tx: 15, ty: 9 },
   },
   {
     // From the west balcony along the upstairs hall; downstairs one door opens to the LDK.
@@ -314,6 +315,7 @@ export const JAPAN: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 6, 8, 1, 5, 10), stairs(1, 6, 7, 2, 5, 10), stairs(2, 6, 7, 3, 6, 10)],
+    mom: { storey: 1, tx: 4, ty: 6 },
   },
   {
     // In by the back door of the DK. Four rooms in a square: every one opens to the next.
@@ -382,5 +384,6 @@ export const JAPAN: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 12, 7, 1, 11, 4)],
+    mom: { storey: 0, tx: 3, ty: 11 },
   },
 ];

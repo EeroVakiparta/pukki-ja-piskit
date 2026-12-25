@@ -4,7 +4,7 @@ import { art } from '../art';
 import { ENTRY_INFO } from './entry';
 import { drawBadge, drawClothes, type Insets } from './hud';
 import type { Screen } from './render';
-import type { Score, ScoreList } from './scores';
+import { GAME, type Score, type ScoreList } from './scores';
 import { specialOf } from './special';
 import { CREAM, GREEN, INK, RED, type Ui } from './ui';
 import { clamp, smooth } from './util';
@@ -25,11 +25,13 @@ export const flagOf = (L: LevelDef): CountryId | FlagId => L.detour?.spot?.flag 
 export type Tally = CountryId | 'special';
 export const gifts = (n: number) => `${n} ${n === 1 ? 'gift' : 'gifts'}`;
 
-export function drawTitle(ui: Ui, s: Screen, t: number, ins: Insets, muted: boolean) {
+/** `grinch`: a run has been played to its end on this device, so the night can be played as the Grinch too. */
+export function drawTitle(ui: Ui, s: Screen, t: number, ins: Insets, muted: boolean, grinch = false) {
   art.drawScene(ui.ctx, 'title', s.w, s.h, t);
   const k = 1 + Math.sin(t * 3) * 0.025, y = s.h - ins.bottom - Math.max(96, s.h * 0.13);
   ui.button('play', 'Play', s.w / 2, y - 8, 200 * k, 66 * k, RED, 32);
-  ui.button('scores', 'High scores', s.w / 2, y + 56, 150, 36, '#b9772f', 16);
+  if (grinch) { ui.button('scores', 'High scores', s.w / 2 - 80, y + 56, 150, 36, '#b9772f', 16); ui.button('grinch', 'Play as the Grinch', s.w / 2 + 80, y + 56, 150, 36, '#5c8f2f', 14); }
+  else ui.button('scores', 'High scores', s.w / 2, y + 56, 150, 36, '#b9772f', 16);
   soundButton(ui, s, ins, muted);
 }
 
@@ -120,28 +122,35 @@ function drawDogRow(ui: Ui, breeds: BreedId[], count: number, cx: number, y: num
   ui.text(count === 1 ? '1 dog' : `${count} dogs`, x0 + step * breeds.length, y - 14, 17, { color: INK, stroke: null });
 }
 
-export function drawCountryDone(ui: Ui, s: Screen, country: CountryId, total: number, next: CountryId | null, t: number, wearing: Record<ClothingId, boolean>, entry: EntryStyle) {
-  art.drawScene(ui.ctx, 'rooftop', s.w, s.h, t, { country, p: 0, wearing, entry });
+export function drawCountryDone(ui: Ui, s: Screen, country: CountryId, total: number, next: CountryId | null, t: number, wearing: Record<ClothingId, boolean>, entry: EntryStyle, grinch = false) {
+  art.drawScene(ui.ctx, 'rooftop', s.w, s.h, t, { country, p: 0, wearing, entry, grinch });
   ui.dim(s.w, s.h, 0.25);
   const w = Math.min(s.w - 32, 350), h = 262, x = (s.w - w) / 2, y = Math.max(48, s.h * 0.09);
   ui.card(x, y, w, h);
   drawBadge(ui, s, country, s.w / 2 - 36, y - 30, 72);
   ui.text(`${COUNTRY_NAME[country]} done!`, s.w / 2, y + 76, 30, { color: RED, stroke: null });
   ui.text(GOODBYE[country], s.w / 2, y + 108, 18, { color: '#7a5a48', stroke: null, max: w - 30 });
-  ui.text(`${gifts(total)} delivered so far`, s.w / 2, y + 142, 19, { color: INK, stroke: null });
+  ui.text(`${gifts(total)} ${grinch ? 'stolen' : 'delivered'} so far`, s.w / 2, y + 142, 19, { color: INK, stroke: null });
   ui.button('next', next ? `Fly to ${COUNTRY_NAME[next]}` : 'Fly home', s.w / 2, y + 204, Math.min(w - 40, 280), 58, GREEN, 22);
 }
 
-/** `from` null: the first stop, the sleigh is parked there. `detour`: `to` is a special house off the route. */
-export function drawMap(ui: Ui, s: Screen, from: LevelDef | null, to: LevelDef, detour: boolean, p: number, visited: CountryId[], t: number, ins: Insets) {
-  art.drawScene(ui.ctx, 'worldmap', s.w, s.h, t, { from: (from ?? to).country, to: to.country, p, visited, fromSpot: from?.detour?.spot, toSpot: to.detour?.spot });
-  const title = !from ? `First stop: ${placeName(to)}` : detour ? `Detour: ${to.detour?.label ?? BACK[to.country]}` : `${placeName(from)} to ${placeName(to)}`;
+/** Santa's home: the night starts there and ends there. */
+export const HOME: CountryId = 'finland';
+/** `from` null: the first stop of the night. `detour`: `to` is a special house off the route. `home`: Santa's home is Finland, which is
+ *  where the first flight starts ('from') and where the last one ends ('to': `to` is then the house he leaves, as `from` is). */
+export function drawMap(ui: Ui, s: Screen, from: LevelDef | null, to: LevelDef, detour: boolean, p: number, visited: CountryId[], t: number, ins: Insets, home: 'from' | 'to' | null = null) {
+  const back = home === 'to';
+  art.drawScene(ui.ctx, 'worldmap', s.w, s.h, t, { from: home === 'from' ? HOME : (from ?? to).country, to: back ? HOME : to.country, p, visited, fromSpot: from?.detour?.spot, toSpot: back ? undefined : to.detour?.spot });
+  if (back) detour = false;
+  const title = back ? `Home to ${COUNTRY_NAME[HOME]}` : !from ? `First stop: ${placeName(to)}` : detour ? `Detour: ${to.detour?.label ?? BACK[to.country]}` : `${placeName(from)} to ${placeName(to)}`;
   ui.text(title, s.w / 2, s.h - ins.bottom - 92, 26, { ...(detour ? { color: '#ffe36a' } : {}), max: s.w - 30 });
   ui.text('Tap to skip', s.w / 2, s.h - ins.bottom - 54, 16);
 }
 
 export interface EndView {
   won: boolean;
+  /** A run as the Grinch: the gifts were stolen, not delivered. */
+  grinch?: boolean;
   /** Something other than his clothes ended it. */
   why?: string | null;
   total: number;
@@ -166,9 +175,9 @@ export function drawEnd(ui: Ui, s: Screen, v: EndView, t: number, ins: Insets): 
   const w = Math.min(s.w - 24, 360), h = v.keepsake ? 366 : 340, x = (s.w - w) / 2;
   const y = s.h - ins.bottom - h - 14 + (1 - smooth(t / 0.4)) * (h + 60);
   ui.card(x, y, w, h);
-  ui.text(v.won ? 'Christmas is saved!' : v.why ?? 'Caught in your trunks!', s.w / 2, y + 28, 24, { color: v.won ? GREEN : RED, stroke: null, max: w - 30 });
+  ui.text(v.won ? (v.grinch ? 'What a haul!' : 'Christmas is saved!') : v.why ?? 'Caught in your trunks!', s.w / 2, y + 28, 24, { color: v.won ? GREEN : RED, stroke: null, max: w - 30 });
   const n = Math.round(v.total * clamp((t - 0.3) / 0.7, 0, 1));
-  ui.text(`${n} of ${gifts(v.of)} delivered`, s.w / 2, y + 60, 22, { color: INK, stroke: null, max: w - 30 });
+  ui.text(`${n} of ${gifts(v.of)} ${v.grinch ? 'stolen' : 'delivered'}`, s.w / 2, y + 60, 22, { color: INK, stroke: null, max: w - 30 });
   const step = Math.min(66, (w - 24) / v.countries.length), x0 = s.w / 2 - (step * (v.countries.length - 1)) / 2;
   v.countries.forEach((k, i) => {
     const cx = x0 + i * step;
@@ -223,8 +232,12 @@ export function drawBoard(ui: Ui, s: Screen, b: Board, t: number, ins: Insets) {
     if (mine) ui.round(x + 7, ry - rowH / 2 + 1, w - 14, rowH - 2, 10, '#ffd27a', INK, 2);
     const o = { color: INK, stroke: null };
     ui.text(`${n}`, x + 28, ry, 16, { ...o, color: n <= 3 ? RED : '#7a5a48' });
-    ui.text(q.name, x + 46, ry, 17, { ...o, align: 'left', max: w - 46 - (q.mode === 'diehard' ? 178 : 146) });
+    ui.text(q.name, x + 46, ry, 17, { ...o, align: 'left', max: w - 46 - (q.mode === 'diehard' ? 210 : 178) - (q.continued ? 16 : 0) });
     if (q.mode === 'diehard') { ui.round(cols.gifts - 52, ry - 8, 28, 16, 5, RED, null); ui.text('DH', cols.gifts - 38, ry + 0.5, 11, { stroke: null }); }
+    // Which game the run was played in (one list for both), and a turned arrow for a run picked up again after a reload.
+    const game = q.game ?? GAME, gx = cols.gifts - (q.mode === 'diehard' ? 84 : 52);
+    ui.round(gx, ry - 8, 28, 16, 5, game === '3d' ? '#2f6f9f' : '#9a8676', null); ui.text(game === '3d' ? '3D' : '2D', gx + 14, ry + 0.5, 11, { stroke: null });
+    if (q.continued) ui.text('\u21bb', gx - 9, ry, 14, grey);
     ui.text(`${q.gifts}`, cols.gifts, ry, 17, o);
     ui.text(`${q.houses}`, cols.houses, ry, 16, grey);
     ui.text(clock(q.time), cols.time, ry, 15, { ...grey, align: 'right' });

@@ -268,6 +268,7 @@ export const VIETNAM: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 8, 8, 1, 6, 4), stairs(1, 8, 4, 2, 6, 4), stairs(2, 8, 4, 3, 6, 4)],
+    mom: { storey: 0, tx: 4, ty: 9 },
   },
   {
     // A tube house: one long room per storey, three flights down to the tree by the street.
@@ -431,6 +432,7 @@ export const VIETNAM: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 5, 13, 1, 5, 8), stairs(1, 5, 12, 2, 5, 8), stairs(2, 5, 12, 3, 5, 8)],
+    mom: { storey: 0, tx: 4, ty: 16 },
   },
   {
     // Six thin storeys. The lift skips the roof and the bother, but not the living room dogs.
@@ -664,6 +666,7 @@ export const VIETNAM: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 3, 7, 1, 3, 11), stairs(1, 3, 7, 2, 3, 10), stairs(2, 3, 7, 3, 3, 10), stairs(3, 3, 7, 4, 3, 11), stairs(4, 3, 7, 5, 3, 10)],
+    mom: { storey: 1, tx: 7, ty: 16 },
     elevators: [elevatorAt([0, 6, 10], [1, 6, 10], [2, 6, 10], [3, 6, 10], [4, 6, 10])],
   },
   {
@@ -841,6 +844,7 @@ export const VIETNAM: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 2, 4, 1, 3, 2), stairs(1, 2, 4, 2, 3, 2), stairs(2, 2, 4, 3, 3, 2), stairs(3, 2, 3, 4, 3, 2), stairs(4, 2, 3, 5, 3, 2)],
+    mom: { storey: 2, tx: 8, ty: 5 },
     elevators: [elevatorAt([0, 5, 2], [1, 5, 2], [2, 5, 2], [3, 5, 2], [4, 5, 2])],
   },
 ];

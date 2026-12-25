@@ -121,6 +121,14 @@ export class Scissors extends Rules {
     if (m.state !== 'sculpt' && m.state !== 'snip') m.turn();
   }
 
+  /** Grinch night: he comes to help with the tree, unless a hedge has him busy. */
+  treeFell(at: Pt, storey: number) {
+    const m = this.man;
+    if (m.state === 'sculpt' || m.storey !== storey) return null;
+    this.job = null; this.treeT = C.tree + 1;
+    m.set('curious'); m.t = 0.6; m.lostT = 0; m.last = { x: at.x, y: at.y };
+    return 'He heard that, and\nhe wants to help!';
+  }
   hint(key: string) {
     const w = this.w, m = this.man;
     if (w.usable?.kind === 'thing') return `${key}: call him to sculpt it`;

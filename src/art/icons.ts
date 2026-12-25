@@ -50,6 +50,10 @@ function flag(g: Ctx, c: CountryId | FlagId) {
       g.fillStyle = '#f8f6ef'; g.fillRect(23, 0, 18, 64); g.fillRect(0, 23, 64, 18);
       g.fillStyle = '#c8363a'; g.fillRect(27, 0, 10, 64); g.fillRect(0, 27, 64, 10);
       break;
+    case 'scotland':
+      g.fillStyle = '#2a5fae'; g.fillRect(0, 0, 64, 64);
+      g.strokeStyle = '#f8f6ef'; g.lineWidth = 10; g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 64); g.moveTo(64, 0); g.lineTo(0, 64); g.stroke();
+      break;
     case 'polar':
       // no flag up there: a snowflake on the night sky
       g.fillStyle = '#27477f'; g.fillRect(0, 0, 64, 64);

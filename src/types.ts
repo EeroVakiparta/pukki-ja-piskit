@@ -81,7 +81,13 @@ export interface HerderPose {
 
 export type SpecialHouse = 'traps' | 'pet' | 'herders'
   // sixth round
-  | 'outpost' | 'puppies' | 'scissors' | 'ghosts' | 'hotel' | 'cat';
+  | 'outpost' | 'puppies' | 'scissors' | 'ghosts' | 'hotel' | 'cat'
+  // the space station: zero gravity (src/game/orbit.ts)
+  | 'orbit'
+  // the castle: a three-headed dog and music boxes (src/game/castle.ts)
+  | 'castle'
+  // the samurai residence: floorboards that sing (src/game/nightingale.ts)
+  | 'nightingale';
 
 /** Characters of the sixth-round bonus houses. One draw call for all of them. */
 export type CreatureKind =
@@ -240,6 +246,7 @@ export const ENTRY = {
   balcony: 4,     // balcony / laundry-deck door (Japan Showa house)
   ladder: 5,      // roof-terrace ladder / stair hatch (Vietnam)
   loft: 6,        // loft ladder from a gable window (gassho house)
+  airlock: 7,     // the docking hatch of the space station (src/game/orbit.ts)
 } as const;
 export type EntryStyle = keyof typeof ENTRY;
 
@@ -318,7 +325,9 @@ export interface StoreyDef {
 export interface StoreyPos { storey: number; tx: number; ty: number }
 
 /** Badges that are not a country of the run: the detour stops. */
-export type FlagId = 'uk' | 'polar';
+export type FlagId = 'uk' | 'polar'
+  | 'orbit'
+  | 'scotland';
 /** A spot of its own on the world map. */
 export interface MapSpot { name: string; lon: number; lat: number; flag: FlagId }
 /**
@@ -371,7 +380,7 @@ export interface LevelDef {
   detour?: DetourDef;
   /** Bonus house outside the country pools (e.g. the Die Hard mode tower). */
   bonus?: boolean;
-  /** Easter egg: the mum waits here (in the tree room). Rare: a few houses only. */
+  /** Easter egg: the mum can wait here (in the tree room). A run keeps her in one or two of its houses only (run.ts drawMums); a house opened alone has her. */
   mom?: StoreyPos;
 }
 
@@ -403,13 +412,22 @@ export type SfxId =
   | 'husky_whine' | 'husky_howl' | 'impostor_reveal' | 'impostor_screech' | 'generator_on'
   | 'puppy_yip' | 'puppy_pile' | 'scissors_snip' | 'scissorman_sorry'
   | 'ghost_woo' | 'ghost_pass' | 'trike_roll' | 'trike_bell' | 'cat_meow' | 'cat_hiss' | 'cat_pounce'
+  /** The Nightingale Floor: a floorboard that sings like a bird when stepped on. */
+  | 'floor_chirp'
+  /** The castle: a music box winding up, its lullaby (opts.variant 'box' | 'harp'), and the three-headed dog. */
+  | 'castle_wind' | 'castle_lullaby' | 'cerberus_growl' | 'cerberus_snore' | 'cerberus_bark'
+  /** The space station: push-off, grabbing hold, a hatch, radio beeps, a bark through a helmet. */
+  | 'orbit_push' | 'orbit_grab' | 'orbit_hatch' | 'orbit_radio' | 'orbit_bark'
   | 'mom_spot' | 'mom_grab' | 'mom_lost' | 'mom_hum'
   | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle';
 
 export type MusicId = 'menu' | CountryId | 'rooftop' | 'win'
   // Bonus houses: own tracks in the mood of their film genre (never the films' themes).
   | 'bonus_tower' | 'bonus_traps' | 'bonus_pet' | 'bonus_herders' | 'bonus_grinch'
-  | 'bonus_outpost' | 'bonus_puppies' | 'bonus_scissors' | 'bonus_ghosts' | 'bonus_hotel' | 'bonus_cat';
+  | 'bonus_outpost' | 'bonus_puppies' | 'bonus_scissors' | 'bonus_ghosts' | 'bonus_hotel' | 'bonus_cat'
+  | 'bonus_orbit'
+  | 'bonus_castle'
+  | 'bonus_nightingale';
 
 export interface AudioApi {
   /** Call on the first user gesture (iOS needs this). Safe to call again. */

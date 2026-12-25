@@ -122,6 +122,12 @@ export class Ghosts extends Rules {
     s.inv = G.freeze + 2;
     w.quote('mid', 0.5);
   }
+  /** Grinch night: the lamps go out with the tree, and all four on its storey come through the walls. */
+  treeFell(at: Pt, storey: number) {
+    this.lights.blow();
+    for (const g of this.list) if (g.storey === storey && g.state !== 'away') { g.set('chase'); g.ward = 0; g.cd = 0; g.free = 4; g.lostT = -4; g.last = { x: at.x, y: at.y }; }
+    return 'The lamps went out!\nThe ghosts are coming!';
+  }
   /** They come floating up the stairs after him. */
   leaves(to: StoreyPos) {
     const w = this.w, s = w.santa;

@@ -113,6 +113,7 @@ export const USA: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 3, 4, 1, 1, 4)],
+    mom: { storey: 1, tx: 3, ty: 8 },
   },
   {
     // Up half a flight from the wood stove; the bedrooms and the garage are worth a look.
@@ -179,6 +180,7 @@ export const USA: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 8, 5, 1, 10, 5)],
+    mom: { storey: 1, tx: 14, ty: 6 },
   },
   {
     // Three storeys: past the kitchen peninsula to the front windows; clothes in the cellar and the attic.
@@ -267,6 +269,7 @@ export const USA: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 7, 8, 1, 21, 10), stairs(1, 20, 12, 2, 8, 3)],
+    mom: { storey: 1, tx: 18, ty: 12 },
   },
   {
     // French doors, then a full chase loop round the stairs: dining room, hall, entry, kitchen.
@@ -342,5 +345,6 @@ export const USA: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 10, 10, 1, 10, 7)],
+    mom: { storey: 0, tx: 1, ty: 10 },
   },
 ];

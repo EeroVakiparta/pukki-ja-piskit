@@ -4,11 +4,13 @@ import type { LevelDef, MusicId, SpecialHouse } from '../types';
 import { MUSIC } from '../audio/manifest';
 import { MODE, PET } from './config';
 import { Cat } from './cat';
+import { Castle } from './castle';
 import { Pets } from './critters';
 import { Ghosts } from './ghosts';
 import { Herders } from './herders';
 import { Hotel } from './hotel';
 import type { LightPlan } from './lights';
+import { Nightingale } from './nightingale';
 import { Outpost } from './outpost';
 import { Puppies } from './puppies';
 import type { Rules } from './rules';
@@ -33,21 +35,27 @@ export const SPECIAL: Partial<Record<SpecialHouse, Special>> = {
   ghosts: { card: ['Four ghost dogs go through walls.', 'Shut doors and lamps stop them.', 'Two chills cost you your clothes.'], warn: 2, make: (w) => new Ghosts(w), lights: { last: PET.lamp, hall: false } },
   hotel: { card: ['Something rides in the corridors.', 'Loud on wood, silent on carpet.', 'You may have to leave another way.'], warn: 2, make: (w) => new Hotel(w) },
   cat: { card: ['No dogs. One cat.', 'It owns all the furniture.', 'Jump when it leaps at you!'], warn: 1, make: (w) => new Cat(w) },
+  castle: { card: ['Three heads guard the corridor.', 'A music box sings them to sleep.', 'Then tiptoe: running wakes a head!'], warn: 2, make: (w) => new Castle(w) },
+  nightingale: { card: ['The old corridor floors sing.', 'Jump the pale boards. Tatami is silent.', 'Three chirps wake every dog!'], warn: 2, make: (w) => new Nightingale(w) },
 };
 export const specialOf = (L: LevelDef): Special | null => (L.special && SPECIAL[L.special]) || null;
 
-/** Grinch night does not touch the houses with rules of their own. */
-export const isGrinch = (L: LevelDef) => MODE.grinch && !L.special;
+/** Grinch night, or a whole run as the Grinch: every house, the ones with rules of their own too. */
+export const isGrinch = (_L: LevelDef) => MODE.grinch;
 
 /** The film houses and Grinch night have their own tune; the country's until it is there. */
 export function trackOf(L: LevelDef): MusicId {
-  const id: MusicId = isGrinch(L) ? 'bonus_grinch' : L.special ? `bonus_${L.special}` : L.bonus ? 'bonus_tower' : L.country;
+  // A house with rules of its own keeps its own tune, also for the Grinch.
+  const id: MusicId = L.special ? `bonus_${L.special}` : isGrinch(L) ? 'bonus_grinch' : L.bonus ? 'bonus_tower' : L.country;
   return MUSIC[id] ? id : L.country;
 }
 
 /** One line for the hint box, most urgent first. */
 export function specialHint(w: World, touch: boolean): string | null {
   if (w.held) return 'Jump to get loose!';
-  if (w.grinch) return w.exitOpen ? null : w.atTree ? (w.placing ? 'Take them all...' : 'Stop by the tree to take the gifts') : w.time < 5 ? 'Take the gifts from the tree!' : null;
-  return w.rules?.hint(touch ? 'Tap USE' : 'Press E') ?? null;
+  if (w.grinch && !w.exitOpen && w.atTree) return w.placing ? 'Take them all...' : 'Stop by the tree to take the gifts';
+  const own = w.rules?.hint(touch ? 'Tap USE' : 'Press E') ?? null;
+  if (own || !w.grinch) return own;
+  // A house with rules of its own says its piece first, so his own line stays a little longer there.
+  return !w.exitOpen && w.time < (w.rules ? 9 : 5) ? 'Take the gifts from the tree!' : null;
 }

@@ -199,6 +199,14 @@ export class Cat extends Rules {
     this.path = path;
   }
 
+  /** Grinch night: the cat is wide awake at once, wherever it was, and has no rest to take first. */
+  treeFell() {
+    const c = this.cat;
+    if (c.state === 'stunned') c.set('sit');
+    c.cd = 0; c.wait = 0; this.awayT = C.floors;
+    if (c.storey === this.w.storey) this.w.sfx('cat_hiss', c.x, c.y);
+    return `The cat is wide awake!\n${this.w.entry.back}`;
+  }
   hint() {
     const w = this.w, c = this.here;
     if (c?.state === 'aim') return 'Jump when it leaps!';

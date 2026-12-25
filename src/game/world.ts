@@ -34,7 +34,7 @@ export interface Floor { house: House; dogs: Dog[]; pickups: Pickup[] }
 export interface PlacedGift { x: number; y: number; variant: number; t: number; x0: number; y0: number }
 /** Things Santa says or does once per run, not once per house. */
 export interface RunMemory { clever: boolean }
-export interface WorldOpts { memory?: RunMemory; wearing?: Record<ClothingId, boolean>; god?: boolean; /** Take the gifts instead (not in the special houses). */ grinch?: boolean; onGift?: () => void }
+export interface WorldOpts { memory?: RunMemory; wearing?: Record<ClothingId, boolean>; god?: boolean; /** Take the gifts instead. */ grinch?: boolean; onGift?: () => void }
 
 const NOWHERE: Rect = { x0: 0, y0: 0, x1: 0, y1: 0 };
 const FAR_VOLUME = 0.22;
@@ -114,7 +114,7 @@ export class World {
     const own = specialOf(level);
     this.lights = level.traps?.some((t) => t.kind === 'lightswitch') ? new Lights(this, own?.lights) : null;
     this.rules = own?.make(this) ?? null;
-    this.grinch = !!o.grinch && !level.special;
+    this.grinch = !!o.grinch;
     if (this.grinch) { layGifts(this); this.treeLeft = fallsLeft(this); }
     this.jingle(this.entry.inSfx);
   }
@@ -179,9 +179,10 @@ export class World {
     this.later(0.45, () => { if (this.phase !== 'play') return; this.speech = { text: 'Clever girl...', t: 0 }; audio.play('santa_clever'); });
   }
   /** A film-wink line, once per visit, after whatever he is saying now. False = none (left). */
-  quote(m: Moment, delay = 0): boolean {
+  quote(m: Moment, delay = 0, tree = false): boolean {
     const id = this.grinch ? 'grinch' : this.level.id, text = QUOTES[id]?.[m];
-    if (!text || this.said.has(m)) return false;
+    // The Grinch's middle line belongs to the falling tree (`tree`), not to what a house says at its own moments.
+    if (!text || this.said.has(m) || (this.grinch && m === 'mid' && !tree)) return false;
     this.said.add(m);
     this.later(Math.max(delay, this.speech ? SPEECH - this.speech.t + 0.1 : 0), () => {
       if (this.phase === 'lost') return;

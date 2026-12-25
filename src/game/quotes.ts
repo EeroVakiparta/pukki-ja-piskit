@@ -15,10 +15,11 @@ export const QUOTES: Record<string, Partial<Record<Moment, string>>> = {
   'bonus-scissors': { enter: 'Hello? Anybody home?', mid: 'Now that is a haircut.', hit: 'I know. You didn\'t mean it.', win: 'Hold my sack? ...Never mind.' },
   'bonus-ghosts': { enter: 'I ain\'t afraid of no dogs.', mid: 'He chilled me.', hit: 'Who am I gonna call?', win: 'I came, I saw, I delivered.' },
   'bonus-hotel': { enter: 'Heeere\'s Santa!', mid: 'All work and no cookies...', hit: 'Come and play with us? No thanks.', win: 'Never staying in room 237.' },
+  'bonus-castle': { enter: 'Third floor. The one corridor I was told to skip.', mid: 'One tune, and it\'s a puppy.', hit: 'Three heads. One coat. Bad odds.', win: 'Good boy. Good boy. Good boy.' },
   'bonus-cat': { enter: 'Hello, kitty.', mid: 'Nine lives. Eight now.', hit: 'Bad kitty.', win: 'Meow.' },
   'bonus-herders': { enter: 'Korvatunturi. Koti.', mid: 'Ne luulevat, että minä olen se pukki.', hit: 'Varovasti, pojat!', win: 'Kiltit lapset saavat lahjat.' },
   grinch: { enter: 'My heart is two sizes too small tonight.', mid: 'Oops.', win: 'Maybe Christmas doesn\'t come from a sack.' },
 };
 
 /** The film houses speak English, whatever their walls look like; Korvatunturi is Finnish. */
-export const tongueOf = (L: LevelDef): CountryId => (L.special === 'herders' ? L.country : L.special || L.bonus || MODE.grinch ? 'usa' : L.country);
+export const tongueOf = (L: LevelDef): CountryId => (L.special === 'herders' || L.special === 'nightingale' ? L.country : L.special || L.bonus || MODE.grinch ? 'usa' : L.country);

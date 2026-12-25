@@ -126,6 +126,19 @@ export class Puppies extends Rules {
     w.floors.forEach((f) => { for (const d of f.dogs) if (d.state === 'sleep') { d.set('idle'); d.roused = FAR.roused * aware; d.wait = 1; w.sfx('whine', w.santa.x, w.santa.y, 0.3, 1); } });
   }
 
+  /** Grinch night: every puppy on the tree's storey comes running to see. */
+  treeFell(at: Pt, storey: number) {
+    // On the tree's storey they run to the noise; on the others to the foot of the stairs that lead to it, and wait for him there.
+    for (const p of this.list) {
+      if (p.state === 'carry' || p.state === 'heap') continue;
+      const i = p.storey, l = i === storey ? null : this.w.level.links.find((k) => (k.a.storey === i) !== (k.b.storey === i) && [k.a.storey, k.b.storey].some((q) => Math.abs(q - storey) < Math.abs(i - storey)));
+      if (i !== storey && !l) continue;
+      const f = l ? (l.a.storey === i ? l.a : l.b) : null;
+      p.set('chase'); p.lostT = 0; p.last = f ? { x: centre(f.tx), y: centre(f.ty) } : { x: at.x, y: at.y };
+    }
+    this.w.sfx('puppy_yip', at.x, at.y);
+    return null;
+  }
   /** The cookie flies where he looks; no speed for him here. */
   cookie(p: Pickup) {
     const w = this.w, s = w.santa, H = w.house;

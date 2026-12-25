@@ -136,6 +136,11 @@ export class Traps extends Rules {
     if (Math.abs(dx) > 6) p.facing = dx > 0 ? 1 : -1;
   }
 
+  /** Grinch night: nobody lives here to wake, but that crash is heard next door. */
+  treeFell() {
+    if (this.alarm < 0) { this.crashes = NEIGHBOURS.crashes; this.alarm = NEIGHBOURS.time; }
+    return `The neighbours are awake!\nGet out in ${Math.ceil(this.alarm)} seconds!`;
+  }
   /** "Keep the coat" only when it is the coat. */
   winces(lost: ClothingId) { return lost === 'coat'; }
   usesDoor(o: Door) {

@@ -152,6 +152,7 @@ export const SWITZERLAND: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 8, 1, 1, 6, 1), stairs(1, 5, 4, 2, 5, 1)],
+    mom: { storey: 1, tx: 5, ty: 7 },
   },
   {
     // Many doors round one small hall; the tree stands in the glass Wintergarten.
@@ -256,6 +257,7 @@ export const SWITZERLAND: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 5, 6, 1, 7, 8), stairs(1, 7, 7, 2, 5, 6)],
+    mom: { storey: 1, tx: 18, ty: 9 },
   },
   {
     // In below, up to the great Suler, and into the panelled Stüva with its tiled stove.
@@ -344,6 +346,7 @@ export const SWITZERLAND: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 7, 11, 1, 6, 6)],
+    mom: { storey: 1, tx: 14, ty: 13 },
   },
   {
     // From the Salon through the farm kitchen to the hall. Two stairs lead to the barn above.
@@ -489,5 +492,6 @@ export const SWITZERLAND: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 8, 20, 1, 10, 15), stairs(0, 18, 22, 1, 21, 18), stairs(1, 13, 16, 2, 13, 13)],
+    mom: { storey: 0, tx: 5, ty: 25 },
   },
 ];

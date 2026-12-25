@@ -138,6 +138,7 @@ export const FINLAND: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 10, 9, 1, 10, 5)],
+    mom: { storey: 0, tx: 4, ty: 7 },
   },
   {
     // F3: the long table cuts the tupa in two. Walk round it, or over it.
@@ -190,6 +191,7 @@ export const FINLAND: LevelDef[] = [
       }),
     ],
     links: [],
+    mom: { storey: 0, tx: 7, ty: 18 },
   },
   {
     // F4: in by the cellar fireplace, then the classic ring of rooms round the chimney.
@@ -376,5 +378,6 @@ export const FINLAND: LevelDef[] = [
       }),
     ],
     links: [stairs(0, 3, 8, 1, 3, 8), stairs(1, 4, 9, 2, 3, 8)],
+    mom: { storey: 1, tx: 4, ty: 2 },
   },
 ];

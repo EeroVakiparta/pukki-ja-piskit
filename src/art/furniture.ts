@@ -3,6 +3,7 @@ import { COUNTRY, type CountryPal, OUT } from './palette';
 import { type Ctx, blit, dark, dot, ell, fs, glow, hash, heart, light, limb, line, rng, rr, smooth, sparkle, sprite, star, wob } from './helpers';
 
 import { box, floorShadow } from './fbase';
+import { armourStand, stoneLantern } from './nightingale';
 import { altar, altarAnim, bathtub, bathtubAnim, bench, carvedSofa, cow, cowAnim, entry, entryAnim, hay, laundry, laundryAnim, piano, scooter, stove, stoveAnim, watertank } from './furniture2';
 
 const T = TILE;
@@ -771,12 +772,12 @@ const PAINT: Partial<Record<FurnitureDef['kind'], Painter>> = {
   sofa: (g, c, P, W, D) => sofa(g, c, P, W, D, false),
   armchair: (g, c, P, W, D) => sofa(g, c, P, W, D, true),
   table, coffeetable, bed, bookshelf, cabinet, kitchen, dogbed, toybox, lamp, special,
-  plant: (g, c, P, W, D, v) => (v === 1 ? hedge(g, W, D) : v === 2 ? topiary(g, W, D) : plant(g, c, P, W, D)),
+  plant: (g, c, P, W, D, v) => (v === 1 ? hedge(g, W, D) : v === 2 ? topiary(g, W, D) : v === 3 ? stoneLantern(g, W, D) : v === 4 ? armourStand(g, W, D) : plant(g, c, P, W, D)),
   watertank: (g, c, P, W, D, v) => (v === 1 ? iceBlock(g, W, D) : v === 2 ? iceAngel(g, W, D) : watertank(g, c, P, W, D)),
   stove, scooter, altar, laundry, hay, cow, bench,
 };
 /** Which kinds have looks that depend on `variant` (others ignore it). */
-const VARIANTS: Partial<Record<FurnitureDef['kind'], number>> = { bed: 4, scooter: 4, special: 3, fireplace: 7, table: 2, plant: 3, watertank: 3 };
+const VARIANTS: Partial<Record<FurnitureDef['kind'], number>> = { bed: 4, scooter: 4, special: 3, fireplace: 7, table: 2, plant: 5, watertank: 3 };
 
 export function drawFurniture(ctx: Ctx, f: FurnitureDef, country: CountryId, t: number): void {
   if (f.kind === 'rug') return; // rugs are baked into the floor

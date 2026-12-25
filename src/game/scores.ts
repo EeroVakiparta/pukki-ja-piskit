@@ -1,10 +1,14 @@
-// High scores: talks to /api/scores (api/scores.ts). Every failure is quiet: the
+// High scores: talks to /api/scores (api/scores.ts). The 3D game sends to the same list. Every failure is quiet: the
 // game never waits for this and works without a connection.
 export type ScoreMode = 'normal' | 'diehard';
-export interface Score { name: string; gifts: number; houses: number; clothes: number; /** Seconds inside houses. */ time: number; mode: ScoreMode }
+export type GameId = '2d' | '3d';
+export interface Score { name: string; gifts: number; houses: number; clothes: number; /** Seconds inside houses. */ time: number; mode: ScoreMode; /** Which of the two games: they share one list. */ game?: GameId; /** A run picked up again after a reload. */ continued?: boolean }
 export interface ScoreList { scores: Score[]; /** 1-based place of the score just sent. */ rank: number | null }
 
-const URL_ = '/api/scores', VERSION = 1, TIMEOUT = 8000, NAME_KEY = 'pukki.name';
+/** VITE_SCORES_URL: another address for local testing. */
+const URL_: string = import.meta.env.VITE_SCORES_URL || '/api/scores', VERSION = 1, TIMEOUT = 8000, NAME_KEY = 'pukki.name';
+/** This game, for the mark on a row of the list. */
+export const GAME: GameId = '2d';
 export const NAME_MAX = 12;
 
 /** Letters, digits, spaces and the Finnish letters. */
@@ -28,4 +32,4 @@ async function ask(init?: RequestInit): Promise<ScoreList | null> {
   } catch { return null; } finally { clearTimeout(timer); }
 }
 export const loadScores = () => ask();
-export const sendScore = (s: Score) => ask({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...s, v: VERSION }) });
+export const sendScore = (s: Score) => ask({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...s, game: GAME, v: VERSION }) });

@@ -371,7 +371,7 @@ function crouch(w: World, d: Dog, leap = false) {
 /** Santa stands on furniture and this dog is below: circle, bark, jump up, get bolder. */
 function besiege(w: World, d: Dog, dt: number, dist: number, speed: number) {
   const s = w.santa, c = s.on!, br = d.def.breed;
-  const edge = rectDist(c.full, d.x, d.y), free = d.cd <= 0 && s.inv < 0.3 && d.los && w.attackers < MAX_ATTACKERS;
+  const edge = rectDist(c.top, d.x, d.y), free = d.cd <= 0 && s.inv < 0.3 && d.los && w.attackers < MAX_ATTACKERS;
   if (LEAPERS.has(br) && free && dist < 2.4 * TILE) { w.attackers++; crouch(w, d, true); return; }
   if (d.b.size === 'small' && w.perchT > PERCH.safe && d.cd <= 0 && edge < 36 && !w.dogs.some((o) => o !== d && (o.state === 'scramble' || o.state === 'mount' || (o.up && o.hunting)))) {
     d.set('scramble'); d.dir = Math.atan2(s.y - d.y, s.x - d.x);
@@ -397,7 +397,7 @@ const pawReach = (d: Dog) => d.b.r + SANTA.r + Math.min(d.b.pad, 6) + PERCH.pawR
 
 /** A free spot beside the piece, close to Santa but not always the same one. */
 function siegeSpot(w: World, d: Dog, spread: number) {
-  const f = w.santa.on!.full, s = w.santa, m = bodyR(d) + 1, P = 2 * (f.x1 - f.x0 + f.y1 - f.y0);
+  const f = w.santa.on!.top, s = w.santa, m = bodyR(d) + 1, P = 2 * (f.x1 - f.x0 + f.y1 - f.y0);
   let best = { x: d.lastSeen.x, y: d.lastSeen.y }, bs = 1e9;
   for (let i = 0; i < 14; i++) {
     let q = Math.random() * P, x = 0, y = 0;
@@ -419,7 +419,7 @@ function scramble(w: World, d: Dog, dt: number) {
   d.dir = Math.atan2(s.y - d.y, s.x - d.x);
   if (Math.random() < dt * 9) w.fx.dust(d.x, d.y - 12, 1, 25);
   if (d.t < PERCH.scramble) return;
-  const f = s.on.full, x = clamp(d.x, f.x0 + 15, f.x1 - 15), y = clamp(d.y, f.y0 + 15, f.y1 - 15);
+  const f = s.on.top, x = clamp(d.x, f.x0 + 15, f.x1 - 15), y = clamp(d.y, f.y0 + 15, f.y1 - 15);
   d.up = true; d.z0 = d.z; d.set('mount');
   d.vx = (x - d.x) / PERCH.mount; d.vy = (y - d.y) / PERCH.mount;
   w.sfx('whoosh', d.x, d.y, 0.4, 0.1);

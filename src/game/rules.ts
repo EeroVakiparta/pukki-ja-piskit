@@ -90,6 +90,8 @@ export abstract class Rules {
   lampOn(_z: Zone) {}
   /** USE on a door; true = that was all, the door stays as it is. */
   usesDoor(_o: Door): boolean { return false; }
+  /** Grinch night: the tree has come down at `at` on storey `storey`. Whoever lives here comes to look; the line to say instead of "Everybody is awake!" (null: that one). */
+  treeFell(_at: Pt, _storey: number): string | null { return null; }
   /** Why he cannot leave yet. */
   blockExit(): string | null { return null; }
 

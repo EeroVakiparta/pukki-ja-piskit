@@ -8,7 +8,7 @@ import { moon, pose, skyline, sky, sleigh, snowfall, stars } from './scenes';
 
 type Wearing = Record<ClothingId, boolean>;
 type Roof = 'chimney' | 'thatch' | 'tile' | 'balcony' | 'terrace';
-const ROOF: Record<EntryStyle, Roof> = { fireplace: 'chimney', range: 'chimney', irori: 'thatch', loft: 'thatch', kamado: 'tile', balcony: 'balcony', ladder: 'terrace' };
+const ROOF: Record<EntryStyle, Roof> = { fireplace: 'chimney', range: 'chimney', irori: 'thatch', loft: 'thatch', kamado: 'tile', balcony: 'balcony', ladder: 'terrace', airlock: 'terrace' };
 
 export function rooftop(ctx: Ctx, W: number, H: number, t: number, country: CountryId, p: number, wearing: Wearing, entry: EntryStyle) {
   const P = COUNTRY[country], kind = ROOF[entry] ?? 'chimney', flat = kind === 'terrace';

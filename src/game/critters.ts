@@ -299,6 +299,15 @@ export class Pets extends Rules {
     if (L.length) { w.sfx('biter_hiss', w.santa.x, w.santa.y); w.fx.stars(w.santa.x, w.santa.y, 45, 6); w.fx.shake = Math.max(w.fx.shake, 0.25); }
   }
 
+  /** Grinch night: the tree takes the fuse with it. Every lamp is out, so whoever slept in the light is up again, and the biters come to look. */
+  treeFell(at: Pt, storey: number) {
+    this.lights.blow();
+    for (const c of this.list) {
+      if (c.state === 'box') { c.set('follow'); c.crumb = this.base; }
+      if (c.form === 'biter' && c.storey === storey && c.state !== 'latched') { c.lostT = 0; c.last.x = at.x; c.last.y = at.y; }
+    }
+    return 'The fuse blew!\nEverybody is awake!';
+  }
   /** Nobody furry may be up when he leaves: asleep in the light or behind a shut door is fine. */
   blockExit(): string | null {
     const w = this.w, f = w.hearth, x = (f.x0 + f.x1) / 2, y = f.y1 + 30, dark = !this.lights.lit(w.storey, x, y);

@@ -7,6 +7,7 @@ import { angDiff } from './util';
 import { centre, rectDist, toTile, type Door } from './house';
 import { findPath, smoothPath } from './pathfinding';
 import { rideTo } from './travel';
+import { Castle } from './castle';
 import { Pets } from './critters';
 import { Herders } from './herders';
 import { Traps } from './traps';
@@ -16,6 +17,7 @@ import type { World } from './world';
 const trapsOf = (w: World) => (w.rules instanceof Traps ? w.rules : null);
 const petsOf = (w: World) => (w.rules instanceof Pets ? w.rules : null);
 const herdersOf = (w: World) => (w.rules instanceof Herders ? w.rules : null);
+const castleOf = (w: World) => (w.rules instanceof Castle ? w.rules : null);
 
 export class Bot {
   private c: Controls = { x: 0, y: 0, jumpPressed: false, usePressed: false };
@@ -120,19 +122,29 @@ export class Bot {
       goal = this.treeSpot ?? w.target;
       if (w.atTree && !s.on && rectDist(w.tree, s.x, s.y) < 38) return c;
     }
+    // The castle: the music box first, then past the dog while it sleeps.
+    const tip = castleOf(w)?.advice(this.skill);
+    if (tip) {
+      goal = tip.to;
+      const there = Math.hypot(goal.x - s.x, goal.y - s.y) < 26;
+      if (tip.use && w.usable?.kind === 'thing') { if (this.useCd <= 0) { c.usePressed = true; this.useCd = 0.6; } return c; }
+      if (tip.hold && there) return c;
+    }
     // Pick up things that are close by.
-    for (const p of w.pickups) if (!p.taken && Math.hypot(p.x - s.x, p.y - s.y) < 3 * TILE && H.lineOfSight(s.x, s.y, p.x, p.y) &&
+    for (const p of w.pickups) if (!tip && !p.taken && Math.hypot(p.x - s.x, p.y - s.y) < 3 * TILE && H.lineOfSight(s.x, s.y, p.x, p.y) &&
       (p.kind === 'cookie' ? w.special !== 'puppies' || w.storey === 0 : Object.values(s.wearing).some((v) => !v))) goal = p;
     const path = findPath(H, s.x, s.y, goal.x, goal.y, { door: 2, extra }) ?? [];
     this.doors(w, path);
     // Among traps he walks from tile to tile, without cutting corners.
     if (path.length > 1 && !s.on && !(trapsOf(w) && this.crosses(w, path[1]) && !this.crosses(w, path[0]))) path.shift();
+    else if (path.length === 1 && castleOf(w)) path.shift(); // on the goal's own tile: straight to it
     path.push({ x: goal.x, y: goal.y });
     if (trapsOf(w) && this.wait(w, path)) return c;
     const n = s.on || mom?.state === 'idle' || w.special ? path[0] : smoothPath(H, s.x, s.y, path, 18)[0] ?? goal;
     const dx = n.x - s.x, dy = n.y - s.y, d = Math.hypot(dx, dy) || 1;
     const sneak = !w.hunters && !yapped && w.dogs.some((o) => o.state === 'sleep' && Math.hypot(o.x - s.x, o.y - s.y) < 3.5 * TILE) || (mom?.state === 'idle' && Math.hypot(mom.x - s.x, mom.y - s.y) < 2.4 * TILE);
-    c.x = (dx / d) * (sneak ? 0.42 : 1); c.y = (dy / d) * (sneak ? 0.42 : 1);
+    const soft = sneak || tip?.sneak || castleOf(w)?.hush(this.skill) ? 0.42 : 1;
+    c.x = (dx / d) * soft; c.y = (dy / d) * soft;
     return c;
   }
 
