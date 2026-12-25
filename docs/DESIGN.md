@@ -4,9 +4,11 @@ Mobile browser game (portrait, touch). You are Santa. Slide down the chimney, sn
 through the house, put the gifts under the tree, get back up the chimney. Household dogs
 try to bite you and rip your clothes off. **Playability first.**
 
-- 25 houses: 5 countries x 5 houses, in order **USA, Finland, Switzerland, Japan, Vietnam**.
-- No backend, no database, no high score. The end screen shows **gifts delivered**.
-- English only. Storybook-cartoon look. Hosted as a static site on Vercel.
+- A pool of 25 houses: 5 countries x 5 houses, in order **USA, Finland, Switzerland, Japan,
+  Vietnam**. One run draws 3 per country, 15 in all (`src/game/run.ts`).
+- The end screen shows **gifts delivered** and a shared high-score list (`api/scores.ts`,
+  one JSON file in Vercel Blob). The game works without it.
+- English only. Storybook-cartoon look. Hosted on Vercel.
 
 ## Feel targets (the things that make it playable)
 
@@ -45,7 +47,7 @@ A dog that loses Santa for a few seconds goes back to its spot.
 Two kinds of attack:
 - **Bite**: a lunge that connects rips a piece at once. The dog then runs off with the
   piece as a trophy for a few seconds (gives the player breathing room).
-- **Latch** (yorkie, chihuahua, bernese): the dog hangs on (beard, hat, coat, glove, boot
+- **Latch** (yorkie, bernese; the chihuahua only barks and wakes the others): the dog hangs on (beard, hat, coat, glove, boot
   or trousers). Each latched small dog slows Santa by 15 %, a bernese by 45 %. A latched
   dog tugs: after 3 s hanging it rips that piece off and drops away. **Jump to shake it
   off** before that. A "JUMP!" hint pulses the first times a dog latches.
@@ -65,9 +67,9 @@ A labrador that finds a cookie stops to eat it (the player can use that... or lo
 - Leaving through the chimney before all gifts are placed is not possible.
 
 ### Flow
-Title -> rooftop card (country, house name, n/25) -> chimney drop -> house -> chimney up
--> rooftop -> next house ... after house 5 a country-complete card -> next country.
-Game over or all 25 done -> end screen: "You delivered N gifts", play again.
+Title -> rooftop card (country, house name, n/15) -> chimney drop -> house -> chimney up
+-> rooftop -> next house ... after the country's third house a country-complete card -> next country.
+Game over or all 15 done -> end screen: "You delivered N gifts", play again.
 Pause button (top right) with resume / mute / quit.
 
 ### Difficulty curve
@@ -91,9 +93,11 @@ floors from above, the faces of north walls. Everything is drawn in code on Canv
 | `src/game/**`, `src/main.ts`, `index.html`, `src/style.css` | engine agent | loop, input, camera, physics, dog AI, HUD, screens, flow |
 | `src/art/**` | art agent | implements `ArtApi`, exported as `art` from `src/art/index.ts` |
 | `src/audio/**`, `tools/gen-audio.mjs`, `tools/audio-manifest.json`, `public/audio/**` | audio agent | implements `AudioApi`, exported as `audio` from `src/audio/index.ts`; generates all sound with ElevenLabs |
-| `src/levels/**` | engine agent first (2 test houses), then level agent (all 25) | `LevelDef[]` exported as `LEVELS` from `src/levels/index.ts` |
+| `src/levels/**` | level agent | the 25 houses, exported as `LEVELS` from `src/levels/index.ts`; bonus houses in `diehard.ts` and `bonus.ts`, test house in `demo.ts` |
+| `api/scores.ts`, `src/dev.ts` | architect | high-score function; development menu |
 
-Stack: Vite + TypeScript, no runtime dependencies, Canvas 2D, Web Audio.
+Stack: Vite + TypeScript, Canvas 2D, Web Audio; the only runtime dependency is
+`@vercel/blob`, used by the high-score function.
 `npm run dev` (port 5199), `npm run typecheck`, `npm run build`.
 
 Agents never commit, push or deploy: the architect does that.
@@ -109,7 +113,7 @@ See `FURNITURE_HEIGHT` and `PLATFORM_Z` in `src/types.ts`.
 - On top he is out of reach of bites and latches from dogs that cannot climb. Dogs that
   lost him this way circle the piece, bark and jump up at it (readable, funny).
 - It must not be a safe camping spot: after 2.5 s on the same piece the dogs below get
-  bolder: small dogs start scrambling up one at a time (yorkie, chihuahua: 1 s scramble
+  bolder: small dogs start scrambling up one at a time (yorkie: 1 s scramble
   telegraph, then they are on top and can latch), the ridgeback and the shiba can leap
   onto a platform at any time (their trick), and barking wakes sleepers nearby. Big dogs
   (bernese, stbernard, bulldog) never get up, but a stbernard or bernese rests its paws
@@ -118,6 +122,7 @@ See `FURNITURE_HEIGHT` and `PLATFORM_Z` in `src/types.ts`.
 - `low` pieces stay jump-over only. `tall` pieces block everything.
 
 ### Storeys, stairs and entries
+(The first point is superseded by "Storeys" in the third round.)
 - Houses can show several storeys in one grid (side by side or stacked), joined by `S`
   stair tiles. Dogs use stairs too. Optional `labels` name the storeys on the floor.
 - The entry/exit object is always the `fireplace` piece; its `variant` (see `ENTRY`)
@@ -127,7 +132,7 @@ See `FURNITURE_HEIGHT` and `PLATFORM_Z` in `src/types.ts`.
 - Layouts follow real traditional house types: see `docs/layouts/<country>.md`.
 
 ### World map between countries
-After a country's fifth house: country-complete card, then a storybook world map on
+After a country's last house: country-complete card, then a storybook world map on
 which the sleigh flies a dotted arc from the finished country to the next one (about
 4 s, tap to skip), then the next country's first rooftop card. Also shown briefly at the
 start (North Pole to the USA).
@@ -160,11 +165,11 @@ Santa); otherwise it is dimmed. Keyboard: E or Enter.
   animate (0.25 s) and make a sound that nearby dogs can hear (closing gently while
   sneaking is quieter). Santa cannot walk through a closed door.
 - **Dogs and doors:** a closed door blocks dogs, their sight and most of their hearing.
-  A dog that is chasing Santa scratches and bumps the door (it shakes); small dogs cannot
-  open it and give up after about 4 s; medium dogs get it open after about 3 s of
-  bumping; the big ones (bernese, stbernard, akita) shoulder it open in about 1.5 s; the
-  labrador is famous for opening handles: 1 s. So closing a door buys time, it is not a
-  wall. Sliding doors (Japan) are opened by every dog except the two small ones in 1.5 s.
+  A dog that is chasing Santa scratches and bumps the door (it shakes). The clever breeds
+  (labrador, lapphund, bernese, shiba, ridgeback) try the handle after 2 s (the labrador
+  after 1 s) and then every second, each try with a 50 % chance; the others cannot open it
+  and give up after about 4 s. So closing a door buys time, it is not a wall. Numbers:
+  `DOOR` and `BREEDS` in `src/game/config.ts`.
 - **Elevator** (`L` tiles + `elevators`): Santa stands in it and presses USE: a small
   panel lists the storeys; tap one. Doors close (dogs cannot come in once they are
   closed; a dog already latched rides along), about 1 s per storey, a ding, doors open.
