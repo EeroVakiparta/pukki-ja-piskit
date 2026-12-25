@@ -1,4 +1,4 @@
-import type { ClothingId, CountryId } from '../types';
+import type { ClothingId, CountryId, FlagId } from '../types';
 import { CLOTH, CLOTH_GHOST, OUT } from './palette';
 import { type Ctx, blit, ell, sprite, star } from './helpers';
 import { clothingPiece } from './pickups';
@@ -16,7 +16,7 @@ export function drawClothingIcon(ctx: Ctx, id: ClothingId, worn: boolean, size: 
   ctx.restore();
 }
 
-function flag(g: Ctx, c: CountryId) {
+function flag(g: Ctx, c: CountryId | FlagId) {
   // drawn in a 64x64 box, clipped to a disc
   const R = 29;
   g.save();
@@ -44,6 +44,23 @@ function flag(g: Ctx, c: CountryId) {
       g.fillStyle = '#d2332f'; g.fillRect(0, 0, 64, 64);
       star(g, 32, 33, 15); g.fillStyle = '#f8d44a'; g.fill();
       break;
+    case 'uk':
+      g.fillStyle = '#2f4a8a'; g.fillRect(0, 0, 64, 64);
+      for (const [w, col] of [[11, '#f8f6ef'], [4.5, '#c8363a']] as const) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 64); g.moveTo(64, 0); g.lineTo(0, 64); g.stroke(); }
+      g.fillStyle = '#f8f6ef'; g.fillRect(23, 0, 18, 64); g.fillRect(0, 23, 64, 18);
+      g.fillStyle = '#c8363a'; g.fillRect(27, 0, 10, 64); g.fillRect(0, 27, 64, 10);
+      break;
+    case 'polar':
+      // no flag up there: a snowflake on the night sky
+      g.fillStyle = '#27477f'; g.fillRect(0, 0, 64, 64);
+      g.strokeStyle = '#f6faff'; g.lineWidth = 4; g.lineCap = 'round';
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3, x = Math.cos(a), y = Math.sin(a);
+        g.beginPath(); g.moveTo(32, 32); g.lineTo(32 + x * 20, 32 + y * 20);
+        for (const s of [-1, 1]) { g.moveTo(32 + x * 12, 32 + y * 12); g.lineTo(32 + x * 12 + Math.cos(a + s * 0.9) * 7, 32 + y * 12 + Math.sin(a + s * 0.9) * 7); }
+        g.stroke();
+      }
+      break;
   }
   // soft shine
   g.globalAlpha = 0.18; ell(g, 22, 18, 22, 13, -0.5); g.fillStyle = '#ffffff'; g.fill();
@@ -51,7 +68,7 @@ function flag(g: Ctx, c: CountryId) {
   ell(g, 32, 32, R, R); g.lineWidth = 3.4; g.strokeStyle = OUT; g.stroke();
 }
 
-export function drawCountryBadge(ctx: Ctx, country: CountryId, size: number): void {
+export function drawCountryBadge(ctx: Ctx, country: CountryId | FlagId, size: number): void {
   const spr = sprite('badge_' + country, 0, 0, 64, 64, (g) => flag(g, country));
   ctx.drawImage(spr, 0, 0, size, size);
 }

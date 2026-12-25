@@ -14,6 +14,8 @@ import { applyDieHard, MODE } from './game/config';
 
 const q = new URLSearchParams(location.search);
 const seed = /^[0-9]+$/.test(q.get('seed') ?? '') ? Number(q.get('seed')) : null;
+/** ?specials=traps,puppies,outpost,hotel fixes the special houses at 3, 6, 9 and 15 (an empty place = as drawn). */
+const specials = q.get('specials')?.split(',').map((s) => s.trim()) ?? null;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const probe = document.getElementById('insets')!;
 const ctx = canvas.getContext('2d', { alpha: false })!;
@@ -25,7 +27,7 @@ if (q.has('validate') || import.meta.env.DEV) {
 }
 if (q.has('sim')) void import('./game/sim').then((m) => {
   const only = q.get('level');
-  report(m.simReport((seed === null || only ? [...LEVELS, ...EXTRA, DEMO] : drawRun(seed)).filter((l) => !only || l.id === only), Number(q.get('sim')) || 20, Number(q.get('skill') ?? 0.4)));
+  report(m.simReport((seed === null || only ? [...LEVELS, ...EXTRA, DEMO] : drawRun(seed, { forced: specials })).filter((l) => !only || l.id === only), Number(q.get('sim')) || 20, Number(q.get('skill') ?? 0.4)));
 });
 
 function report(text: string) {
@@ -59,7 +61,7 @@ layout();
 
 const game = new Game(ctx, new Ui(ctx), new Input(canvas), screen, ins, {
   level: q.get('level'), debug: q.get('debug') === '1', god: q.get('god') === '1' || devGod(), bot: q.get('bot') === '1', skill: Math.min(1, Math.max(0, Number(q.get('skill') ?? 1))),
-  skipIntros: devSkipIntros(), roof: q.get('roof') === '1', seed,
+  skipIntros: devSkipIntros(), roof: q.get('roof') === '1', seed, specials,
   speed: Math.min(8, Math.max(0.1, Number(q.get('speed')) || 1)),
 }, () => { if (screen.dpr > 1.25) { maxDpr = Math.max(1.25, screen.dpr * 0.75); layout(); game.resized(); } });
 

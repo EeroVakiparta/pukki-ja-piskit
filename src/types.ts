@@ -317,6 +317,18 @@ export interface StoreyDef {
 /** A tile on a given storey (index into LevelDef.storeys, 0 = lowest). */
 export interface StoreyPos { storey: number; tx: number; ty: number }
 
+/** Badges that are not a country of the run: the detour stops. */
+export type FlagId = 'uk' | 'polar';
+/** A spot of its own on the world map. */
+export interface MapSpot { name: string; lon: number; lat: number; flag: FlagId }
+/**
+ * Where the run flies for a special house (docs/DESIGN.md, "Round: specials in the run").
+ * `label` follows "Detour: " on the map. With `spot` the house is in none of the run's countries:
+ * the map shows the spot, and the cards show its name and flag instead of `country` (which stays
+ * for the sound, the language and the look).
+ */
+export interface DetourDef { label: string; spot?: MapSpot }
+
 export interface LevelDef {
   /** e.g. "usa-1". */
   id: string;
@@ -355,6 +367,8 @@ export interface LevelDef {
   creatures?: Array<{ kind: CreatureKind; at: StoreyPos; asleep?: boolean; route?: StoreyPos[] }>;
   /** Seconds until the clock strikes midnight in the pet house (default 14). */
   midnight?: number;
+  /** A special house in none of the run's countries, or with its own words on the map ("Detour: ..."). */
+  detour?: DetourDef;
   /** Bonus house outside the country pools (e.g. the Die Hard mode tower). */
   bonus?: boolean;
   /** Easter egg: the mum waits here (in the tree room). Rare: a few houses only. */
@@ -537,6 +551,9 @@ export interface ArtApi {
       from?: CountryId;
       to?: CountryId;
       visited?: CountryId[];
+      /** 'worldmap': one end of the route is a detour stop instead of the country. */
+      fromSpot?: MapSpot;
+      toSpot?: MapSpot;
     },
   ): void;
 
@@ -544,7 +561,7 @@ export interface ArtApi {
    *  Draws inside a size x size box, anchor top-left. */
   drawClothingIcon(ctx: CanvasRenderingContext2D, id: ClothingId, worn: boolean, size: number): void;
   /** Small flag / emblem for a country, inside a size x size box. */
-  drawCountryBadge(ctx: CanvasRenderingContext2D, country: CountryId, size: number): void;
+  drawCountryBadge(ctx: CanvasRenderingContext2D, country: CountryId | FlagId, size: number): void;
 
   /** Night-time ambience overlay colours per country (the engine draws a
    *  darkness layer with light pools around lamps, the tree and the fire). */

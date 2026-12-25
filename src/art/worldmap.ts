@@ -1,7 +1,7 @@
 // World map between countries: a storybook polar map (looking down on the
 // North Pole), which suits a tall phone screen: the USA sits at the bottom,
 // Europe to the right, Asia at the top, and every route is a true great arc.
-import type { CountryId } from '../types';
+import type { CountryId, MapSpot } from '../types';
 import { OUT } from './palette';
 import { type Ctx, clamp, dot, ell, fs, glow, hash, limb, line, rr, smooth, sparkle, star, wob } from './helpers';
 import { drawCountryBadge } from './icons';
@@ -43,7 +43,7 @@ function arc(a: LL, b: LL, k: number): LL {
   return [Math.atan2(y, x) / rad, Math.asin(clamp(z, -1, 1)) / rad];
 }
 
-export function worldmap(ctx: Ctx, W: number, H: number, t: number, from: CountryId | undefined, to: CountryId, p: number, visited: CountryId[]) {
+export function worldmap(ctx: Ctx, W: number, H: number, t: number, from: CountryId | undefined, to: CountryId, p: number, visited: CountryId[], fromSpot?: MapSpot, toSpot?: MapSpot) {
   // layout: pole a little above the middle, scale chosen so Vietnam (top) clears the title band
   const top = Math.min(150, H * 0.18), K = Math.min(3.3, (H - top - 150) / 126), cx = W / 2 + 2, cy = top + 69 * K + 50;
   const proj = ([lon, lat]: LL): [number, number] => { const r = (90 - lat) * K, a = (lon - LON0) * rad; return [cx + r * Math.sin(a), cy + r * Math.cos(a)]; };
@@ -106,7 +106,8 @@ export function worldmap(ctx: Ctx, W: number, H: number, t: number, from: Countr
   ctx.restore();
 
   // route: dotted great arc
-  const A = from ? PLACE[from] : POLE, B = PLACE[to], parked = from === to;
+  const at = (s: MapSpot): LL => [s.lon, s.lat];
+  const A = fromSpot ? at(fromSpot) : from ? PLACE[from] : POLE, B = toSpot ? at(toSpot) : PLACE[to], parked = !fromSpot && !toSpot && from === to;
   if (!parked) {
     const N = 44;
     for (let i = 1; i < N; i++) {
@@ -119,10 +120,12 @@ export function worldmap(ctx: Ctx, W: number, H: number, t: number, from: Countr
   const order: CountryId[] = ['usa', 'finland', 'switzerland', 'japan', 'vietnam'];
   const OFF: Record<CountryId, [number, number, CanvasTextAlign]> = { usa: [0, 30, 'center'], finland: [4, -24, 'center'], switzerland: [-8, 30, 'center'], japan: [0, 30, 'center'], vietnam: [0, -24, 'center'] };
   for (const c of order) {
-    const [x, y] = proj(PLACE[c]), isTo = c === to, s = isTo ? 38 : 30;
+    const [x, y] = proj(PLACE[c]), isTo = c === to && !toSpot, s = isTo ? 38 : 30;
     if (isTo) { const pu = 0.5 + 0.5 * Math.sin(t * 4); glow(ctx, x, y, 34 + pu * 8, '#ffe36a', 0.6); ctx.strokeStyle = '#ffe36a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, s / 2 + 4 + pu * 4, 0, 7); ctx.stroke(); }
     ctx.save(); ctx.translate(x - s / 2, y - s / 2); drawCountryBadge(ctx, c, s); ctx.restore();
-    const [ox, oy, al] = OFF[c];
+    const [ox, oy0, al] = OFF[c];
+    // a detour stop right where the name would be: the name goes to the other side of the badge
+    const oy = [fromSpot, toSpot].some((sp) => { if (!sp) return false; const [px, py] = proj(at(sp)); return Math.hypot(px - x - ox, py - y - oy0 * (s / 30)) < 34; }) ? -oy0 : oy0;
     ctx.font = `800 ${isTo ? 15 : 13}px ${FONT}`; ctx.textAlign = al; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.strokeText(NAME[c], x + ox, y + oy * (s / 30)); ctx.fillStyle = isTo ? '#ffe36a' : '#fff6dc'; ctx.fillText(NAME[c], x + ox, y + oy * (s / 30));
     if (visited.includes(c)) { // green tick
@@ -131,6 +134,16 @@ export function worldmap(ctx: Ctx, W: number, H: number, t: number, from: Countr
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.8; ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(-1, 3.5); ctx.lineTo(4.5, -3.5); ctx.stroke();
       ctx.restore();
     }
+  }
+  // a detour stop: a place of its own, in none of the run's countries
+  for (const sp of [fromSpot, toSpot]) {
+    if (!sp) continue;
+    const [x, y] = proj(at(sp)), isTo = sp === toSpot, s = isTo ? 30 : 24;
+    if (isTo) { const pu = 0.5 + 0.5 * Math.sin(t * 4); glow(ctx, x, y, 30 + pu * 8, '#ffe36a', 0.6); ctx.strokeStyle = '#ffe36a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, s / 2 + 4 + pu * 4, 0, 7); ctx.stroke(); }
+    ctx.save(); ctx.translate(x - s / 2, y - s / 2); drawCountryBadge(ctx, sp.flag, s); ctx.restore();
+    ctx.font = `800 ${isTo ? 15 : 13}px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    const lx = x - s / 2 - 8, ly = y + 1; // beside it, towards open sea: the countries have their names above or below
+    ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.strokeText(sp.name, lx, ly); ctx.fillStyle = isTo ? '#ffe36a' : '#fff6dc'; ctx.fillText(sp.name, lx, ly);
   }
   ctx.font = `800 11px ${FONT}`; ctx.textAlign = 'center'; ctx.strokeStyle = OUT; ctx.lineWidth = 3.5; ctx.strokeText('North Pole', cx, cy + 22); ctx.fillStyle = '#fff6dc'; ctx.fillText('North Pole', cx, cy + 22);
 

@@ -1,5 +1,5 @@
 // Title, rooftop cards, country cards, pause and end screens (CSS pixels).
-import type { BreedId, ClothingId, CountryId, CreaturePose, EntryStyle, LevelDef } from '../types';
+import type { BreedId, ClothingId, CountryId, CreaturePose, EntryStyle, FlagId, LevelDef } from '../types';
 import { art } from '../art';
 import { ENTRY_INFO } from './entry';
 import { drawBadge, drawClothes, type Insets } from './hud';
@@ -16,6 +16,13 @@ const GOODBYE: Record<CountryId, string> = {
   usa: 'Merry Christmas, America!', finland: 'Hyvää joulua!', switzerland: 'Frohe Weihnachten!',
   japan: 'Meri Kurisumasu!', vietnam: 'Giáng Sinh vui vẻ!',
 };
+/** After "Detour: " on the map, for a special house in a country of the run. */
+const BACK: Record<CountryId, string> = { usa: 'back to the USA', finland: 'back to Finland', switzerland: 'back to Switzerland', japan: 'back to Japan', vietnam: 'back to Vietnam' };
+/** Where a house is, in words and as a badge: its country, or the detour stop it has for itself. */
+export const placeName = (L: LevelDef) => L.detour?.spot?.name ?? COUNTRY_NAME[L.country];
+export const flagOf = (L: LevelDef): CountryId | FlagId => L.detour?.spot?.flag ?? L.country;
+/** One column of the end card: a country, or the special houses of the run. */
+export type Tally = CountryId | 'special';
 export const gifts = (n: number) => `${n} ${n === 1 ? 'gift' : 'gifts'}`;
 
 export function drawTitle(ui: Ui, s: Screen, t: number, ins: Insets, muted: boolean) {
@@ -75,8 +82,8 @@ export function drawRoof(ui: Ui, s: Screen, v: RoofView, time: number, ins: Inse
   const dogs = L.storeys.flatMap((d) => d.dogs), breeds = [...new Set(dogs.map((d) => d.breed))];
   const sp = specialOf(L), own = sp?.card, more = L.real ? 40 : 0, h = 198 + more + (own ? 14 : 0) + (v.grinch ? 26 : 0);
   ui.card(x, y, w, h);
-  drawBadge(ui, s, L.country, x + 16, y + 14, 48);
-  ui.text(COUNTRY_NAME[L.country], x + 76, y + 28, 24, { color: RED, stroke: null, align: 'left' });
+  drawBadge(ui, s, flagOf(L), x + 16, y + 14, 48);
+  ui.text(placeName(L), x + 76, y + 28, 24, { color: RED, stroke: null, align: 'left' });
   ui.text(v.place, x + 76, y + 52, 16, { color: '#7a5a48', stroke: null, align: 'left' });
   ui.text(L.name, s.w / 2, y + 84, 22, { color: INK, stroke: null, max: w - 30 });
   if (L.real) {
@@ -125,9 +132,11 @@ export function drawCountryDone(ui: Ui, s: Screen, country: CountryId, total: nu
   ui.button('next', next ? `Fly to ${COUNTRY_NAME[next]}` : 'Fly home', s.w / 2, y + 204, Math.min(w - 40, 280), 58, GREEN, 22);
 }
 
-export function drawMap(ui: Ui, s: Screen, from: CountryId, to: CountryId, p: number, visited: CountryId[], t: number, ins: Insets) {
-  art.drawScene(ui.ctx, 'worldmap', s.w, s.h, t, { from, to, p, visited });
-  ui.text(from === to ? `First stop: ${COUNTRY_NAME[to]}` : `${COUNTRY_NAME[from]} to ${COUNTRY_NAME[to]}`, s.w / 2, s.h - ins.bottom - 92, 26, { max: s.w - 30 });
+/** `from` null: the first stop, the sleigh is parked there. `detour`: `to` is a special house off the route. */
+export function drawMap(ui: Ui, s: Screen, from: LevelDef | null, to: LevelDef, detour: boolean, p: number, visited: CountryId[], t: number, ins: Insets) {
+  art.drawScene(ui.ctx, 'worldmap', s.w, s.h, t, { from: (from ?? to).country, to: to.country, p, visited, fromSpot: from?.detour?.spot, toSpot: to.detour?.spot });
+  const title = !from ? `First stop: ${placeName(to)}` : detour ? `Detour: ${to.detour?.label ?? BACK[to.country]}` : `${placeName(from)} to ${placeName(to)}`;
+  ui.text(title, s.w / 2, s.h - ins.bottom - 92, 26, { ...(detour ? { color: '#ffe36a' } : {}), max: s.w - 30 });
   ui.text('Tap to skip', s.w / 2, s.h - ins.bottom - 54, 16);
 }
 
@@ -138,7 +147,7 @@ export interface EndView {
   total: number;
   /** Gifts in the whole run. */
   of: number;
-  countries: Array<{ country: CountryId; done: number; of: number }>;
+  countries: Array<{ country: Tally; done: number; of: number }>;
   wearing: Record<ClothingId, boolean>;
   seconds: number;
   diehard: boolean;
@@ -164,7 +173,7 @@ export function drawEnd(ui: Ui, s: Screen, v: EndView, t: number, ins: Insets): 
   v.countries.forEach((k, i) => {
     const cx = x0 + i * step;
     if (!k.done) c.globalAlpha = 0.45;
-    drawBadge(ui, s, k.country, cx - 18, y + 80, 36);
+    if (k.country === 'special') starBadge(c, cx, y + 98, 18); else drawBadge(ui, s, k.country, cx - 18, y + 80, 36);
     c.globalAlpha = 1;
     for (let j = 0; j < k.of; j++) tick(c, cx + (j - (k.of - 1) / 2) * 15, y + 127, j < k.done);
   });
@@ -177,6 +186,12 @@ export function drawEnd(ui: Ui, s: Screen, v: EndView, t: number, ins: Insets): 
     ui.button('scores', 'High scores', s.w / 2, b + 92, 170, 38, '#b9772f', 17);
   }
   return { x: x + 16, y: b + 4, w: w - 32 };
+}
+
+/** The special houses of the run, beside the flags. */
+function starBadge(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  c.beginPath(); c.arc(x, y, r - 1.5, 0, Math.PI * 2); c.fillStyle = '#7a3fa0'; c.fill(); c.strokeStyle = INK; c.lineWidth = 2; c.stroke();
+  c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.3 : r * 0.68; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); c.fillStyle = '#ffd24d'; c.fill();
 }
 
 function tick(c: CanvasRenderingContext2D, x: number, y: number, on: boolean) {

@@ -1,9 +1,10 @@
 # Pukki ja Piskit (2D)
 
 Mobile browser game: Santa drops into real-life house plans, puts gifts under the tree and
-dodges the household dogs, who rip his clothes off piece by piece. A run is 15 houses (3 drawn
-per country from a pool of 25: USA, Finland, Switzerland, Japan, Vietnam); 10 bonus houses and
-a test house open from the dev menu. Read `docs/DESIGN.md` first (rules, feel targets,
+dodges the household dogs, who rip his clothes off piece by piece. A run is 15 houses: 11 normal ones
+(2, 2, 2, 3, 2 from the USA, Finland, Switzerland, Japan and Vietnam, a pool of 25) and a special
+house as house 3, 6, 9 and 15, some of them a detour (London, the far north); the dev menu opens
+any house. Read `docs/DESIGN.md` first (rules, feel targets,
 ownership; later rounds override earlier ones), then `src/types.ts`.
 
 ## Stack and commands
@@ -38,10 +39,12 @@ invent floor plans.
   any house and switches god mode, Die Hard mode, Grinch night and dog intros.
 - `?level=<id>` (`usa-1`, `diehard-1`, `bonus-traps`, `demo` ...), `&roof=1` starts on its roof
 - `?god=1` `?grinch=1` `?seed=<n>` `?speed=<0.1-8>` `?bot=1` `?skill=<0-1>`
+- `?specials=traps,puppies,outpost,diehard`: the special houses at 3, 6, 9, 15 (empty = as drawn)
 - `?debug=1`: overlay, plus `window.__engine` and `window.__audio`. `window.__game` always exists.
 - `?validate`: level report. `?sim=<runs>` (with `level`, `skill`, `seed`): bot difficulty report.
 - localStorage: `pukki.dev`, `pukki.dev.god`, `pukki.dev.diehard`, `pukki.dev.grinch`,
-  `pukki.dev.nointros`, `pukki.muted`, `pukki.name`
+  `pukki.dev.nointros`, `pukki.muted`, `pukki.name`, `pukki.runs`, `pukki.seen` (which special
+  houses a run gets)
 - Dev pages: `/art-gallery.html`, `/audio-test.html`
 
 ## Deployment and high scores
@@ -51,7 +54,7 @@ invent floor plans.
   `BLOB_READ_WRITE_TOKEN` (or `BLOB_STORE_ID`); without it the answer is 503 and the game plays
   on. Keep the token only in the Vercel project env and a gitignored local env file.
 - The function rejects impossible scores: update `LIMITS` in it when houses or gift counts change.
-- Runs with `level`, god mode, bot, Grinch night or a changed speed are never sent.
+- Runs with `level`, `specials`, god mode, bot, Grinch night or a changed speed are never sent.
 - `npm run dev` does not serve `/api`.
 
 ## Audio

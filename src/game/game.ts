@@ -9,11 +9,11 @@ import { drawHud, type Insets } from './hud';
 import { Hints } from './hints';
 import type { Controls, Input } from './input';
 import { Renderer, type Screen } from './render';
-import { allHouses, clothesAfter, clothesFor, drawRun, newSeed } from './run';
+import { allHouses, clothesAfter, clothesFor, drawRun, history, isDetour, newSeed, noteRun, noteSeen } from './run';
 import { NameForm } from './nameform';
 import { fullWardrobe } from './santa';
 import { loadScores, sendScore, type Score } from './scores';
-import { drawBoard, drawCountryDone, drawEnd, drawMap, drawPause, drawRoof, drawTitle, type Board } from './screens';
+import { drawBoard, drawCountryDone, drawEnd, drawMap, drawPause, drawRoof, drawTitle, type Board, type Tally } from './screens';
 import { tongueOf } from './quotes';
 import { isGrinch, trackOf } from './special';
 import type { Ui } from './ui';
@@ -22,7 +22,7 @@ import { rideTo, liftStops } from './travel';
 import { CLIMB_TIME, DROP_TIME, LOST_TIME, World, type RunMemory } from './world';
 
 type Mode = 'title' | 'dogs' | 'roof-out' | 'roof-in' | 'country' | 'map' | 'house' | 'gameover' | 'win';
-export interface Flags { level: string | null; debug: boolean; god: boolean; bot: boolean; skill: number; speed: number; /** Leave out the pages about new breeds. */ skipIntros: boolean; /** With `level`: begin on its roof instead of inside. */ roof: boolean; /** Fixes the draw of houses, for tests. */ seed: number | null }
+export interface Flags { level: string | null; debug: boolean; god: boolean; bot: boolean; skill: number; speed: number; /** Leave out the pages about new breeds. */ skipIntros: boolean; /** With `level`: begin on its roof instead of inside. */ roof: boolean; /** Fixes the draw of houses, for tests. */ seed: number | null; /** ?specials=: fixes the special houses at 3, 6, 9, 15. Such a run is never on the high-score list. */ specials: string[] | null }
 /** Seconds of Santa's hop into the chimney; new breeds shown before one house. */
 const HOP_TIME = 1.2, MAX_INTROS = 2;
 
@@ -38,7 +38,8 @@ export class Game {
   /** Jumped straight into a house: every house in a row, never on the high-score list. */
   private practice = false;
   private seed = 0;
-  private done = new Map<CountryId, number>();
+  /** Houses finished: the normal ones by country, the special ones of a run together. */
+  private done = new Map<Tally, number>();
   /** Seconds spent inside houses. */
   private played = 0;
   private keepsake: ClothingId | null = null;
@@ -59,7 +60,8 @@ export class Game {
   private usePending = false;
   private roofP = 0;
   private leaving = false;
-  private from: CountryId = 'usa';
+  /** The house the sleigh leaves from on the map; null = the first stop of the night. */
+  private from: LevelDef | null = null;
   private whooshed = false;
   private seen = new Set<BreedId>();
   private intros: BreedId[] = []; private introAt = 0;
@@ -87,22 +89,25 @@ export class Game {
 
   private get breeds(): BreedId[] { return [...new Set(this.level.storeys.flatMap((s) => s.dogs).map((d) => d.breed))]; }
 
-  private get place() { return this.demo ? 'Test' : this.level.bonus ? 'Bonus' : `${this.index + 1}/${this.run.length}`; }
+  private get place() { return this.demo ? 'Test' : this.practice && this.level.bonus ? 'Bonus' : `${this.index + 1}/${this.run.length}`; }
+  /** A special house away from the country the run is in (never when jumping straight into houses). */
+  private detour(i = this.index) { return !this.practice && isDetour(this.run, i); }
+  private tally(L: LevelDef): Tally { return L.bonus && !this.practice ? 'special' : L.country; }
 
   // ------------------------------------------------------------- Flow ----
 
-  /** A fresh run: three houses per country, or all of them from ?level= on. */
+  /** A fresh run: 15 houses, or all of them from ?level= on. */
   private reset() {
     this.total = 0; this.wearing = fullWardrobe(); this.seen.clear(); this.done.clear(); this.played = 0; this.keepsake = null; this.memory = { clever: false }; this.board = null;
     const id = this.flags.level, all = id ? allHouses(id) : [], i = all.findIndex((l) => l.id === id);
     this.practice = i >= 0;
     this.seed = this.flags.seed ?? newSeed();
-    this.run = this.practice ? all : drawRun(this.seed);
+    this.run = this.practice ? all : drawRun(this.seed, { forced: this.flags.specials });
     this.index = Math.max(0, i);
   }
 
   /** Only a whole, honest run goes on the list. */
-  private get counts() { const f = this.flags; return !this.practice && !MODE.grinch && !f.bot && !f.god && f.speed === 1 && this.total > 0; }
+  private get counts() { const f = this.flags; return !this.practice && !MODE.grinch && !f.bot && !f.god && !f.specials && f.speed === 1 && this.total > 0; }
   private get result(): Omit<Score, 'name'> {
     return { gifts: this.total, houses: [...this.done.values()].reduce((a, b) => a + b, 0), clothes: Object.values(this.wearing).filter(Boolean).length, time: Math.max(1, Math.round(this.played)), mode: MODE.diehard ? 'diehard' : 'normal' };
   }
@@ -151,16 +156,21 @@ export class Game {
 
   private newRun() {
     this.reset();
-    if (this.demo) this.approach(); else this.fly(this.level.country);
+    // From here on this device has begun a run: the next draw is no first playthrough.
+    if (!this.practice) noteRun();
+    if (this.demo) this.approach(); else this.fly(null);
   }
 
-  /** World map on the way to the current level's country. */
-  private fly(from: CountryId) { this.from = from; this.go('map'); }
-  private get mapTime() { return this.from === this.level.country ? 2.4 : 4.2; }
+  /** World map on the way to the current level's place. Detours are short hops. */
+  private fly(from: LevelDef | null) { this.from = from; this.go('map'); }
+  private get mapTime() { return !this.from ? 2.4 : this.detour() || this.detour(this.index - 1) ? 3.2 : 4.2; }
+  /** Countries whose houses are behind him, for the ticks on the map. */
+  private get visited(): CountryId[] { return COUNTRY_ORDER.filter((c) => { const at = this.run.map((l, i) => (l.country === c && !this.detour(i) ? i : -1)).filter((i) => i >= 0); return at.length > 0 && at[at.length - 1] < this.index; }); }
 
   private startHouse() {
     const L = this.level;
     void audio.preload(L.country); this.loadBonus();
+    if (L.bonus && !this.practice) noteSeen(L.id);
     audio.setLanguage?.(tongueOf(L));
     this.world = new World(L, { wearing: clothesFor(L, this.wearing), god: this.flags.god, memory: this.memory, grinch: isGrinch(L), onGift: () => { this.total++; } });
     this.view = new Renderer(this.world, this.ctx, this.screen);
@@ -174,7 +184,9 @@ export class Game {
   private afterRoofOut() {
     if (this.demo) { this.wearing = fullWardrobe(); this.approach(); return; }
     const next = this.run[this.index + 1];
-    if (!next || next.country !== this.level.country) this.go('country');
+    // Back from a detour: straight on, with no "country done" card (the country was done before it).
+    if (this.detour()) { if (next) { const from = this.level; this.index++; this.fly(from); } else this.go('win'); return; }
+    if (!next || next.country !== this.level.country || this.detour(this.index + 1)) this.go('country');
     else { this.index++; this.approach(); }
   }
 
@@ -195,7 +207,7 @@ export class Game {
     }
     if (id === 'play' || id === 'again') this.newRun();
     else if (id === 'next') {
-      if (this.index + 1 < this.run.length) { const from = this.level.country; this.index++; this.fly(from); } else this.go('win');
+      if (this.index + 1 < this.run.length) { const from = this.level; this.index++; this.fly(from); } else this.go('win');
     } else if (m === 'map') { if (this.t > 0.35) this.approach(); }
     else if (m === 'dogs') { if (this.t > 0.5) { if (++this.introAt < this.intros.length) this.showDog(); else this.go('roof-in'); } }
     else if (m === 'roof-in' && this.t > 0.35) this.leaving = true;
@@ -285,7 +297,7 @@ export class Game {
     const L = this.level, now = w.santa.wearing;
     if (w.grinch && over === 'roof-out') this.total += w.placed; // only what he got out with
     this.why = w.lostWhy; this.note = w.rules?.note() ?? null; this.guest = w.rules?.guest() ?? null;
-    if (over === 'roof-out') { this.wearing = clothesAfter(L, this.wearing, now); this.done.set(L.country, (this.done.get(L.country) ?? 0) + 1); } else this.wearing = now;
+    if (over === 'roof-out') { this.wearing = clothesAfter(L, this.wearing, now); const k = this.tally(L); this.done.set(k, (this.done.get(k) ?? 0) + 1); } else this.wearing = now;
     this.go(over);
   }
 
@@ -298,18 +310,18 @@ export class Game {
     switch (this.mode) {
       case 'title': drawTitle(ui, s, this.time, ins, audio.isMuted()); if (this.board) drawBoard(ui, s, this.board, this.time, ins); break;
       case 'roof-out': case 'roof-in':
-        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry, grinch: isGrinch(this.level), note: this.note, guest: this.guest, place: this.demo ? 'Test house' : this.level.bonus ? 'Bonus house' : `House ${this.index + 1} / ${this.run.length}` }, this.time, ins);
+        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry, grinch: isGrinch(this.level), note: this.note, guest: this.guest, place: this.demo ? 'Test house' : this.practice && this.level.bonus ? 'Bonus house' : `House ${this.index + 1} / ${this.run.length}${this.level.bonus ? '  ·  special' : ''}` }, this.time, ins);
         if (this.roofP > 0.8 && this.mode === 'roof-in') ui.dim(s.w, s.h, (this.roofP - 0.8) * 5);
         break;
       case 'dogs': drawDogIntro(ui, s, this.intros[Math.min(this.introAt, this.intros.length - 1)], this.level.country, this.introAt, this.intros.length, this.t, ins); break;
       case 'country': {
-        const next = this.run[this.index + 1];
+        // The button names the next country of the run; a detour on the way there is a surprise.
+        const next = this.run.find((_, i) => i > this.index && !this.detour(i));
         drawCountryDone(ui, s, this.level.country, this.total, next ? next.country : null, this.time, this.wearing, this.entry);
         break;
       }
       case 'map': {
-        const to = this.level.country;
-        drawMap(ui, s, this.from, to, smooth((this.t - 0.5) / (this.mapTime - 1.1)), COUNTRY_ORDER.slice(0, COUNTRY_ORDER.indexOf(to)), this.time, ins);
+        drawMap(ui, s, this.from, this.level, this.detour(), smooth((this.t - 0.5) / (this.mapTime - 1.1)), this.visited, this.time, ins);
         break;
       }
       case 'gameover': case 'win': this.drawEnd(); break;
@@ -320,7 +332,8 @@ export class Game {
 
   private drawEnd() {
     const { ui, screen: s, ins } = this;
-    const countries = COUNTRY_ORDER.map((country) => { const done = this.done.get(country) ?? 0; return { country, done, of: this.practice ? done : this.run.filter((l) => l.country === country).length }; });
+    const row = (country: Tally) => { const done = this.done.get(country) ?? 0; return { country, done, of: this.practice ? done : this.run.filter((l) => this.tally(l) === country).length }; };
+    const countries = [...COUNTRY_ORDER.map(row), ...(this.practice ? [] : [row('special')])];
     const at = drawEnd(ui, s, { won: this.mode === 'win', why: this.why, total: this.total, of: this.run.reduce((n, l) => n + l.gifts, 0), countries, wearing: this.wearing, seconds: this.played, diehard: MODE.diehard, keepsake: this.keepsake, form: this.form.open || !!this.board }, this.t, ins);
     if (this.form.open) { const r = this.ctx.canvas.getBoundingClientRect(); this.form.place(r.left + at.x, r.top + at.y, at.w); }
     if (this.board) drawBoard(ui, s, this.board, this.time, ins);
@@ -357,6 +370,6 @@ export class Game {
   resized() { if (this.world && this.mode === 'house') this.view = new Renderer(this.world, this.ctx, this.screen); }
 
   snapshot() {
-    return { screen: this.mode, music: this.track, paused: this.paused, total: this.total, houseIndex: this.index, diehard: MODE.diehard, seed: this.seed, run: this.run.map((l) => l.id), practice: this.practice, played: +this.played.toFixed(1), clothes: Object.values(this.wearing).filter(Boolean).length, clever: this.memory.clever, board: this.board && { from: this.board.from, offline: this.board.offline, rank: this.board.list?.rank ?? null, rows: this.board.list?.scores.length ?? null }, nameForm: this.form.open, intro: this.mode === 'dogs' ? this.intros[this.introAt] : null, levelId: this.mode === 'title' ? null : this.level.id, ...(this.world?.snapshot() ?? {}) };
+    return { screen: this.mode, music: this.track, paused: this.paused, total: this.total, houseIndex: this.index, diehard: MODE.diehard, seed: this.seed, run: this.run.map((l) => l.id), practice: this.practice, detour: this.mode !== 'title' && this.detour(), firstRun: history().runs === 0, seen: history().seen, played: +this.played.toFixed(1), clothes: Object.values(this.wearing).filter(Boolean).length, clever: this.memory.clever, board: this.board && { from: this.board.from, offline: this.board.offline, rank: this.board.list?.rank ?? null, rows: this.board.list?.scores.length ?? null }, nameForm: this.form.open, intro: this.mode === 'dogs' ? this.intros[this.introAt] : null, levelId: this.mode === 'title' ? null : this.level.id, ...(this.world?.snapshot() ?? {}) };
   }
 }

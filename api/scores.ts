@@ -5,8 +5,10 @@ import { BlobNotFoundError, BlobPreconditionFailedError, head, put } from '@verc
 declare const process: { env: Record<string, string | undefined> };
 
 const FILE = 'scores.json', KEEP = 200, SHOW = 50, MAX_BODY = 1024, TRIES = 4;
-/** What a perfect run can reach (drawRun in src/game/run.ts). Update with the houses. */
-const LIMITS = { normal: { houses: 15, gifts: 44 }, diehard: { houses: 16, gifts: 48 } } as const;
+/** What a perfect run can reach (drawRun in src/game/run.ts). Update with the houses.
+ *  15 houses: 11 normal ones (USA 2, Finland 2, Switzerland 2, Japan 3, Vietnam 2: at most 4 + 5 + 6 + 10 + 7 = 32 gifts)
+ *  and 4 special ones (at most 4 + 4 + 4 + 3 = 15: only three of them have four gifts). Die Hard mode has the same 15. */
+const LIMITS = { normal: { houses: 15, gifts: 47 }, diehard: { houses: 15, gifts: 47 } } as const;
 const GIFTS_PER_HOUSE = 4, CLOTHES = 6, MAX_TIME = 6 * 3600, SECONDS_PER_HOUSE = 4;
 const NAME = /^[A-Za-z0-9ÄÖÅäöå](?:[A-Za-z0-9ÄÖÅäöå ]{0,10}[A-Za-z0-9ÄÖÅäöå])?$/;
 

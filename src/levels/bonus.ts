@@ -203,6 +203,7 @@ export const BONUS_LEVELS: LevelDef[] = [
     // The rooms of the Ilmajoki house (docs/layouts/real/finland.md, F6), moved to Lapland. Two
     // changes make loops to run in: kitchen-tupa door at 10,2, back kitchen-corridor door at 11,13.
     id: 'bonus-herders', country: 'finland', house: 6, name: 'Korvatunturi', gifts: 3, bonus: true, special: 'herders',
+    detour: { label: 'Lapland, Finland' },
     storeys: [
       storey('1', {
         grid: [
@@ -274,6 +275,8 @@ export const BONUS_LEVELS: LevelDef[] = [
     // Prefab modules along one spine corridor, snow yards between them. The yards are shortcuts
     // and give every room but the kennel and the stores a second way out.
     id: 'bonus-outpost', country: 'finland', house: 7, name: 'Outpost 31', gifts: 3, bonus: true, special: 'outpost',
+    // A lone stop on the ice, on the way to the North Pole. `country` stays for the look and the sound.
+    detour: { label: 'the far north', spot: { name: 'Far north', lon: 168, lat: 77, flag: 'polar' } },
     storeys: [storey('1', {
       grid: [
         '###W###~~##W###W##  ######', // 0
@@ -321,6 +324,9 @@ export const BONUS_LEVELS: LevelDef[] = [
   {
     // A narrow London terrace house: rooms on one side, hall and stairs on the other.
     id: 'bonus-puppies', country: 'usa', house: 9, name: '101st Puppy', gifts: 3, bonus: true, special: 'puppies',
+    // No UK in the run: a sudden detour. `country` stays for the look and the sound. (The spot is drawn a little
+    // north-west of the real London, clear of Switzerland's badge on the small map.)
+    detour: { label: 'London', spot: { name: 'London', lon: -3.5, lat: 54.5, flag: 'uk' } },
     storeys: [
       storey('G', {
         grid: [

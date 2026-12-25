@@ -340,3 +340,64 @@ event), win (leaving).
 | bonus-cat | "Hello, kitty." | (pounce dodged) "Nine lives. Eight now." | "Bad kitty." | "Meow." |
 | bonus-herders (Finnish) | "Korvatunturi. Koti." | "Ne luulevat, että minä olen se pukki." | "Varovasti, pojat!" | "Kiltit lapset saavat lahjat." |
 | Grinch night | "My heart is two sizes too small tonight." | (tree falls) "Oops." | | "Maybe Christmas doesn't come from a sack." |
+
+## Round: specials in the run
+
+Overrides the earlier rounds where they differ ("three houses per country", "bonus houses only in
+the dev menu", "a bonus house ends the USA in Die Hard mode").
+
+**Why.** Somebody who plays only a little should meet a house with a twist early, and then often.
+
+**Run layout.** A run is still 15 houses. Houses **3, 6, 9 and 15** are special houses (the
+film-wink houses and the tower); the other 11 are normal houses, drawn per country as before
+(first one of the two short ones, easy to hard):
+
+| House | 1 2 | 3 | 4 5 | 6 | 7 8 | 9 | 10 11 12 | 13 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|
+| | USA | special | Finland | special | Switzerland | special | Japan | Vietnam | special |
+
+So the countries give 2 + 2 + 2 + 3 + 2 normal houses, and a special house follows the USA,
+Finland, Switzerland and Vietnam (`HOUSES_PER_VISIT`, `SPECIAL_AFTER` in `src/game/run.ts`).
+
+**Which special.** Drawn from the run seed and from what this device remembers
+(`localStorage`: `pukki.runs` = runs begun, `pukki.seen` = ids of special houses dropped into).
+- A new player (no run begun, or no special house met yet): house 3 is the Trap House
+  (`bonus-traps`), house 6 is London (`bonus-puppies`).
+- Otherwise house 3 is one of the gentler four: traps, puppies, pet, cat. Houses 6, 9 and 15 are
+  drawn from all the special houses not yet in this run.
+- Never the same one twice in a run. The ones he has not met yet are drawn first.
+- The tower (`diehard-1`) is the longest: only ever house 15, with a chance of one in four, and
+  never on a first playthrough. In Die Hard mode it is always house 15 (the run stays 15 long).
+- `?specials=a,b,c,d` fixes the four (names without `bonus-`, `diehard` for the tower; an empty
+  place = as drawn). Such a run is not sent to the high scores. The dev menu has the same
+  pickers and a "next run is a first playthrough" switch, which forgets both keys.
+
+**Detours.** A special house need not be in the country the run is in. When it is not, the sleigh
+makes a detour: the map says "Detour: ..." in gold, the flight is short (3.2 s, a tap skips it as
+always), and afterwards the map flies on from there to the next country.
+- `bonus-outpost`: "Detour: the far north", a lone stop on the ice beside the North Pole.
+- `bonus-puppies`: "Detour: London". There is no UK in the run: only this stop has the flag.
+- A house set in the USA (traps, pet, scissors, ghosts, hotel, cat, the tower) met elsewhere:
+  "Detour: back to the USA". `bonus-herders` elsewhere: "Detour: Lapland, Finland".
+- In its own country (a USA house as house 3, Korvatunturi as house 6) there is no flight: it is
+  simply the last house of that country.
+
+`LevelDef.detour` holds the words, and for London and the far north a `spot` (name, place on the
+map, flag) that the cards, the HUD badge and the map show instead of the country. `country` stays
+as it was for the sound, the language and the look of the house.
+
+**Cards and counts around a detour.**
+- "USA done!" comes after the last house in that country: after house 3 when it is a USA house,
+  after house 2 when house 3 is a detour. The button names the next country of the run ("Fly to
+  Finland", or "Fly home" before a last detour); the detour is the surprise on the map.
+- Coming back from a detour there is no "done" card, and after house 15 the end screen follows.
+- Rooftop card and HUD count every house of the run: "House 6 / 15 · special", "6/15".
+- The end card has one column per country (its normal houses) and a star column for the four
+  special houses. A high score counts all 15.
+- The rooftop card of a special house shows its three lines (the twist) before he goes in, as it
+  did from the dev menu. Dog pages come only for real dogs in the house (two houses have some).
+
+**High scores.** At most 47 gifts in 15 houses, in both modes (`LIMITS` in `api/scores.ts`).
+
+**Not built.** London and the far north have no rooftop or skyline of their own yet: they use the
+look of their `country` (USA, Finland).

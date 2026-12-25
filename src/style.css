@@ -47,3 +47,4 @@ body { display: flex; justify-content: center; background: radial-gradient(circl
 .dev-house span{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dev-house i{font-style:normal;font-size:11px;opacity:.7}
 .dev-house.on{background:#ffd27a}
+.dev-pick{min-width:0;padding:8px;border:2px solid #3d2417;border-radius:10px;background:#fff;color:#3d2417;font:inherit}

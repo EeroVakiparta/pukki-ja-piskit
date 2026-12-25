@@ -1,4 +1,4 @@
-import type { ClothingId, CountryId, EntryStyle, SantaPose } from '../types';
+import type { ClothingId, CountryId, EntryStyle, MapSpot, SantaPose } from '../types';
 import { rooftop } from './rooftop';
 import { worldmap } from './worldmap';
 import { C, COUNTRY, OUT } from './palette';
@@ -321,7 +321,7 @@ function win(ctx: Ctx, W: number, H: number, t: number) {
 
 export function drawScene(
   ctx: Ctx, scene: 'title' | 'rooftop' | 'gameover' | 'win' | 'worldmap', w: number, h: number, t: number,
-  opts?: { country?: CountryId; p?: number; wearing?: Record<ClothingId, boolean>; entry?: EntryStyle; from?: CountryId; to?: CountryId; visited?: CountryId[]; grinch?: boolean },
+  opts?: { country?: CountryId; p?: number; wearing?: Record<ClothingId, boolean>; entry?: EntryStyle; from?: CountryId; to?: CountryId; visited?: CountryId[]; grinch?: boolean; fromSpot?: MapSpot; toSpot?: MapSpot },
 ): void {
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -333,7 +333,7 @@ export function drawScene(
   if (scene === 'title') title(ctx, W, H, t);
   else if (scene === 'rooftop') rooftop(ctx, W, H, t, opts?.country ?? 'usa', clamp(opts?.p ?? 0), opts?.wearing ?? ALL, opts?.entry ?? 'fireplace');
   else if (scene === 'gameover') gameover(ctx, W, H, t, opts?.wearing ?? NONE);
-  else if (scene === 'worldmap') worldmap(ctx, W, H, t, opts?.from, opts?.to ?? opts?.country ?? 'usa', clamp(opts?.p ?? 0), opts?.visited ?? []);
+  else if (scene === 'worldmap') worldmap(ctx, W, H, t, opts?.from, opts?.to ?? opts?.country ?? 'usa', clamp(opts?.p ?? 0), opts?.visited ?? [], opts?.fromSpot, opts?.toSpot);
   else win(ctx, W, H, t);
   ctx.restore();
 }

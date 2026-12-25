@@ -1,5 +1,5 @@
 // In-house HUD, in CSS pixels: clothes, gifts, house number, pause, stick, jump, arrows.
-import { CLOTHING, type ClothingId, type CountryId } from '../types';
+import { CLOTHING, type ClothingId, type CountryId, type FlagId } from '../types';
 import { art } from '../art';
 import { STICK_R, type Input } from './input';
 import type { Renderer, Screen } from './render';
@@ -23,7 +23,7 @@ function icon(key: string, size: number, dpr: number, draw: (c: CanvasRenderingC
   }
   return c;
 }
-export function drawBadge(ui: Ui, s: Screen, country: CountryId, x: number, y: number, size: number) {
+export function drawBadge(ui: Ui, s: Screen, country: CountryId | FlagId, x: number, y: number, size: number) {
   ui.ctx.drawImage(icon('badge-' + country, size, s.dpr, (c) => art.drawCountryBadge(c, country, size)), x, y, size, size);
 }
 export function drawClothes(ui: Ui, s: Screen, wearing: Record<ClothingId, boolean>, cx: number, y: number, size: number, pulse?: { id: ClothingId; k: number }) {
@@ -63,7 +63,7 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
 
   // Row 1: country + house, gifts, pause
   ui.round(10, top, 92, 40, 20, 'rgba(255,246,227,0.92)');
-  drawBadge(ui, s, L.country, 15, top + 5, 30);
+  drawBadge(ui, s, L.detour?.spot?.flag ?? L.country, 15, top + 5, 30);
   ui.text(place, 72, top + 21, 16, { color: INK, stroke: null, max: 50 });
 
   const gx = s.w / 2 - 66;

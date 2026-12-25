@@ -4,6 +4,7 @@
 //           screen five times quickly. Turn off: ?dev=0 or the menu's button.
 // The choice is remembered on the device (localStorage).
 import type { LevelDef } from './types';
+import { history, setFirstRun, SPECIAL_SLOTS } from './game/run';
 
 const ON = 'pukki.dev';
 const GOD = 'pukki.dev.god';
@@ -78,7 +79,7 @@ function buildMenu(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): HT
   const hard = el('button', 'dev-toggle' + (get(HARD) ? ' on' : ''), `Die Hard mode: ${get(HARD) ? 'ON' : 'off'}`);
   hard.addEventListener('click', () => { set(HARD, !get(HARD)); go({}); });
   panel.append(hard);
-  panel.append(el('div', 'dev-note', 'Die Hard mode: dogs run faster, see and hear further, wake easily, rip sooner and open doors faster. Cookies last shorter and only one piece of clothing can be found per house. The mum outruns Santa (she is in the Test house, Finland 4 and Japan 3). A bonus house ends the USA.'));
+  panel.append(el('div', 'dev-note', 'Die Hard mode: dogs run faster, see and hear further, wake easily, rip sooner and open doors faster. Cookies last shorter and only one piece of clothing can be found per house. The mum outruns Santa (she is in the Test house, Finland 4 and Japan 3). The tower is always the last house.'));
 
   const grinch = el('button', 'dev-toggle' + (get(GRINCH) ? ' on' : ''), `Grinch night: ${get(GRINCH) ? 'ON' : 'off'}`);
   grinch.addEventListener('click', () => { set(GRINCH, !get(GRINCH)); go({}); });
@@ -89,8 +90,31 @@ function buildMenu(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): HT
   intros.addEventListener('click', () => { set(NO_INTROS, !get(NO_INTROS)); go({}); });
   panel.append(intros);
 
+  // What the game remembers of this player (pukki.runs, pukki.seen) decides the special houses of a run.
+  const h = history(), isFirst = h.runs === 0;
+  const first = el('button', 'dev-toggle' + (isFirst ? ' on' : ''), `Next run is a first playthrough: ${isFirst ? 'YES' : 'no'}`);
+  first.addEventListener('click', () => { setFirstRun(!isFirst); go({}); });
+  panel.append(first);
+  panel.append(el('div', 'dev-note', `Runs begun on this device: ${h.runs}. Special houses met: ${h.seen.length ? h.seen.map((id) => id.replace('bonus-', '')).join(', ') : 'none'}. YES forgets both: house 3 is the Trap House and house 6 is London again.`));
+
+  // ?specials=: which special house is at 3, 6, 9 and 15. Such a run is not sent to the high scores.
+  const forced = q.get('specials')?.split(',') ?? [];
+  const pickRow = el('div', 'dev-row');
+  const picks = SPECIAL_SLOTS.map((n, i) => {
+    const sel = el('select', 'dev-pick');
+    sel.append(new Option(`${n}: as drawn`, ''));
+    for (const l of bonus) { const id = l.id.replace('bonus-', '').replace(/-1$/, ''); sel.append(new Option(`${n}: ${l.name}`, id, false, forced[i] === id)); }
+    pickRow.append(sel);
+    return sel;
+  });
+  panel.append(el('div', 'dev-country', 'Special houses of the run'));
+  panel.append(pickRow);
+  const force = el('button', 'dev-toggle' + (forced.some(Boolean) ? ' on' : ''), 'Play a run with these special houses');
+  force.addEventListener('click', () => { const v = picks.map((s) => s.value); go({ level: null, specials: v.some(Boolean) ? v.join(',') : null }); });
+  panel.append(force);
+
   const full = el('button', 'dev-toggle', 'Play the whole game from the title');
-  full.addEventListener('click', () => go({ level: null }));
+  full.addEventListener('click', () => go({ level: null, specials: null }));
   panel.append(full);
 
   const groups = new Map<string, LevelDef[]>();
@@ -114,7 +138,7 @@ function buildMenu(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): HT
   if (extra.length) section('Test', extra);
 
   const off = el('button', 'dev-off', 'Turn development mode off');
-  off.addEventListener('click', () => { allOff(); go({ level: null, god: null }); });
+  off.addEventListener('click', () => { allOff(); go({ level: null, god: null, specials: null }); });
   panel.append(off);
   return wrap;
 }
