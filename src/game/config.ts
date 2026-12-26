@@ -1,5 +1,5 @@
 // Every number that affects feel lives here.
-import { TILE, type BreedId, type ClothingId, type LatchSpot, type SfxId } from '../types';
+import { TILE, type BreedId, type ClothingId, type FloorKind, type LatchSpot, type SfxId } from '../types';
 
 export const STEP = 1 / 120;
 
@@ -94,11 +94,21 @@ export const MOM = {
 /** The Trap House. World units and seconds. */
 export const TRAPS = { period: 2.4, /** The can only hits this near the middle of its swing... */ low: 30, /** ...and this close to him. */ can: 26, slide: 340, crawl: 44 };
 export const NEIGHBOURS = { crashes: 3, time: 40 };
+/** The Trap House's kid: he sees Santa this many tiles off (nothing in between) and screams for `scream` seconds, once. That is one
+ *  crash; with the neighbours already up it takes `cut` seconds off their way instead, but never leaves less than `floor`. */
+export const KID = { see: 4.5, scream: 1.5, cut: 10, floor: 12 };
+/** ...and its two burglars, out cold on the floor: how thick and how long they lie (world units), and how often one groans when walked into. */
+export const BURGLAR = { r: 15, long: 104, short: 84, groan: 3.5 };
 /** Grinch night: after the last gift the tree wobbles, then falls. */
 export const GRINCH = { fallAfter: 0.5, fall: 0.9 };
 /** The pet house. Speeds in world units, distances in tiles. */
 export const PET = {
-  r: 12, midnight: 14, max: 8, follow: 205, run: 250, split: 0.6, eat: 1.4, turn: 2, dry: 3, smell: 3.2, stairs: 4,
+  r: 12, midnight: 14,
+  /** How many wake in the box, and how many the house can come to (the 3D game builds that many of each form behind the loading card). */
+  litter: 3, max: 16,
+  /** A biter with nothing to chase goes for a swim: water within this many tiles, and this long before it wants another. One comes out as two, so a house left to itself fills up. */
+  thirst: 12, swim: 4,
+  follow: 205, run: 250, split: 0.6, eat: 1.4, turn: 2, dry: 3, smell: 3.2, stairs: 4,
   see: 6.5, range: 1.6, windup: 0.4, lungeV: 520, lungeT: 0.32, bait: 2.6, snack: 2.5,
   /** Awake biters this close to the way out keep it shut (awake pets always do). */
   exit: 7,
@@ -205,6 +215,11 @@ export function barkSfx(b: BreedId): SfxId {
   const s = BREEDS[b].size;
   return s === 'small' ? 'bark_small' : s === 'large' ? 'bark_large' : 'bark_medium';
 }
+/** Santa's footstep for the floor he walks on. */
+export function stepSfx(f: FloorKind | undefined): SfxId {
+  return f === 'carpet' || f === 'tatami' || f === 'straw' ? 'footstep_soft' : f === 'snow' || f === 'garden' ? 'footstep_snow' : f === 'tile' || f === 'stone' || f === 'terrace' || f === 'earth' ? 'footstep_hard' : 'footstep';
+}
+
 export function growlSfx(b: BreedId): SfxId {
   return BREEDS[b].size === 'small' ? 'growl_small' : 'growl_large';
 }

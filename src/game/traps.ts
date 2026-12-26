@@ -1,7 +1,10 @@
-// The Trap House: toy cars, swinging paint cans, a hot door knob and a tarantula.
+// The Trap House: toy cars, swinging paint cans, a hot door knob and a tarantula. Two burglars lie where the traps
+// left them (scenery to walk round), and the kid who set it all up hides in his room and screams once when he sees Santa.
 import { TILE, type ClothingId, type TrapKind } from '../types';
 import { art } from '../art';
-import { NEIGHBOURS, SANTA, TRAPS } from './config';
+import { drawBurglar, drawKid } from '../art/traphouse';
+import { SET_PIECES } from '../levels/bonus';
+import { BURGLAR, KID, NEIGHBOURS, SANTA, TRAPS } from './config';
 import { centre, toTile, type Door, type Pt } from './house';
 import { lineWalkable } from './pathfinding';
 import { biteSanta } from './santa';
@@ -17,6 +20,11 @@ export interface Trap {
   goal: Pt | null; wait: number; step: number; facing: -1 | 1; cd: number;
 }
 
+/** Out cold on the floor: a capsule from the feet (`ax`, `ay`) to the head (`bx`, `by`) that Santa walks round. */
+export interface Burglar { storey: number; x: number; y: number; dir: number; tall: boolean; prop: 'paint' | 'iron'; ax: number; ay: number; bx: number; by: number }
+/** The kid: crouched at the foot of his bed until he sees Santa, then up with both hands on his cheeks. */
+export interface Kid { storey: number; x: number; y: number; dir: number; state: 'hide' | 'scream' | 'shock'; t: number }
+
 /** Where the paint can is in its swing, -1..1. */
 export const swing = (w: World, p: Trap) => Math.sin((w.time / TRAPS.period) * Math.PI * 2 + p.tx);
 /** ...and how far that is to the side of its tile (the picture's own geometry). */
@@ -30,12 +38,28 @@ export class Traps extends Rules {
   alarm = -1;
   /** What has caught him, for the tests and the hints. */
   hits: Partial<Record<TrapKind, number>> = {};
+  readonly burglars: Burglar[];
+  readonly kid: Kid | null;
+  /** The kid has seen him: once a house. */
+  screamed = false;
 
   constructor(w: World) {
     super(w);
     this.list = (w.level.traps ?? []).filter((t) => t.kind !== 'lightswitch').map((t) => ({
       kind: t.kind, storey: t.at.storey, tx: t.at.tx, ty: t.at.ty, x: centre(t.at.tx), y: centre(t.at.ty), t: -1, goal: null, wait: rand(0, 1), step: 0, facing: 1, cd: 0,
     }));
+    // The people are the Trap House's own (SET_PIECES): a house that only borrows the traps has none.
+    const P = w.level.id === 'bonus-traps' ? SET_PIECES.traps : null;
+    this.burglars = (P?.burglars ?? []).map((b) => {
+      const x = b.x * TILE, y = b.y * TILE, h = (b.tall ? BURGLAR.long : BURGLAR.short) / 2 - BURGLAR.r, cx = Math.cos(b.dir) * h, cy = Math.sin(b.dir) * h;
+      return { storey: b.storey, x, y, dir: b.dir, tall: b.tall, prop: b.prop as Burglar['prop'], ax: x - cx, ay: y - cy, bx: x + cx, by: y + cy };
+    });
+    this.kid = P ? { storey: P.kid.storey, x: centre(P.kid.tx), y: centre(P.kid.ty), dir: Math.PI * 0.75, state: 'hide', t: 0 } : null;
+  }
+  /** How far a point is from where a burglar lies, and which way is out. */
+  private off(b: Burglar, x: number, y: number) {
+    const ex = b.bx - b.ax, ey = b.by - b.ay, k = Math.max(0, Math.min(1, ((x - b.ax) * ex + (y - b.ay) * ey) / (ex * ex + ey * ey || 1))), dx = x - (b.ax + ex * k), dy = y - (b.ay + ey * k);
+    return { d: Math.hypot(dx, dy), dx, dy };
   }
   get here() { return this.list.filter((t) => t.storey === this.w.storey); }
   hot(o: Door): Trap | null { return this.here.find((t) => t.kind === 'hotknob' && t.tx === o.tx && t.ty === o.ty) ?? null; }
@@ -58,6 +82,21 @@ export class Traps extends Rules {
         w.sfx('trap_spider', s.x, s.y); w.noise = 1.3; w.fx.word('Eek!', s.x, s.y - 110, '#ffd9d0', 28);
         this.knock(dx, dy, 230, 0.28);
       }
+    }
+    // The burglars are furniture that groans: he is moved out of them, never through.
+    for (const b of this.burglars) if (b.storey === w.storey && s.airT < 0 && !s.on) {
+      const o = this.off(b, s.x, s.y), keep = BURGLAR.r + SANTA.r * 0.7;
+      if (o.d >= keep) continue;
+      const n = o.d || 1; s.x += ((o.dx || 0) / n) * (keep - o.d); s.y += ((o.d ? o.dy : 1) / n) * (keep - o.d);
+      w.house.collide(s, SANTA.r);
+      if (w.phase === 'play' && w.sfx('burglar_groan', b.x, b.y, 0.8, BURGLAR.groan)) w.fx.word('Ooogh...', b.bx, b.by - 46, '#d9e6ff', 22);
+    }
+    const k = this.kid;
+    if (k && k.storey === w.storey) {
+      k.t += dt;
+      if (k.state === 'hide' && w.phase === 'play' && !w.trip && this.near(k.x, k.y, KID.see)) this.scream(k);
+      else if (k.state === 'scream' && k.t > KID.scream) { k.state = 'shock'; k.t = 0; }
+      if (k.state !== 'hide') k.dir = Math.atan2(s.y - k.y, s.x - k.x);
     }
     if (this.alarm > 0 && w.phase === 'play') {
       this.alarm = Math.max(0, this.alarm - dt);
@@ -113,11 +152,29 @@ export class Traps extends Rules {
     const w = this.w, s = w.santa;
     w.sfx('trap_crash', s.x, s.y); w.fx.shake = Math.max(w.fx.shake, 0.7); w.noise = 1.4;
     if (this.alarm >= 0 || w.phase !== 'play') return;
-    this.crashes++;
-    if (this.crashes < NEIGHBOURS.crashes) return;
-    this.alarm = NEIGHBOURS.time;
-    w.say('The neighbours are awake!\nGet out in 40 seconds!');
+    this.loud();
   }
+  /** One more loud noise: the third brings the neighbours. True when it did. */
+  private loud(): boolean {
+    const w = this.w, s = w.santa;
+    this.crashes++;
+    if (this.crashes < NEIGHBOURS.crashes) return false;
+    this.alarm = NEIGHBOURS.time;
+    w.say('The neighbours are awake!\nGet out in 40 seconds!'); w.later(0.9, () => w.sfx('neighbours_wake', s.x, s.y));
+    return true;
+  }
+  /** The kid has seen him. As loud as a crash, and it counts as one; neighbours who are up already hurry. */
+  private scream(k: Kid) {
+    const w = this.w, s = w.santa;
+    k.state = 'scream'; k.t = 0; k.dir = Math.atan2(s.y - k.y, s.x - k.x); this.screamed = true;
+    w.sfx('kid_scream', k.x, k.y); w.noise = 1.6; w.fx.shake = Math.max(w.fx.shake, 0.5);
+    w.fx.word('AAAAH!', k.x, k.y - 96, '#ffe082', 36);
+    if (this.alarm >= 0) {
+      if (this.alarm > KID.floor) { this.alarm = Math.max(KID.floor, this.alarm - KID.cut); w.say(`The kid screamed!\nThe neighbours run: ${Math.ceil(this.alarm)} seconds!`); }
+    } else if (!this.loud()) w.say('A kid at home! That scream\ncounts as a crash.');
+  }
+  /** For the test bot: the tiles they lie on. */
+  cost(tx: number, ty: number) { return this.burglars.some((b) => b.storey === this.w.storey && this.off(b, centre(tx), centre(ty)).d < BURGLAR.r + TILE * 0.45) ? 40 : 0; }
 
   private crawl(p: Trap, dt: number) {
     const H = this.w.house;
@@ -163,7 +220,7 @@ export class Traps extends Rules {
     return a >= 0 ? { big: `${Math.ceil(a)} s`, small: 'Neighbours', hot: a < 15 || Math.sin(this.w.time * 6) > 0, clock: null }
       : { big: `${this.crashes} / ${NEIGHBOURS.crashes}`, small: 'Crashes', hot: this.crashes > 0, clock: null };
   }
-  snapshot() { return { traps: { crashes: this.crashes, alarm: +this.alarm.toFixed(1), hits: this.hits } }; }
+  snapshot() { return { traps: { crashes: this.crashes, alarm: +this.alarm.toFixed(1), hits: this.hits, screamed: this.screamed, kid: this.kid?.state ?? null } }; }
 
   drawSprites({ ctx, w, seen, add }: Brush) {
     for (const p of this.here) if (seen(p)) {
@@ -173,8 +230,14 @@ export class Traps extends Rules {
       if (p.kind === 'hotknob') add(p.y + TILE / 2, at(0.55 + 0.3 * Math.sin(w.time * 3), false, w.house.doorAt(p.tx, p.ty)?.axis === 'v' ? -20 : 0));
       if (p.kind === 'tarantula') add(p.y, at(p.step, p.facing < 0));
     }
+    for (const b of this.burglars) if (b.storey === w.storey && seen(b)) add(b.y + 6, () => { ctx.save(); ctx.translate(b.x, b.y); drawBurglar(ctx, b.tall, Math.cos(b.dir) < 0, b.prop, w.time); ctx.restore(); });
+    const k = this.kid;
+    if (k && k.storey === w.storey && seen(k)) add(k.y + 4, () => { ctx.save(); ctx.translate(k.x, k.y); drawKid(ctx, k.state, k.t, w.time, Math.cos(k.dir) < 0); ctx.restore(); });
   }
   drawNight({ spot }: NightBrush) {
     for (const p of this.here) { const can = p.kind === 'paintcan'; spot(p.x, p.y - (can ? 45 : 0), can ? 110 : 70, 0.55); }
+    for (const b of this.burglars) if (b.storey === this.w.storey) spot(b.x, b.y - 10, 95, 0.5);
+    const k = this.kid;
+    if (k && k.storey === this.w.storey && k.state !== 'hide') spot(k.x, k.y - 30, 85, 0.6);
   }
 }

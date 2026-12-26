@@ -95,7 +95,7 @@ function buildMenu(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): HT
   const first = el('button', 'dev-toggle' + (isFirst ? ' on' : ''), `Next run is a first playthrough: ${isFirst ? 'YES' : 'no'}`);
   first.addEventListener('click', () => { setFirstRun(!isFirst); go({}); });
   panel.append(first);
-  panel.append(el('div', 'dev-note', `Runs begun on this device: ${h.runs}. Special houses met: ${h.seen.length ? h.seen.map((id) => id.replace('bonus-', '')).join(', ') : 'none'}. YES forgets both: house 3 is the Trap House and house 6 is London again.`));
+  panel.append(el('div', 'dev-note', `Runs begun on this device: ${h.runs}. Special houses met: ${h.seen.length ? h.seen.map((id) => id.replace('bonus-', '')).join(', ') : 'none'}. YES forgets both: house 1 is the small brick ranch again and no special house counts as met.`));
 
   // ?specials=: which special house is at 3, 6, 9 and 15. Such a run is not sent to the high scores.
   const forced = q.get('specials')?.split(',') ?? [];

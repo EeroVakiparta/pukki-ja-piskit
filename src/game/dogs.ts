@@ -275,7 +275,7 @@ function chase(w: World, d: Dog, dt: number, dist: number) {
   if (d.barkT <= 0) { d.barkT = rand(1.4, 3); w.sfx(barkSfx(br), d.x, d.y, 0.8, 0.25); }
 
   if (w.hidden) { toFoot(w, d, w.trip!.from); return; }
-  if (d.lostT > d.b.lose) { d.set('search'); return; }
+  if (d.lostT > d.b.lose) { d.set('search'); w.sfx('dog_huff', d.x, d.y, 0.6, 1); return; }
   if (br === 'akita' && Math.hypot(d.lastSeen.x - d.home.x, d.lastSeen.y - d.home.y) > AKITA_LEASH) { d.calm = 1.2; giveUp(d); return; }
   if (br === 'labrador') {
     const i = w.pickups.findIndex((p) => p.kind === 'cookie' && !p.taken && Math.hypot(p.x - d.x, p.y - d.y) < LABRADOR_COOKIE && w.house.lineOfSight(d.x, d.y, p.x, p.y));
@@ -562,7 +562,7 @@ export function tumbleDog(w: World, d: Dog, ang: number) {
 function fetch(w: World, d: Dog, dt: number) {
   const p = w.pickups[d.cookie];
   if (!p || p.taken) { d.set('chase'); return; }
-  if (move(w, d, p.x, p.y, d.b.run, dt) || Math.hypot(p.x - d.x, p.y - d.y) < 26) { p.taken = true; d.set('eat'); w.sfx('santa_munch', d.x, d.y, 0.5); }
+  if (move(w, d, p.x, p.y, d.b.run, dt) || Math.hypot(p.x - d.x, p.y - d.y) < 26) { p.taken = true; d.set('eat'); w.sfx('dog_munch', d.x, d.y, 0.7); }
   else if (d.t > 5) d.set('chase');
 }
 

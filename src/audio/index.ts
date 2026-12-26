@@ -38,7 +38,7 @@ interface Rule { group: Group; voices: number; gapMs: number }
 const DOG_IDS: readonly SfxId[] = [
   'bark_small', 'bark_medium', 'bark_large', 'growl_small', 'growl_large',
   'yap_yorkie', 'whine', 'snore', 'dog_tumble', 'pant', 'howl',
-  'husky_whine', 'husky_howl', 'puppy_yip', 'ghost_woo',
+  'husky_whine', 'husky_howl', 'puppy_yip', 'ghost_woo', 'dog_munch', 'dog_huff',
 ];
 const MAX_DOG_VOICES = 6;
 /** Grunts never cut off a spoken line; spoken lines cut off anything Santa was saying. */
@@ -59,6 +59,16 @@ const RULES: Partial<Record<SfxId, Partial<Rule>>> = {
   bite: { voices: 2, gapMs: 80 },
   rip: { voices: 2, gapMs: 80 },
   footstep: { voices: 2, gapMs: 90 },
+  footstep_snow: { voices: 2, gapMs: 90 },
+  footstep_soft: { voices: 2, gapMs: 90 },
+  footstep_hard: { voices: 2, gapMs: 90 },
+  perch_land: { voices: 1, gapMs: 150 },
+  dog_munch: { voices: 2, gapMs: 400 },
+  dog_huff: { voices: 1, gapMs: 1500 },
+  ladder_climb: { voices: 1, gapMs: 350 },
+  roof_wind: { voices: 1, gapMs: 3000 },
+  reindeer_snort: { voices: 1, gapMs: 1500 },
+  neighbours_wake: { voices: 1, gapMs: 2000 },
   door_open: { voices: 2, gapMs: 120 },
   door_close: { voices: 2, gapMs: 120 },
   door_slide: { voices: 2, gapMs: 120 },

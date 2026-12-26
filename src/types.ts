@@ -402,7 +402,7 @@ export type SfxId =
   // The mum (easter egg). Spoken in the country's language.
   /** Santa, impressed, the first time he sees a dog open a door. */
   | 'santa_clever'
-  | 'trap_slide' | 'trap_crash' | 'trap_paint' | 'trap_hot' | 'trap_spider'
+  | 'trap_slide' | 'trap_crash' | 'trap_paint' | 'trap_hot' | 'trap_spider' | 'kid_scream' | 'burglar_groan'
   | 'light_switch' | 'clock_midnight'
   | 'pet_coo' | 'pet_split' | 'pet_turn' | 'biter_cackle' | 'biter_hiss'
   | 'herder_spot' | 'herder_grab' | 'herder_lost'
@@ -419,7 +419,11 @@ export type SfxId =
   /** The space station: push-off, grabbing hold, a hatch, radio beeps, a bark through a helmet. */
   | 'orbit_push' | 'orbit_grab' | 'orbit_hatch' | 'orbit_radio' | 'orbit_bark'
   | 'mom_spot' | 'mom_grab' | 'mom_lost' | 'mom_hum'
-  | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle';
+  | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle'
+  // Sound pass 26.12.2026: the list, the roof, floors, furniture, ways in, small dog sounds.
+  | 'list_unroll' | 'sleigh_land' | 'reindeer_snort' | 'snow_walk' | 'roof_wind' | 'stamp' | 'sleigh_takeoff'
+  | 'footstep_snow' | 'footstep_soft' | 'footstep_hard' | 'perch_land' | 'gifts_done'
+  | 'ladder_climb' | 'rope_slide' | 'hatch_open' | 'dog_munch' | 'dog_huff' | 'grinch_start' | 'neighbours_wake';
 
 export type MusicId = 'menu' | CountryId | 'rooftop' | 'win'
   // Bonus houses: own tracks in the mood of their film genre (never the films' themes).

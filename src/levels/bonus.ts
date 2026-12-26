@@ -33,6 +33,15 @@ export const NEXT_ROUTE: StoreyPos = { storey: -1, tx: 0, ty: 0 };
 
 /** Fixed spots of the film sets that LevelDef has no field for. All are tiles of BONUS_LEVELS houses. */
 export const SET_PIECES = {
+  /** The Trap House's people. Two burglars the traps have dealt with, out cold: `x`, `y` = the middle of the body in tiles, `dir` = where
+   *  the head points (radians, 0 = east), `tall` = the long one, `prop` = what hit him. And the kid, hiding at the foot of his bed. */
+  traps: {
+    burglars: [
+      { storey: 0, x: 6, y: 5.05, dir: Math.PI, tall: true, prop: 'paint' }, // family room, along the south wall (tiles 5,5 and 6,5): seen from the fireplace
+      { storey: 0, x: 15, y: 10.45, dir: 0, tall: false, prop: 'iron' }, // dining room, the south-east corner (tiles 14,10 and 15,10): seen on the way to the tree
+    ],
+    kid: pos(1, 15, 4),
+  },
   outpost: { kennelDoor: pos(0, 22, 6), generatorSwitch: pos(0, 23, 10) },
   puppies: { basket: pos(0, 1, 8) }, // where a stolen piece lies (the dogbeds at 1,8 and 2,8)
   scissors: { iceBlock: pos(0, 8, 16) }, // the watertank; the hedges are the plants on garden tiles
@@ -108,9 +117,9 @@ export const BONUS_LEVELS: LevelDef[] = [
           { tx: 7, ty: 11, text: 'Landing' }, { tx: 13, ty: 10, text: 'Play' },
         ],
         furniture: [
-          // Every bed is drawn with a sleeper, so only the kid at home has one.
+          // Every bed is drawn with a sleeper, so only the kid at home has one; his is empty (variant 4): he is up, hiding at its foot.
           put('sofa', 2, 1), put('lamp', 7, 4), put('bookshelf', 1, 5), put('cabinet', 1, 2), put('special', 5, 1), put('laundry', 3, 5),
-          put('bed', 14, 1), put('bookshelf', 12, 1), ...toys([12, 4], [15, 5]), put('special', 9, 1, 2),
+          put('bed', 14, 1, 4), put('bookshelf', 12, 1), ...toys([12, 4], [15, 5]), put('special', 9, 1, 2),
           put('sofa', 1, 8), put('laundry', 1, 10), put('table', 14, 8), put('bookshelf', 12, 8), ...toys([15, 11], [6, 9]),
           put('toybox', 10, 8), put('cabinet', 5, 9), put('plant', 6, 12),
         ],
@@ -193,6 +202,7 @@ export const BONUS_LEVELS: LevelDef[] = [
     pet: pos(1, 7, 9),
     traps: [
       trap('puddle', 1, 10, 4), trap('puddle', 1, 7, 3), trap('puddle', 0, 8, 7), // sink | bathroom doorway | leaking bucket
+      trap('puddle', 1, 9, 12), trap('puddle', 0, 10, 5), trap('puddle', 0, 7, 10), // snow melting under the window | the washing machine | a dripping pipe
       trap('lightswitch', 1, 10, 8), trap('lightswitch', 1, 12, 5), trap('lightswitch', 1, 5, 5), trap('lightswitch', 1, 6, 3),
       trap('lightswitch', 1, 3, 4), trap('lightswitch', 1, 4, 8),
       trap('lightswitch', 0, 7, 2), trap('lightswitch', 0, 4, 1), trap('lightswitch', 0, 1, 7), trap('lightswitch', 0, 4, 8),

@@ -1,4 +1,5 @@
 // One house being played: everything that moves, and the rules that tie it together.
+import { devJump } from './devjump';
 import { PLATFORM_Z, TILE, type ClothingId, type LevelDef, type PickupKind, type SfxId } from '../types';
 import { audio, type SfxVariant } from '../audio';
 import { GRINCH, MODE, SANTA } from './config';
@@ -280,7 +281,7 @@ export class World {
     }
   }
 
-  private enter(p: Phase) { this.phase = p; this.phaseT = 0; if (p === 'play') this.quote('enter', 0.4); }
+  private enter(p: Phase) { this.phase = p; this.phaseT = 0; if (p === 'play') { this.quote('enter', 0.4); devJump(this); } }
 
   private updatePickups() {
     const s = this.santa;
@@ -314,7 +315,7 @@ export class World {
     this.later(0.28, () => { this.fx.sparkle(g.x, g.y, 14); this.sfx('gift_place', g.x, g.y); });
     this.fx.word('+1', s.x, s.y - 96, '#fff3c4', 38);
     if (this.giftsLeft <= 0) {
-      s.cheerT = 0.9;
+      s.cheerT = 0.9; this.sfx('gifts_done', s.x, s.y);
       this.later(0.45, () => this.sfx(Math.random() < 0.5 ? 'santa_hoho' : 'santa_cheer', s.x, s.y));
       this.say(`All done! ${this.back}`);
     }

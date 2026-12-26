@@ -26,7 +26,7 @@ interface Special {
   lights?: LightPlan;
 }
 export const SPECIAL: Partial<Record<SpecialHouse, Special>> = {
-  traps: { card: ['No dogs. A kid with ideas instead!', 'Tiptoe past toys, time the paint cans.', 'Three crashes wake the neighbours.'], warn: 1, make: (w) => new Traps(w) },
+  traps: { card: ['No dogs. A kid at home, with ideas!', 'Tiptoe past toys, time the paint cans.', 'Three crashes wake the neighbours.'], warn: 1, make: (w) => new Traps(w) },
   pet: { card: ['Bright light puts it to sleep.', 'Water makes one into two.', 'No food after midnight!'], warn: 0, make: (w) => new Pets(w), lights: { last: PET.lamp, hall: true } },
   herders: { card: ['No dogs. Three herders are waiting!', 'Keep out of their lantern light.', 'Caught? Jump to get loose.'], warn: 1, make: (w) => new Herders(w) },
   outpost: { card: ['Six huskies. One is no dog: no breath!', 'Shut that one in the kennel.', 'A real dog in there? It howls.'], warn: 2, make: (w) => new Outpost(w), lights: { last: PET.lamp, hall: false } },

@@ -1,6 +1,6 @@
 // Which houses one playthrough visits: 15, of which houses 3, 6, 9 and 15 are special ones
 // (docs/DESIGN.md, "Round: specials in the run"). The other 11 are drawn per country from its
-// pool of five: the first is always one of the two short ones, and the order is easy to hard.
+// pool of five, any of them in any order; only a new player's very first house is fixed (usa-1).
 import { CLOTHING, COUNTRY_ORDER, type ClothingId, type CountryId, type LevelDef } from '../types';
 import { LEVELS } from '../levels';
 import { DEMO } from '../levels/demo';
@@ -20,8 +20,10 @@ const pool = LEVELS.filter((l) => !l.bonus);
 const BONUS: LevelDef[] = DIEHARD_LEVELS;
 /** Everything outside the country pools: the special houses of a run, and the dev menu's list. */
 export const EXTRA: LevelDef[] = [...DIEHARD_LEVELS, ...BONUS_LEVELS, NIGHTINGALE, ...CASTLE_LEVELS];
-/** House 3 is one of the gentler ones; the first special a new player meets is always the Trap House, the second London. */
-const EASY = ['bonus-traps', 'bonus-puppies', 'bonus-pet', 'bonus-cat'], FIRST = ['bonus-traps', 'bonus-puppies'];
+/** A new player's house 1: the smallest one, one gift and one dog. Every other normal house is drawn. */
+const GENTLE = 'usa-1';
+/** Whoever has met no special house yet is new, however many runs he began. */
+const isNew = (h: History) => h.runs === 0 || !h.seen.length;
 /** How often the tower is the finale, for a player who has finished or started a run before. */
 const TOWER_CHANCE = 0.25;
 
@@ -57,7 +59,7 @@ export interface RunOptions { diehard?: boolean; history?: History; /** ?special
 
 /** The four special houses of a run, in order. The same seed and the same history give the same four. */
 function drawSpecials(rnd: () => number, o: Required<RunOptions>): LevelDef[] {
-  const h = o.history, out: LevelDef[] = [], film = [...BONUS_LEVELS] /* the new houses (NIGHTINGALE, CASTLE_LEVELS) stay in the dev menu until they have been played through */, by = (id: string) => EXTRA.find((l) => l.id === id)!;
+  const h = o.history, out: LevelDef[] = [], film = [...BONUS_LEVELS] /* the new houses (NIGHTINGALE, CASTLE_LEVELS) stay in the dev menu until they have been played through */;
   /** Never twice in a run; the ones he has not met come first. */
   const pick = (from: LevelDef[]) => {
     const free = from.filter((l) => !out.includes(l)), fresh = free.filter((l) => !h.seen.includes(l.id)), list = fresh.length ? fresh : free;
@@ -66,13 +68,12 @@ function drawSpecials(rnd: () => number, o: Required<RunOptions>): LevelDef[] {
   SPECIAL_SLOTS.forEach((_, i) => {
     const want = o.forced?.[i] ? specialById(o.forced[i]) : null, last = i === SPECIAL_SLOTS.length - 1;
     // The dice roll every time, so that forcing one house leaves the others as they were.
-    const tower = rnd() < TOWER_CHANCE, easy = pick(film.filter((l) => EASY.includes(l.id))), any = pick(film);
+    const tower = rnd() < TOWER_CHANCE, any = pick(film);
     let L: LevelDef;
     if (want && !out.includes(want)) L = want;
     else if (last && (o.diehard || (tower && h.runs > 0)) && !out.includes(BONUS[0])) L = BONUS[0];
-    // A new player: the Trap House first, then London. (Whoever has met no special yet is new, however many runs he began.)
-    else if (i < FIRST.length && (h.runs === 0 || !h.seen.length) && !out.includes(by(FIRST[i]))) L = by(FIRST[i]);
-    else L = i === 0 ? easy : any;
+    // Every place is open to every special house, for a new player too.
+    else L = any;
     out.push(L);
   });
   return out;
@@ -82,10 +83,13 @@ function drawSpecials(rnd: () => number, o: Required<RunOptions>): LevelDef[] {
 export function drawRun(seed: number, opts: RunOptions = {}): LevelDef[] {
   const rnd = random(seed), o = { diehard: opts.diehard ?? MODE.diehard, history: opts.history ?? history(), forced: opts.forced ?? null };
   const normal = COUNTRY_ORDER.map((c) => {
-    const all = pool.filter((l) => l.country === c).sort((a, b) => a.house - b.house);
-    const picked = [all.splice(Math.floor(rnd() * 2), 1)[0]];
+    const all = pool.filter((l) => l.country === c).sort((a, b) => a.house - b.house), picked: LevelDef[] = [];
+    // The dice roll for a new player's first house too, so that the same seed gives him the same later houses.
+    const first = Math.floor(rnd() * all.length), gentle = all.findIndex((l) => l.id === GENTLE);
+    picked.push(all.splice(gentle >= 0 && isNew(o.history) ? gentle : first, 1)[0]);
+    // Drawn one by one and kept in that order: which houses and in what order are both up to the seed.
     while (picked.length < HOUSES_PER_VISIT[c]) picked.push(all.splice(Math.floor(rnd() * all.length), 1)[0]);
-    return picked.sort((a, b) => a.house - b.house);
+    return picked;
   });
   const specials = drawSpecials(rnd, o);
   return drawMums(COUNTRY_ORDER.flatMap((c, i) => [...normal[i], ...(SPECIAL_AFTER.includes(c) ? [specials[SPECIAL_AFTER.indexOf(c)]] : [])]), seed);

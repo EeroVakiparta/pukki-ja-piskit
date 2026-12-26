@@ -375,13 +375,16 @@ function bed(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, variant:
   }
   // pillow
   wob(g, W / 2 - 34, y0 - H + 5, 68, 30, 9, 4, 1.4); fs(g, '#fffdf6', 2.2);
-  // sleeping child
+  // sleeping child (variant 4: nobody in it, the Trap House kid is up)
+  const empty = variant === 4;
   const hair = ['#6a3f26', '#2a1c18', '#e0b45a', '#8a2f1c'][variant % 4];
   const hx = W / 2 + (variant % 2 ? 6 : -6), hy = y0 - H + 22;
+  if (!empty) {
   ell(g, hx, hy, 12, 11); fs(g, '#f7c9a4', 2.2);
   smooth(g, [hx - 12, hy, hx - 11, hy - 11, hx, hy - 14, hx + 11, hy - 11, hx + 12, hy, hx + 5, hy - 6, hx - 4, hy - 5]); fs(g, hair, 2);
   line(g, [hx - 6.5, hy + 2, hx - 4, hy + 3.5, hx - 1.5, hy + 2], OUT, 1.4); line(g, [hx + 1.5, hy + 2, hx + 4, hy + 3.5, hx + 6.5, hy + 2], OUT, 1.4);
   dot(g, hx - 7, hy + 6, 2.2, 'rgba(240,140,120,0.6)'); dot(g, hx + 7, hy + 6, 2.2, 'rgba(240,140,120,0.6)');
+  }
   // blanket
   const q = c === 'usa' ? ['#c23a32', '#2f6b4f', '#f1dfb5'] : c === 'finland' ? ['#35608f', '#f3ead8', '#7fa6c9'] : c === 'switzerland' ? ['#c23a32', '#fbf3e3', '#c23a32'] : c === 'japan' ? ['#d9503f', '#f1e8d2', '#3b4f8a'] : ['#2f8a7a', '#f6d04d', '#c8473d'];
   const by = y0 - H + 32;
@@ -390,7 +393,7 @@ function bed(g: Ctx, c: CountryId, P: CountryPal, W: number, D: number, variant:
   let k = 0;
   for (let y = by + 14; y < y1; y += 24) for (let x = x0; x < x1; x += 24) { g.fillStyle = q[(k++ + Math.floor(y / 24)) % 3]; g.fillRect(x + 1.5, y + 1.5, 21, 21); }
   // body bump highlight
-  g.globalAlpha = 0.16; ell(g, hx, by + 60, 22, 52); g.fillStyle = '#ffffff'; g.fill(); g.globalAlpha = 1;
+  g.globalAlpha = empty ? 0 : 0.16; ell(g, hx, by + 60, 22, 52); g.fillStyle = '#ffffff'; g.fill(); g.globalAlpha = 1;
   g.restore();
   wob(g, x0 - 1, by, x1 - x0 + 2, 13, 5, 9, 1); fs(g, '#fffdf6', 2.2);
   if (!futon) { // foot board
@@ -777,7 +780,7 @@ const PAINT: Partial<Record<FurnitureDef['kind'], Painter>> = {
   stove, scooter, altar, laundry, hay, cow, bench,
 };
 /** Which kinds have looks that depend on `variant` (others ignore it). */
-const VARIANTS: Partial<Record<FurnitureDef['kind'], number>> = { bed: 4, scooter: 4, special: 3, fireplace: 7, table: 2, plant: 5, watertank: 3 };
+const VARIANTS: Partial<Record<FurnitureDef['kind'], number>> = { bed: 5, scooter: 4, special: 3, fireplace: 7, table: 2, plant: 5, watertank: 3 };
 
 export function drawFurniture(ctx: Ctx, f: FurnitureDef, country: CountryId, t: number): void {
   if (f.kind === 'rug') return; // rugs are baked into the floor

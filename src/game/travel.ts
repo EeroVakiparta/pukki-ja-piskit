@@ -41,7 +41,7 @@ export function checkStairs(w: World, c: Controls) {
   w.trip = { kind: l.kind, t: 0, from, to, swapped: false, phase: 'close', x: s.x, y: s.y, hits: 0, hum: 0 };
   w.rules?.leaves(to);
   w.stairDir = mag > 0.12 ? { x: c.x / mag, y: c.y / mag } : { x: s.lx, y: s.ly };
-  w.sfx('stairs_steps', s.x, s.y, s.sneaking ? 0.4 : 0.9);
+  w.sfx(l.kind === 'ladder' ? 'ladder_climb' : 'stairs_steps', s.x, s.y, s.sneaking ? 0.4 : 0.9);
 }
 
 /** Stops of the lift Santa stands in, lowest storey first. */

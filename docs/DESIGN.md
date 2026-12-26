@@ -227,13 +227,24 @@ time the gap. Hot knob glows faintly red: go round another way. Tarantula: jump 
 A slide or a hit makes a loud crash; three crashes "wake the neighbours": a timer of
 40 s starts to finish the house. Clothes are lost to paint cans and the hot knob only.
 4 gifts.
+Since 26.12.2026 the house has people (`SET_PIECES.traps` in `levels/bonus.ts`, drawn by
+`art/traphouse.ts`): two burglars the traps have already dealt with lie out cold on the ground
+floor, a long thin one by the family room's south wall with a tin of paint, a short round one in
+the dining room's south-east corner with an iron. They are scenery: Santa is moved round them and
+they groan. The kid hides at the foot of his bed upstairs; the first time he sees Santa (4.5 tiles,
+nothing in between: the doorway of his room) he screams, both hands on his cheeks. Once a house.
+The scream counts as one crash; if the neighbours are already up it takes 10 s off their clock
+instead, never leaving less than 12 s (`KID` in `config.ts`). His room is optional (the trousers).
 
 ### "A Pet for Christmas" (`special: 'pet'`, id `bonus-pet`) — no dogs
 A small-town American house. Rooftop card shows the three rules: no bright light, no
 water, no food after midnight. The pet (cute, furry, big ears, our own design) wakes in
 its box, adores Santa and follows him (cannot open doors, cannot climb platforms, waits
 at stairs then finds its way after 4 s). Crossing a `puddle` trap or the bathroom's wet
-floor splits it in two (max 8). A clock shows the time; at `midnight` it chimes; after
+floor splits it in two (max 16; 8 until 26.12.2026). Since then a litter of three wakes in the box
+(one before), the house has six puddles (three before), and a biter with nobody to chase runs to
+the nearest water in the dark and comes out as two (`PET.thirst`, `PET.swim`): a house left to
+itself fills up, and light on the water stops it. A clock shows the time; at `midnight` it chimes; after
 that any pet reaching a cookie pickup or the buffet eats and turns into a biter 2 s
 later: fast, small, latches like a yorkie (jump to shake off, rips a piece after 3 s),
 cackles. Biters cannot enter a lit room and flee from light; rooms start dark except the
@@ -349,8 +360,9 @@ the dev menu", "a bonus house ends the USA in Die Hard mode").
 **Why.** Somebody who plays only a little should meet a house with a twist early, and then often.
 
 **Run layout.** A run is still 15 houses. Houses **3, 6, 9 and 15** are special houses (the
-film-wink houses and the tower); the other 11 are normal houses, drawn per country as before
-(first one of the two short ones, easy to hard):
+film-wink houses and the tower); the other 11 are normal houses, drawn per country: any of its
+five, in any order (round "more random runs", 26.12.2026). Only a new player's house 1 is fixed:
+`usa-1`, the smallest house, one gift and one dog:
 
 | House | 1 2 | 3 | 4 5 | 6 | 7 8 | 9 | 10 11 12 | 13 14 | 15 |
 |---|---|---|---|---|---|---|---|---|---|
@@ -361,10 +373,9 @@ Finland, Switzerland and Vietnam (`HOUSES_PER_VISIT`, `SPECIAL_AFTER` in `src/ga
 
 **Which special.** Drawn from the run seed and from what this device remembers
 (`localStorage`: `pukki.runs` = runs begun, `pukki.seen` = ids of special houses dropped into).
-- A new player (no run begun, or no special house met yet): house 3 is the Trap House
-  (`bonus-traps`), house 6 is London (`bonus-puppies`).
-- Otherwise house 3 is one of the gentler four: traps, puppies, pet, cat. Houses 6, 9 and 15 are
-  drawn from all the special houses not yet in this run.
+- Houses 3, 6, 9 and 15 are each drawn from all the special houses not yet in this run, for a
+  new player too (until 26.12.2026 a new player always got the Trap House at 3 and London at 6,
+  and house 3 was one of the gentler four).
 - Never the same one twice in a run. The ones he has not met yet are drawn first.
 - The tower (`diehard-1`) is the longest: only ever house 15, with a chance of one in four, and
   never on a first playthrough. In Die Hard mode it is always house 15 (the run stays 15 long).

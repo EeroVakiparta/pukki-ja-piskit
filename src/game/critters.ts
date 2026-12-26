@@ -28,7 +28,7 @@ export class Critter extends Walker {
   crumb = 0;
   /** Seconds since Santa left its storey. */
   alone = 0;
-  food: Food | null = null; goal: Pt | null = null; aim = 0; hang = 0; piece: ClothingId | null = null; lostT = 9; last: Pt = { x: 0, y: 0 }; wait = 0; stuck = 0;
+  food: Food | null = null; goal: Pt | null = null; /** A biter on its way to water. */ swim: Pt | null = null; aim = 0; hang = 0; piece: ClothingId | null = null; lostT = 9; last: Pt = { x: 0, y: 0 }; wait = 0; stuck = 0;
   constructor(public storey: number, x: number, y: number) { super(PET.r); this.x = x; this.y = y; this.opens = false; }
   set(s: CritterState) { if (this.state !== s) { this.state = s; this.t = 0; this.path = []; } }
   get awake() { return this.state !== 'asleep' && this.state !== 'box'; }
@@ -64,7 +64,13 @@ export class Pets extends Rules {
     super(w);
     this.lights = w.lights!;
     const p = w.level.pet;
-    this.list = p ? [new Critter(p.storey, centre(p.tx), centre(p.ty))] : [];
+    this.list = [];
+    if (p) {
+      // A litter: the box and the free tiles of its room closest to it.
+      const H = w.floors[p.storey].house, room = H.roomAt(centre(p.tx), centre(p.ty)), d = ([x, y]: [number, number]) => Math.hypot(x - p.tx, y - p.ty);
+      const near = H.reachable.filter(([x, y]) => (x !== p.tx || y !== p.ty) && H.isFree(x, y) && H.roomAt(centre(x), centre(y)) === room).sort((a, b) => d(a) - d(b));
+      for (const [x, y] of [[p.tx, p.ty] as [number, number], ...near].slice(0, PET.litter)) this.list.push(new Critter(p.storey, centre(x), centre(y)));
+    }
     for (const c of this.list) c.set('box');
     this.puddles = (w.level.traps ?? []).filter((t) => t.kind === 'puddle').map((t) => ({ storey: t.at.storey, x: centre(t.at.tx), y: centre(t.at.ty) }));
     this.clock = w.level.midnight ?? PET.midnight;
@@ -72,6 +78,8 @@ export class Pets extends Rules {
   get here() { return this.list.filter((c) => c.storey === this.w.storey); }
   get latched() { return this.list.filter((c) => c.state === 'latched'); }
   get late() { return this.clock <= 0; }
+  /** Is there room for one more? The ones about to come out of the water count already. */
+  private get room() { return this.list.length + this.list.filter((c) => c.state === 'split').length < PET.max; }
   get bodies() { return this.here.filter((c) => c.state !== 'latched'); }
   /** The music follows the biters, hunting or not. */
   get threats() { return this.here.filter((c) => c.form === 'biter').length; }
@@ -125,7 +133,7 @@ export class Pets extends Rules {
         if (w.phase === 'play' && w.time > 1.4 && dist < 9 * TILE) { c.set('follow'); c.crumb = this.base; w.sfx('pet_coo', c.x, c.y); w.fx.word('!', c.x, c.y - 50, '#ffe082', 30); }
         return;
       case 'split': c.brake(dt); if (c.t >= PET.split) this.born(c); return;
-      case 'eat': c.brake(dt); if (c.t >= PET.eat) c.set('turn'); return;
+      case 'eat': c.brake(dt); if (c.t >= PET.eat) { c.set('turn'); w.sfx('pet_turn', c.x, c.y); } return;
       case 'turn':
         c.brake(dt);
         if (c.t < PET.turn) return;
@@ -139,7 +147,7 @@ export class Pets extends Rules {
         return;
     }
     if (lit) { c.set('asleep'); c.food = null; return; }
-    if (c.dry <= 0 && this.list.length < PET.max && this.wet(c)) {
+    if (c.dry <= 0 && this.room && this.wet(c)) {
       c.set('split'); c.vx = c.vy = 0; this.good = false; this.splits++;
       w.sfx('pet_split', c.x, c.y);
       return;
@@ -156,7 +164,7 @@ export class Pets extends Rules {
     if (w.away) { this.upAndDown(c, dt); return; }
     if (c.voice <= 0) { c.voice = rand(4, 9); w.sfx('pet_coo', c.x, c.y, 0.6, 1.5); }
     // Along his own footsteps, so the player decides which way they go.
-    const rank = this.list.indexOf(c), keep = 46 + rank * 22;
+    const rank = Math.min(7, this.list.indexOf(c)), keep = 46 + rank * 22;
     if (dist < keep) { c.brake(dt); c.stuck = 0; c.crumb = this.base + this.trail.length; c.dir = turnTo(c.dir, Math.atan2(s.y - c.y, s.x - c.x), 6 * dt); c.facing = s.x > c.x ? 1 : -1; return; }
     const v = dist > 4 * TILE ? PET.run : PET.follow;
     c.crumb = Math.max(c.crumb, this.base);
@@ -189,11 +197,22 @@ export class Pets extends Rules {
     const H = this.w.house, tx = toTile(c.x), ty = toTile(c.y);
     return H.plan.grid[ty]?.[tx] === '_' && H.colliders.some((k) => k.f.kind === 'special' && k.f.variant === 2 && H.roomAt(centre(k.f.tx), centre(k.f.ty)) === H.roomAt(c.x, c.y));
   }
-  /** The drawing shows both hopping apart; then there really are two. */
+  /** The drawing shows both hopping apart; then there really are two. A biter comes out as two biters. */
   private born(c: Critter) {
-    const side = this.w.house.circleFree(c.x + 30, c.y, PET.r) ? 1 : -1, n = new Critter(c.storey, c.x + side * 26, c.y);
-    c.set('follow'); c.dry = n.dry = PET.dry; n.crumb = c.crumb; n.facing = c.facing;
+    const side = this.w.house.circleFree(c.x + 30, c.y, PET.r) ? 1 : -1, n = new Critter(c.storey, c.x + side * 26, c.y), wild = c.form === 'biter';
+    c.set(wild ? 'prowl' : 'follow'); n.form = c.form; if (wild) { n.set('prowl'); n.cd = c.cd = 0.6; c.goal = c.swim = null; }
+    c.dry = n.dry = wild ? PET.swim : PET.dry; n.crumb = c.crumb; n.facing = c.facing;
     this.list.push(n);
+  }
+  /** The closest water in the dark that a biter can walk to. */
+  private pool(c: Critter): Pt | null {
+    let best: Pt | null = null, bd = PET.thirst * TILE;
+    for (const p of this.puddles) {
+      const d = Math.hypot(p.x - c.x, p.y - c.y);
+      if (p.storey !== c.storey || d >= bd || this.lights.lit(c.storey, p.x, p.y) || !findPath(this.w.house, c.x, c.y, p.x, p.y)) continue;
+      bd = d; best = { x: p.x, y: p.y };
+    }
+    return best;
   }
 
   private findFood(c: Critter): Food | null {
@@ -217,10 +236,20 @@ export class Pets extends Rules {
     if (sees || (here && dist < 5 * TILE * w.noise && w.house.connected(c.x, c.y, s.x, s.y))) { c.lostT = 0; c.last.x = s.x; c.last.y = s.y; }
     if (c.voice <= 0 && c.state !== 'latched') { c.voice = rand(2.5, 6); w.sfx('biter_cackle', c.x, c.y, 0.8, 1); }
 
+    // Water does to a biter what it does to a pet, and a biter looks for it.
+    if (c.state === 'split') { c.brake(dt); if (c.t >= PET.split) this.born(c); return; }
+    if (c.dry <= 0 && (c.state === 'prowl' || c.state === 'chase') && this.room && this.wet(c)) {
+      c.set('split'); c.vx = c.vy = 0; this.good = false; this.splits++;
+      w.sfx('pet_split', c.x, c.y);
+      return;
+    }
     switch (c.state) {
       case 'prowl':
         if (c.lostT < 0.1) { c.set('chase'); w.sfx('biter_cackle', c.x, c.y); break; }
         c.wait -= dt;
+        if (!c.swim && c.dry <= 0 && this.room && (c.swim = this.pool(c))) { c.goal = null; c.t = 0; }
+        // Straight to the water, at a run.
+        if (c.swim) { if (c.dry > 0 || c.walk(w, c.swim, PET.run * 0.8, dt) || c.t > 8) { c.swim = null; c.wait = rand(0.4, 1.6); } break; }
         if (c.goal) { if (c.walk(w, c.goal, 95, dt) || c.t > 6) { c.goal = null; c.wait = rand(0.4, 1.6); } break; }
         c.brake(dt);
         if (c.wait <= 0) { const H = w.house, near = H.reachable.filter(([x, y]) => Math.hypot(centre(x) - c.x, centre(y) - c.y) < 4 * TILE && !this.lights.lit(c.storey, centre(x), centre(y))); if (near.length) { const [x, y] = pick(near); c.goal = { x: centre(x), y: centre(y) }; c.t = 0; } c.wait = 1; }
@@ -290,6 +319,14 @@ export class Pets extends Rules {
   private drop(c: Critter, a: number) {
     const s = this.w.santa;
     c.set('tumble'); c.x = s.x + Math.cos(a) * 18; c.y = s.y + Math.sin(a) * 18; c.z = 30; c.vz = 180; c.vx = Math.cos(a) * 260; c.vy = Math.sin(a) * 260; c.lostT = 0;
+  }
+  /** Dev link (devjump.ts): the house as full as `n`, around Santa. `wild`: biters, else pets at his heels. */
+  crowd(n: number, wild: boolean) {
+    const w = this.w, s = w.santa, H = w.house, d = ([x, y]: [number, number]) => Math.hypot(centre(x) - s.x, centre(y) - s.y);
+    const near = H.reachable.filter((p) => H.isFree(p[0], p[1]) && d(p) > (wild ? 2.5 : 0.8) * TILE && H.connected(centre(p[0]), centre(p[1]), s.x, s.y)).sort((a, b) => d(a) - d(b));
+    for (const c of this.list) { if (c.state === 'box') { c.set('follow'); c.crumb = this.base; } if (wild) { c.form = 'biter'; c.set('prowl'); } }
+    for (const [x, y] of near) { if (this.list.length >= Math.min(n, PET.max)) break; const c = new Critter(w.storey, centre(x), centre(y)); if (wild) { c.form = 'biter'; c.set('prowl'); c.dry = PET.swim; } c.crumb = this.base; this.list.push(c); }
+    if (wild) this.good = false;
   }
   /** Santa jumped. */
   jumped() {

@@ -142,11 +142,11 @@ export class Game {
     if (m === 'title' || m === 'gameover' || m === 'win') audio.setLanguage?.('usa');
     if (m === 'title') { MODE.grinch = this.grinchBase; this.grinchOpen = history().finished > 0; this.world = null; this.play('menu'); }
     if ((m === 'gameover' || m === 'win') && !this.practice && !this.flags.bot) noteFinished();
-    if (m === 'roof-out') { this.roofP = 1; this.play('rooftop'); audio.play('house_done'); }
+    if (m === 'roof-out') { this.roofP = 1; this.play('rooftop'); audio.play('house_done'); audio.play('roof_wind'); }
     if (m === 'roof-in') {
       this.roofP = 0; this.world = null; this.play('rooftop');
       void audio.preload(this.level.country); this.loadBonus();
-      audio.play('sleigh_bells', { volume: 0.7 });
+      audio.play('sleigh_bells', { volume: 0.7 }); audio.play('roof_wind');
     }
     if (m === 'dogs') { this.world = null; this.play('rooftop'); void audio.preload(this.level.country); this.showDog(); }
     if (m === 'map') { this.world = null; this.whooshed = false; this.play('rooftop'); audio.play('sleigh_bells'); void audio.preload(this.level.country); }
@@ -215,7 +215,7 @@ export class Game {
       return;
     }
     // The title's two ways in: as Santa, or (once a run has been played to its end) as the Grinch. "Play again" repeats what was played.
-    if (id === 'play' || id === 'grinch') { MODE.grinch = this.grinchBase || id === 'grinch'; this.newRun(); }
+    if (id === 'play' || id === 'grinch') { audio.play(id === 'grinch' ? 'grinch_start' : 'santa_hoho', { volume: 0.8 }); MODE.grinch = this.grinchBase || id === 'grinch'; this.newRun(); }
     else if (id === 'again') this.newRun();
     else if (id === 'next') {
       if (this.index + 1 < this.run.length) { const from = this.level; this.index++; this.fly(from); } else this.fly(this.level, true);

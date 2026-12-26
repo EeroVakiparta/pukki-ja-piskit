@@ -1,6 +1,6 @@
 import { CLOTHING, PLATFORM_Z, type ClothingId, type SantaAnim } from '../types';
 import { audio } from '../audio';
-import { GIFT, HITSTOP, LATCH, MOM, PERCH, SANTA } from './config';
+import { GIFT, HITSTOP, LATCH, MOM, PERCH, SANTA, stepSfx } from './config';
 import type { Dog } from './dog';
 import { isHeavyLatcher, tumbleDog } from './dogs';
 import { takeGift } from './grinch';
@@ -8,7 +8,7 @@ import { wriggle } from './mom';
 import type { Controls } from './input';
 import { clamp, pick, rand } from './util';
 import type { World } from './world';
-import { IN_LIFT, NO_STAIRS, OVER_LOW, OVER_PLAT, rectDist, type Collider, type Pt } from './house';
+import { IN_LIFT, NO_STAIRS, OVER_LOW, OVER_PLAT, rectDist, toTile, type Collider, type Pt } from './house';
 
 export interface Santa {
   x: number; y: number; vx: number; vy: number; z: number;
@@ -168,7 +168,7 @@ export function updateSanta(w: World, c: Controls, dt: number) {
     s.stepD += speed * dt;
     if (s.stepD > (s.sneaking ? 40 : 58)) {
       s.stepD = 0;
-      w.sfx('footstep', s.x, s.y, s.sneaking ? 0.15 : 0.45);
+      w.sfx(stepSfx(w.plan.floors[w.plan.grid[toTile(s.y)]?.[toTile(s.x)] as '.']), s.x, s.y, s.sneaking ? 0.15 : 0.45);
       if (speed > SANTA.run * 1.1) w.fx.dust(s.x, s.y, 2, 30);
     }
   }
@@ -258,6 +258,7 @@ function land(w: World, on: Collider | null) {
   w.noise = Math.max(w.noise, big ? 1.1 : 0.6);
   if (!on) w.fx.dust(s.x, s.y, big ? 7 : 4, 80);
   w.sfx('santa_land', s.x, s.y, big ? 0.6 : 0.35);
+  if (on) w.sfx('perch_land', s.x, s.y, 0.7);
 }
 
 /** One piece of clothing gone (dog = null: a person or a trap took it; quiet = the sound of it is already playing). Returns it, or null when nothing was taken. */
