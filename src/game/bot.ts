@@ -139,6 +139,8 @@ export class Bot {
     if (path.length > 1 && !s.on && !(trapsOf(w) && this.crosses(w, path[1]) && !this.crosses(w, path[0]))) path.shift();
     else if (path.length === 1 && castleOf(w)) path.shift(); // on the goal's own tile: straight to it
     path.push({ x: goal.x, y: goal.y });
+    // Standing on the middle of the goal's own tile already: straight to the goal (he used to stand there for good, with the mum dozing).
+    if (path.length > 1 && Math.hypot(path[0].x - s.x, path[0].y - s.y) < 6) path.shift();
     if (trapsOf(w) && this.wait(w, path)) return c;
     const n = s.on || mom?.state === 'idle' || w.special ? path[0] : smoothPath(H, s.x, s.y, path, 18)[0] ?? goal;
     const dx = n.x - s.x, dy = n.y - s.y, d = Math.hypot(dx, dy) || 1;

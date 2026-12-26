@@ -3,6 +3,7 @@ import { barkSfx, FAR, TILE_WAKE } from './config';
 import { bodyR, foot, giveUp, idle, over, returnHome } from './dogs';
 import type { Dog } from './dog';
 import { farMom } from './mom';
+import { shoo } from './hush';
 import type { World } from './world';
 
 export function updateFar(w: World, dt: number) {
@@ -22,6 +23,7 @@ function farDog(w: World, d: Dog, dt: number) {
     case 'idle': idle(w, d, dt); break;
     case 'return': returnHome(w, d, dt); break;
     case 'foot': foot(w, d, dt); break;
+    case 'shoo': shoo(w, d, dt); break;
     default: giveUp(d);
   }
   w.house.collide(d, bodyR(d), over(d));

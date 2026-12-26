@@ -5,6 +5,7 @@ import type { Dog } from './dog';
 import { setDoor, tileRect } from './doors';
 import { rouse } from './far';
 import { hearYaps, updateMom } from './mom';
+import { keepOut, shoo, withMum } from './hush';
 import { DOOR as SHUT, IN_LIFT, NO_STAIRS, OVER_LOW, OVER_PLAT, centre, rectDist, toTile } from './house';
 import { findPath, lineWalkable, smoothPath } from './pathfinding';
 import { biteSanta } from './santa';
@@ -84,6 +85,7 @@ function updateDog(w: World, d: Dog, dt: number) {
       if (d.t > TROPHY) dropTrophy(w, d);
       break;
     case 'fetch': fetch(w, d, dt); break;
+    case 'shoo': shoo(w, d, dt); break;
     case 'eat':
       brake(d, dt);
       if (Math.random() < dt * 6) w.fx.dust(d.x + d.facing * 14, d.y, 1, 20);
@@ -131,6 +133,8 @@ function sense(w: World, d: Dog, dt: number) {
 /** Fills the awareness meter while calm; at 1 the dog has spotted Santa. */
 function notice(w: World, d: Dog, dt: number, dist: number) {
   if (d.calm > 0) return;
+  // He is in the room with the mum: no dog starts after him there.
+  if (withMum(w)) { d.aware = Math.max(0, d.aware - 0.35 * dt); return; }
   const near = 1 - clamp(dist / (d.b.see * TILE), 0, 1);
   let up = 0;
   if (d.state === 'sleep') {
@@ -512,9 +516,11 @@ function runWithTrophy(w: World, d: Dog, id: ReturnType<typeof biteSanta>) {
   if (id) w.fx.cloth(id, w.santa.x, w.santa.y, 60, d, () => { d.carrying = id; });
 }
 
-function dropTrophy(w: World, d: Dog) {
+function dropTrophy(w: World, d: Dog) { letFall(w, d); d.calm = 1; giveUp(d); }
+/** What it carries in its mouth drops to the floor. */
+export function letFall(w: World, d: Dog) {
   if (d.carrying) { w.fx.cloth(d.carrying, d.x + d.facing * 16, d.y, 14, null); w.fx.scraps(d.x, d.y, 14, 8); w.sfx('rip', d.x, d.y, 0.4); }
-  d.carrying = undefined; d.calm = 1; giveUp(d);
+  d.carrying = undefined;
 }
 
 function escapeSpot(w: World, d: Dog) {
@@ -588,13 +594,17 @@ export function move(w: World, d: Dog, tx: number, ty: number, speed: number, dt
   d.pathT -= dt; d.rawT -= dt;
   if (d.pathT <= 0 || !d.path.length) {
     d.pathT = 0.22 + Math.random() * 0.1;
-    if (d.rawT <= 0 && lineWalkable(w.house, d.x, d.y, tx, ty, r, low)) d.path = [{ x: tx, y: ty }];
+    // The mum's rooms are no way through (hush.ts); a hushed dog on its way out is the one that may cross them.
+    const ban = w.momHere && d.state !== 'shoo' ? keepOut(w) : undefined;
+    if (d.rawT <= 0 && (!ban || w.house.roomAt(d.x, d.y) === w.house.roomAt(tx, ty)) && lineWalkable(w.house, d.x, d.y, tx, ty, r, low)) d.path = [{ x: tx, y: ty }];
     else {
       // Closed doors: worth a detour, but a dog that can open them goes through. A
       // hunter that cannot still runs up to the door and scratches at it.
-      const can = d.state !== 'idle' && d.state !== 'trophy' && d.state !== 'foot' && d.b.opensDoors;
-      let p = findPath(w.house, d.x, d.y, tx, ty, { low, door: can ? DOOR.cost : undefined });
-      if (!p && d.state === 'chase') p = findPath(w.house, d.x, d.y, tx, ty, { low, door: DOOR.cost });
+      const can = d.state === 'shoo' || (d.state !== 'idle' && d.state !== 'trophy' && d.state !== 'foot' && d.b.opensDoors);
+      let p = findPath(w.house, d.x, d.y, tx, ty, { low, door: can ? DOOR.cost : undefined, extra: ban });
+      if (!p && d.state === 'chase') p = findPath(w.house, d.x, d.y, tx, ty, { low, door: DOOR.cost, extra: ban });
+      // After him and the only way is through her room: up to her door, where she stops it.
+      if (!p && ban && (d.state === 'chase' || d.state === 'yap')) p = findPath(w.house, d.x, d.y, tx, ty, { low, door: DOOR.cost });
       if (!p) { brake(d, dt); return true; }
       if (p.length > 1 && !d.up) p.shift();
       d.path = d.up ? [p[0]] : d.rawT > 0 ? p : smoothPath(w.house, d.x, d.y, p, r, low);
@@ -603,6 +613,8 @@ export function move(w: World, d: Dog, tx: number, ty: number, speed: number, dt
   while (d.path.length > 1 && Math.hypot(d.path[0].x - d.x, d.path[0].y - d.y) < 16) d.path.shift();
   const next = d.path[0], ntx = toTile(next.x), nty = toTile(next.y);
   if (w.house.cell(ntx, nty) === SHUT && rectDist(tileRect({ tx: ntx, ty: nty }), d.x, d.y) < r + 7) {
+    // Sent out by the mum: it nudges the door open and goes, without a sound.
+    if (d.state === 'shoo') { const o = w.house.doorAt(ntx, nty); if (o) { setDoor(w, o, true, 'quiet'); if (w.away) { o.open = 1; w.house.refresh(); } } brake(d, dt); return false; }
     d.door = w.house.doorAt(ntx, nty); d.before = d.state; d.set('door'); d.path = [];
     return false;
   }

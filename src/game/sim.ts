@@ -20,7 +20,7 @@ export function simulate(L: LevelDef, runs: number, skill: number): SimRow {
       for (const d of w.dogs) {
         const p = still.get(d) ?? { x: d.x, y: d.y, t: 0 };
         // A dog that wants to run but has not moved for 1.5 s.
-        const wants = d.state === 'trophy' || d.state === 'return' || d.state === 'fetch' || (d.state === 'chase' && Math.hypot(d.x - w.santa.x, d.y - w.santa.y) > 130 && d.rest <= 0 && !w.santa.on);
+        const wants = d.state === 'trophy' || d.state === 'return' || d.state === 'fetch' || (d.state === 'shoo' && !!d.goal) || (d.state === 'chase' && Math.hypot(d.x - w.santa.x, d.y - w.santa.y) > 130 && d.rest <= 0 && !w.santa.on);
         if (!wants || !d.goal && d.state === 'trophy' || Math.hypot(d.x - p.x, d.y - p.y) > 14) { p.x = d.x; p.y = d.y; p.t = 0; } else if ((p.t += 1 / 60) > 1.5) { row.dogStuck++; p.t = 0; }
         still.set(d, p);
       }

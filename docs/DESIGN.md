@@ -202,7 +202,8 @@ dozing in an armchair or sipping something warm.
   see him; out of sight for 5 s she shrugs and goes back to her chair.
 - Gifts can still be placed while she is dizzy or away. She never blocks the exit
   storey: once Santa is on another storey she gives up.
-- Dogs ignore her. She shushes a barking dog near her (it calms down faster).
+- **Mum and dogs never share a room** (`src/game/hush.ts`). A dog in her room, or on its doorstep, is hushed ("Shh!", sound `mom_hush`, a "..." over the dog): it lets go of Santa, drops what it carries, trots out by the nearest door (nudging a shut one open), sits 2.5 s and goes home calm. Other dogs path round her room; a chasing dog runs up to her door and is turned back there. No dog starts to notice Santa while he is in her room. Dogs whose home is her room are moved to the nearest other room when the house starts (a dog with nowhere to go is left out that night). The rule also runs on storeys Santa is not on.
+- **Her hold** is drawn at random per grab (`MomHold`): `arm` (both hands round his arm, pulling), `hug` (round his middle), `piggyback` (on his back, feet off the floor). It changes the picture only, not the rules.
 
 ## Additions (fifth round): film-homage houses and Grinch night
 

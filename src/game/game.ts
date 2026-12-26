@@ -181,7 +181,7 @@ export class Game {
     void audio.preload(L.country); this.loadBonus();
     if (L.bonus && !this.practice) noteSeen(L.id);
     audio.setLanguage?.(tongueOf(L));
-    this.world = new World(L, { wearing: clothesFor(L, this.wearing), god: this.flags.god, memory: this.memory, grinch: isGrinch(L), onGift: () => { this.total++; } });
+    this.world = new World(L, { wearing: clothesFor(L, this.wearing), god: this.flags.god, memory: this.memory, grinch: isGrinch(L), guide: this.index === 0 && !this.practice && !L.special && !L.bonus, onGift: () => { this.total++; } });
     this.view = new Renderer(this.world, this.ctx, this.screen);
     this.hints = new Hints(() => this.input.touched || matchMedia('(pointer: coarse)').matches, this.index === 0 && !this.demo, L.country === 'usa' || this.demo);
     this.bot = this.flags.bot ? new Bot(this.flags.skill) : null;

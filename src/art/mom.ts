@@ -278,6 +278,9 @@ export function drawMom(ctx: Ctx, p: MomPose): void {
     }
   }
 
+  // "Shh!" at a dog: a finger to her lips, the other hand flicking it out of the room.
+  if (p.hush !== undefined && p.anim !== 'dizzy') { hF = [6, -98]; bendF = -7; point = true; hB = [-25 + Math.sin(t * 15) * 3, -72]; bendB = 4; mouth = 'pout'; eyes = 'open'; holdMug = false; kiss = -1; }
+
   ctx.translate(dx, 0);
   ctx.scale(p.facing, sy);
   const SF: [number, number] = [9.5, -89.5], SB: [number, number] = [slip ? -11.5 : -9.5, slip ? -87.5 : -89.5];
@@ -319,12 +322,26 @@ export function drawMom(ctx: Ctx, p: MomPose): void {
  * Hug: drawn at SANTA's anchor with Santa's facing, AFTER Santa. She stands
  * behind him, bends down from her full height, arms over his shoulders and
  * clasped under his beard, cheek on his hat. Her torso stays behind his head
- * (x < -15) so his face is never covered.
+ * (x < -15) so his face is never covered. That is the hold 'hug'; 'arm' has her
+ * a step behind him, both hands round his arm, leaning back and heaving; 'piggyback'
+ * is the hug with her feet off the floor and her knees up at his sides.
  */
 function hug(ctx: Ctx, p: MomPose, L: Look) {
   const t = p.animT, c = p.country;
   const wig = Math.sin(t * 9), sq = Math.sin(t * 4.5) * 0.015;
   ctx.scale(p.facing, 1);
+  const hold = p.hold ?? 'hug', up = hold === 'piggyback';
+  if (up) ctx.translate(0, -12 + wig * 0.6);
+  if (hold === 'arm' && !p.away) {
+    const X = -47 - wig * 1.2;
+    leg(ctx, c, L, X - 3.6, -55, X + 5, 0, 0); leg(ctx, c, L, X + 3.6, -55, X + 12, 0, 0);
+    ctx.translate(X, -56); ctx.rotate(-0.16 - wig * 0.03); ctx.translate(0, 56);
+    arm(ctx, L, -9.5, -89.5, 29, -52, 3);
+    body(ctx, c, L, false, 2 + wig);
+    head(ctx, c, L, 'happy', 'grin', t, 2 + wig, 1);
+    arm(ctx, L, 9.5, -89.5, 31, -58, -3);
+    return;
+  }
   if (p.away) {
     // Santa walks away from us: she is on the camera side, seen from behind, off to one side
     ctx.translate(-25, 8);
@@ -338,8 +355,8 @@ function hug(ctx: Ctx, p: MomPose, L: Look) {
     return;
   }
   const X = -45, ROT = 0.5;
-  leg(ctx, c, L, X - 4.6, -55, X - 9 + wig * 0.8, 0, 0.05);
-  leg(ctx, c, L, X + 2.6, -55, X + 1 - wig * 0.8, 0, 0);
+  if (up) { leg(ctx, c, L, X - 4.6, -55, X + 9 + wig * 2, -16, 0.5); leg(ctx, c, L, X + 2.6, -55, X + 15 - wig * 2, -19, 0.5); }
+  else { leg(ctx, c, L, X - 4.6, -55, X - 9 + wig * 0.8, 0, 0.05); leg(ctx, c, L, X + 2.6, -55, X + 1 - wig * 0.8, 0, 0); }
   ctx.save();
   ctx.translate(X, -56); ctx.rotate(ROT); ctx.scale(1 + sq, 1 - sq); ctx.translate(0, 56);
   body(ctx, c, L, false, 3 + wig);

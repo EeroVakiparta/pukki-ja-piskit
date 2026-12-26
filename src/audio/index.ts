@@ -117,6 +117,7 @@ const RULES: Partial<Record<SfxId, Partial<Rule>>> = {
   mom_grab: { gapMs: 1000 },
   mom_lost: { gapMs: 1500 },
   mom_hum: { gapMs: 3000 },
+  mom_hush: { voices: 1, gapMs: 1200 },
   santa_shh: { gapMs: 2500 },
   santa_yelp: { gapMs: 700 },
   santa_ouch: { gapMs: 400 },

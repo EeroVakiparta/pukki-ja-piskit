@@ -157,6 +157,8 @@ export interface DogPose {
 // in her bathrobe. If she spots Santa she grabs hold of him like a latching dog.
 
 export type MomAnim = 'idle' | 'spot' | 'chase' | 'hug' | 'dizzy';
+/** Her holds, one drawn at random per grab: both hands round his arm, pulling; a bear hug round his middle; hanging on his shoulders and sack, feet off the floor. */
+export type MomHold = 'arm' | 'hug' | 'piggyback';
 
 export interface MomPose {
   anim: MomAnim;
@@ -169,6 +171,10 @@ export interface MomPose {
   country: CountryId;
   /** Hearts / "!" above her head. */
   bubble?: 'alert' | 'hearts';
+  /** Seconds since she began to hush a dog (finger to her lips, the other hand waving it out); only while the gesture lasts. */
+  hush?: number;
+  /** While anim === 'hug': how she has hold of him. */
+  hold?: MomHold;
 }
 
 // ------------------------------------------------------------ Countries ----
@@ -419,6 +425,8 @@ export type SfxId =
   /** The space station: push-off, grabbing hold, a hatch, radio beeps, a bark through a helmet. */
   | 'orbit_push' | 'orbit_grab' | 'orbit_hatch' | 'orbit_radio' | 'orbit_bark'
   | 'mom_spot' | 'mom_grab' | 'mom_lost' | 'mom_hum'
+  /** She hushes a dog out of her room ("Shh! Out!"). */
+  | 'mom_hush'
   | 'ui_tap' | 'house_done' | 'country_done' | 'win_fanfare' | 'lose_jingle'
   // Sound pass 26.12.2026: the list, the roof, floors, furniture, ways in, small dog sounds.
   | 'list_unroll' | 'sleigh_land' | 'reindeer_snort' | 'snow_walk' | 'roof_wind' | 'stamp' | 'sleigh_takeoff'

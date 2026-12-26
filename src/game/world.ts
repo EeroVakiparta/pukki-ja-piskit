@@ -10,6 +10,7 @@ import type { Rules } from './rules';
 import { specialOf } from './special';
 import { Dog } from './dog';
 import { Mom, momGivesUp } from './mom';
+import { clearRoom } from './hush';
 import { updateDogs } from './dogs';
 import { updateFar } from './far';
 import { Router } from './route';
@@ -35,7 +36,7 @@ export interface Floor { house: House; dogs: Dog[]; pickups: Pickup[] }
 export interface PlacedGift { x: number; y: number; variant: number; t: number; x0: number; y0: number }
 /** Things Santa says or does once per run, not once per house. */
 export interface RunMemory { clever: boolean }
-export interface WorldOpts { memory?: RunMemory; wearing?: Record<ClothingId, boolean>; god?: boolean; /** Take the gifts instead. */ grinch?: boolean; onGift?: () => void }
+export interface WorldOpts { memory?: RunMemory; wearing?: Record<ClothingId, boolean>; god?: boolean; /** Take the gifts instead. */ grinch?: boolean; /** House 1 of a run: the renderer lays the glimmer road to the tree too (picture only, no rule reads it). */ guide?: boolean; onGift?: () => void }
 
 const NOWHERE: Rect = { x0: 0, y0: 0, x1: 0, y1: 0 };
 const FAR_VOLUME = 0.22;
@@ -70,6 +71,7 @@ export class World {
   /** The film houses' own rules, and lamps where there are switches. */
   readonly rules: Rules | null; readonly lights: Lights | null;
   readonly grinch: boolean;
+  /** First house of a run: show the way to the tree as well as the way out. Only the picture reads this. */ readonly guide: boolean;
   /** Seconds since the tree started to fall (-1 = it stands), and to which side. */
   treeFall = -1; treeLeft = false;
   /** Why the game ended, when it was not his clothes. */
@@ -107,6 +109,7 @@ export class World {
     this.treeStorey = Math.max(0, this.floors.findIndex((f) => f.house.tree));
     this.storey = this.entryStorey;
     this.mom = level.mom ? new Mom(level, this.floors[level.mom.storey].house) : null;
+    if (this.mom) clearRoom(this.mom, this.floors[this.mom.storey]);
     this.god = !!o.god; this.memory = o.memory ?? { clever: false };
     this.entry = ENTRY_INFO[this.house.entry];
     this.onGift = o.onGift ?? (() => {});
@@ -115,7 +118,7 @@ export class World {
     const own = specialOf(level);
     this.lights = level.traps?.some((t) => t.kind === 'lightswitch') ? new Lights(this, own?.lights) : null;
     this.rules = own?.make(this) ?? null;
-    this.grinch = !!o.grinch;
+    this.grinch = !!o.grinch; this.guide = !!o.guide && !this.grinch && !this.rules;
     if (this.grinch) { layGifts(this); this.treeLeft = fallsLeft(this); }
     this.jingle(this.entry.inSfx);
   }

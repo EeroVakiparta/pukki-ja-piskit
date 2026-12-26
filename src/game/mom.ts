@@ -1,14 +1,17 @@
 // Easter egg: the mum of the house, still up by the tree in her bathrobe. She looks out
-// like a dog, hears badly, and hugs instead of biting: two quick jumps to wriggle free.
-import { TILE, type ClothingId, type LevelDef, type MomPose } from '../types';
+// like a dog, hears badly, and hugs instead of biting: two quick jumps to wriggle free. No dog shares a room with
+// her: she hushes it out (hush.ts).
+import { TILE, type ClothingId, type LevelDef, type MomHold, type MomPose } from '../types';
 import { MOM, SANTA, YAP } from './config';
 import { NO_STAIRS, centre, toTile, type House, type Pt } from './house';
+import { police } from './hush';
 import { biteSanta } from './santa';
-import { angDiff, clamp, rand, turnTo } from './util';
+import { angDiff, clamp, pick, turnTo } from './util';
 import { Walker } from './walker';
 import type { World } from './world';
 
 export type MomState = 'idle' | 'spot' | 'chase' | 'hug' | 'dizzy' | 'happy' | 'return';
+const HOLDS: readonly MomHold[] = ['arm', 'hug', 'piggyback'];
 
 export class Mom extends Walker {
   readonly storey: number;
@@ -24,7 +27,12 @@ export class Mom extends Walker {
   loose = 0;
   /** What she took home. */
   keepsake: ClothingId | null = null;
-  hushT = 0;
+  /** The rooms she is in (two while she stands in a doorway): no dog stays there (hush.ts). */
+  rooms: number[] = [];
+  /** Seconds since she last hushed a dog. */
+  shh = 9;
+  /** How she has hold of him this time. */
+  hold: MomHold = 'hug';
 
   constructor(L: LevelDef, house: House) {
     super(MOM.r);
@@ -46,6 +54,7 @@ export class Mom extends Walker {
     if (s === 'return') { if (this.speed < 12) p.anim = 'idle'; }
     if (s === 'spot') p.bubble = this.t < 0.45 ? 'alert' : 'hearts';
     if (s === 'chase' || hug || s === 'happy') p.bubble = 'hearts';
+    if (hug) p.hold = this.hold; else if (this.shh < MOM.shhTime && s !== 'dizzy') p.hush = this.shh;
     return p;
   }
 }
@@ -64,7 +73,7 @@ function restDir(h: House, x: number, y: number): number {
 export function updateMom(w: World, dt: number) {
   const m = w.mom, s = w.santa;
   if (!m || m.storey !== w.storey) return;
-  m.t += dt; m.animT += dt; m.calm -= dt; m.hushT -= dt;
+  m.t += dt; m.animT += dt; m.calm -= dt;
   m.loose = Math.max(0, m.loose - dt);
   const dx = s.x - m.x, dy = s.y - m.y, dist = Math.hypot(dx, dy), hot = m.hunting || m.state === 'dizzy';
   const awake = w.phase === 'play' && !w.hidden && w.time > 1.2;
@@ -105,7 +114,7 @@ export function updateMom(w: World, dt: number) {
   }
   if (m.state !== 'hug') settle(w, m);
   if (Math.abs(Math.cos(m.dir)) > 0.2) m.facing = Math.cos(m.dir) > 0 ? 1 : -1;
-  hush(w, m, dt);
+  police(w, m, dt);
 }
 
 /** Out of walls and furniture, and never into the lift. */
@@ -138,7 +147,7 @@ function chase(w: World, m: Mom, dist: number, dt: number) {
   const s = w.santa;
   if (m.lostT > MOM.lose) { w.fx.word('Oh well...', m.x, m.y - 110, '#ffd3e4', 24); m.aware = 0; m.set('return'); return; }
   if (!w.hidden && w.phase === 'play' && !s.on && s.z < SANTA.dodgeZ && s.inv <= 0 && dist < MOM.reach && w.house.lineOfSight(m.x, m.y, s.x, s.y)) {
-    m.set('hug'); m.loose = 0; m.vx = m.vy = 0; w.grabs++;
+    m.set('hug'); m.loose = 0; m.vx = m.vy = 0; w.grabs++; m.hold = pick(HOLDS);
     w.fx.shake = Math.max(w.fx.shake, 0.4);
     w.sfx('mom_grab', s.x, s.y); w.sfx('santa_yelp', s.x, s.y, 0.7);
     return;
@@ -206,22 +215,11 @@ export function momGivesUp(w: World, at?: Pt) {
   m.loose = 0; m.vx = m.vy = 0; m.aware = 0; m.set('return');
 }
 
-/** Dogs barking near her get shushed: they keep quiet and forget him sooner. */
-function hush(w: World, m: Mom, dt: number) {
-  if (m.state === 'hug' || m.state === 'dizzy' || m.state === 'spot') return;
-  for (const d of w.dogs) {
-    if (Math.hypot(d.x - m.x, d.y - m.y) > MOM.hush * TILE || !w.house.sameRoom(d.x, d.y, m.x, m.y)) continue;
-    if (d.state !== 'alert' && d.state !== 'chase' && d.state !== 'search' && d.state !== 'foot' && d.state !== 'door') continue;
-    d.barkT += dt;
-    if (d.state === 'search') d.t += dt; else if (d.state === 'foot') d.footT += dt; else if (!d.sees && !d.hears) d.lostT += 2 * dt;
-    if (m.hushT <= 0) { m.hushT = rand(3.5, 5); w.fx.word('Shh!', m.x, m.y - 110, '#ffd3e4', 26); }
-  }
-}
-
 /** Called in small steps while Santa is on another storey. */
 export function farMom(w: World, dt: number) {
   const m = w.mom!;
   m.t += dt; m.animT += dt; m.calm -= dt; m.aware = 0; m.sees = m.hears = false;
+  police(w, m, dt);
   if (m.state === 'idle') { m.dir = m.rest; return; }
   if (m.state === 'happy' && m.t < MOM.happy) return;
   if (m.state !== 'return') momGivesUp(w);

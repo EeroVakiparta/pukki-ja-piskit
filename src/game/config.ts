@@ -89,7 +89,9 @@ export const MOM = {
   spot: 0.8, hug: 4, loose: 2, dizzy: 3, happy: 2.5,
   /** Out of sight this long: she gives up. After taking a keepsake she lets him be. */
   lose: 5, calm: 9,
-  slow: 0.5, hush: 2.5,
+  slow: 0.5,
+  /** Hushed dogs (hush.ts): seconds a dog sits outside before it goes home, seconds it then takes no notice of him, least seconds between two "Shh!", its trot out (world units a second), how long her gesture lasts. */
+  sit: 2.5, shooCalm: 6, hushGap: 1.6, trot: 190, shhTime: 0.9,
 };
 /** The Trap House. World units and seconds. */
 export const TRAPS = { period: 2.4, /** The can only hits this near the middle of its swing... */ low: 30, /** ...and this close to him. */ can: 26, slide: 340, crawl: 44 };

@@ -9,6 +9,7 @@ import { GIFT, GRINCH, LATCH, MOM, PERCH } from './config';
 import type { Brush } from './rules';
 import type { Mom } from './mom';
 import { clamp, damp } from './util';
+import { findPath } from './pathfinding';
 import type { World } from './world';
 
 export interface Screen { w: number; h: number; dpr: number }
@@ -29,6 +30,8 @@ export class Renderer {
   private hole: HTMLCanvasElement;
   private warm: HTMLCanvasElement;
   private first = true;
+  /** The glimmer road: where it runs, when its wisp set off, how many runs are left, and what it was laid for. */
+  private road: Array<{ x: number; y: number }> = []; private roadT = 0; private roadLeft = 0; private roadKey = '';
 
   constructor(private w: World, private ctx: CanvasRenderingContext2D, s: Screen) {
     const px = (s.w / VIEW_W) * s.dpr;
@@ -120,6 +123,7 @@ export class Renderer {
     if (mom && mom.calm <= 0 && (mom.state === 'idle' || mom.state === 'return')) this.drawCone(mom, MOM.fov, MOM.see, '255,150,200', 0.2);
     w.rules?.drawFloor(brush);
     if (w.exitOpen && w.storey === w.exitStorey) this.drawExitGlow();
+    this.drawRoad();
     if (w.usable && w.phase === 'play') this.drawUsable();
     w.fx.drawGround(ctx);
     for (const d of w.dogs) if (d.state === 'windup') this.drawAim(d);
@@ -316,6 +320,29 @@ export class Renderer {
     ctx.fillStyle = `rgba(255,90,60,${0.14 + 0.24 * k})`;
     ctx.beginPath(); ctx.moveTo(0, -wd * 0.4); ctx.lineTo(len * k, -wd * 0.8); ctx.lineTo(len * k + 16, 0); ctx.lineTo(len * k, wd * 0.8); ctx.lineTo(0, wd * 0.4);
     ctx.fill(); ctx.restore();
+  }
+
+  /** The glimmer road: a wisp of light runs from Santa to the way out once the gifts are down (five times), and in house 1
+   *  of a run to the tree before that, again and again until they are. Across storeys it leads to the right stairs. */
+  private drawRoad() {
+    const { ctx, w } = this, s = w.santa;
+    if (w.grinch || w.phase !== 'play' || !(w.exitOpen || w.guide)) { this.road.length = 0; this.roadKey = ''; return; }
+    const key = `${w.storey}:${w.exitOpen}`, fresh = key !== this.roadKey;
+    let k = (w.time - this.roadT) * 4.2;
+    if (fresh || (k > this.road.length + 8 && (w.exitOpen ? this.roadLeft > 0 : !w.atTree && !w.trip))) {
+      this.roadKey = key; if (fresh) this.roadLeft = 5; this.roadLeft--;
+      const g = w.target, hop = w.router.next(g), p = findPath(w.house, s.x, s.y, hop ? hop.x : g.x, hop ? hop.y : g.y, { door: 1, low: true });
+      this.road = p && p.length >= 2 ? p : []; this.roadT = w.time + 0.3; k = -1.2;
+    }
+    const m = this.road.length; if (m < 2 || k < 0) return;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let j = 0; j < 14; j++) {
+      const q = k - j * 0.45; if (q < 0 || q > m - 1) continue;
+      const i = Math.min(m - 2, Math.floor(q)), f = q - i, a = this.road[i], b = this.road[i + 1], x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f, fade = 1 - j / 14;
+      ctx.globalAlpha = 0.8 * fade; ctx.fillStyle = '#ffc23d'; ctx.beginPath(); ctx.ellipse(x, y, 10 + 6 * fade, 6 + 4 * fade, 0, 0, Math.PI * 2); ctx.fill();
+      { ctx.globalAlpha = Math.min(1, 1.3 * fade); ctx.fillStyle = '#fff6c8'; ctx.beginPath(); ctx.arc(x + Math.sin(j * 7.3 + w.time * 6) * 7, y - 6 - (j % 4) * 5, 2 + 3 * fade, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.restore();
   }
 
   private drawExitGlow() {

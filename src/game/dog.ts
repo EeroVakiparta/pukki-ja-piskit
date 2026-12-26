@@ -9,7 +9,9 @@ export type DogState =
   /** Working on a closed door; barking where Santa left the storey. */
   | 'door' | 'foot'
   /** Following him at a safe distance, barking all the time. */
-  | 'yap';
+  | 'yap'
+  /** Hushed by the mum: on its way out of her room, or sitting quietly outside it (hush.ts). */
+  | 'shoo';
 
 /** Plain data; the behaviour lives in dogs.ts. */
 export class Dog {
@@ -48,6 +50,8 @@ export class Dog {
   door: Door | null = null; before: DogState = 'chase'; footT = 0; inLift = false;
   /** Woken by barking without Santa: stays up while this is positive. */
   roused = 0;
+  /** Hushed: seconds until it looks for a way out again. */
+  shooT = 0;
   // Idle life
   way = 0; wait = rand(0.5, 2); look = this.dir;
   facing: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
