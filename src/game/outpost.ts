@@ -12,6 +12,7 @@ import { Rules, type Brush, type NightBrush, type Pill } from './rules';
 import { biteSanta } from './santa';
 import { rand } from './util';
 import type { World } from './world';
+import { tr } from './i18n';
 
 type S = 'sleep' | 'idle' | 'follow' | 'shoo' | 'bed' | 'snack' | 'wild' | 'turn' | 'reveal' | 'caught'
   | 'prowl' | 'chase' | 'windup' | 'lunge' | 'latched' | 'tumble' | 'gloat' | 'flee';
@@ -91,19 +92,19 @@ export class Outpost extends Rules {
     const w = this.w;
     this.state = 'caught'; this.open(); w.house.lock(this.kennel.tx, this.kennel.ty, true);
     f.set('caught'); f.monster = true; f.kind = 'impostor';
-    w.sfx('impostor_screech', f.x, f.y); w.fx.shake = 0.5; w.say('Got it! It stays in there.\nThe rec room is open.'); w.quote('mid', 0.9);
+    w.sfx('impostor_screech', f.x, f.y); w.fx.shake = 0.5; w.say(tr('outpost.got')); w.quote('mid', 0.9);
   }
   private howl(by: Husky) {
     const w = this.w;
     this.howls++;
-    w.sfx('husky_howl', by.x, by.y); w.say('That was a real dog!\nLet it out again.');
+    w.sfx('husky_howl', by.x, by.y); w.say(tr('outpost.real'));
     for (const h of this.list) if (!h.monster) { h.set('wild'); h.wait = 0; }
   }
   private reveal(f: Husky) {
     const w = this.w;
     this.state = 'loose'; this.open();
     f.set('reveal'); f.monster = true; f.kind = 'impostor'; f.opens = true;
-    w.sfx('impostor_reveal', f.x, f.y); w.fx.shake = Math.max(w.fx.shake, 0.6); w.say('It is not a dog! Light scares it.\nThe rec room is open.'); w.quote('mid', 0.8);
+    w.sfx('impostor_reveal', f.x, f.y); w.fx.shake = Math.max(w.fx.shake, 0.6); w.say(tr('outpost.light')); w.quote('mid', 0.8);
   }
 
   // ------------------------------------------------------------ Huskies ----
@@ -138,7 +139,7 @@ export class Outpost extends Rules {
       case 'snack': {
         const p = w.pickups.find((q) => q.kind === 'cookie' && !q.taken && h.goal && q.x === h.goal.x && q.y === h.goal.y);
         if (!p || h.t > 6) { h.set('idle'); break; }
-        if (h.walk(w, p, O.trot, dt) || Math.hypot(p.x - h.x, p.y - h.y) < 26) { p.taken = true; w.sfx('cookie', h.x, h.y, 0.6); w.fx.word('Yum!', h.x, h.y - 50, '#ffe082', 22); h.set('idle'); h.wait = 1.4; h.t = -0.8; }
+        if (h.walk(w, p, O.trot, dt) || Math.hypot(p.x - h.x, p.y - h.y) < 26) { p.taken = true; w.sfx('cookie', h.x, h.y, 0.6); w.fx.word(tr('outpost.yum'), h.x, h.y - 50, '#ffe082', 22); h.set('idle'); h.wait = 1.4; h.t = -0.8; }
         break;
       }
       case 'bed':
@@ -256,7 +257,7 @@ export class Outpost extends Rules {
   lampOn(z: Zone) {
     const w = this.w, g = SET_PIECES.outpost.generatorSwitch;
     if (z.at.tx !== g.tx || z.at.ty !== g.ty) return;
-    if (this.genCd > 0) { w.say(`The generator needs\n${Math.ceil(this.genCd)} s to cool down.`); return; }
+    if (this.genCd > 0) { w.say(tr('outpost.gen', { n: Math.ceil(this.genCd) })); return; }
     this.genCd = O.cool;
     for (const o of w.lights!.zones) { o.lit = true; o.left = O.gen; }
     w.sfx('generator_on', w.santa.x, w.santa.y); w.fx.shake = Math.max(w.fx.shake, 0.4);
@@ -274,27 +275,27 @@ export class Outpost extends Rules {
       } else if (h.state !== 'turn') { h.set('wild'); h.wait = 0; h.voice = rand(0, 1.2); }
     }
     w.sfx('husky_howl', at.x, at.y);
-    return was === 'caught' ? 'The kennel door flew open!\nIt is out, and the lamps are dead!' : was === 'loose' ? 'The lamps went out!\nEverybody is awake!' : null;
+    return was === 'caught' ? tr('outpost.kennel') : was === 'loose' ? tr('outpost.lamps') : null;
   }
-  lockedLine(o: Door) { return o === this.kennel ? 'That door stays shut!' : 'Locked. First find the husky\nthat has no breath!'; }
+  lockedLine(o: Door) { return o === this.kennel ? tr('outpost.shut') : tr('outpost.find'); }
 
   // ----------------------------------------------------- Told and shown ----
   hint(key: string) {
     const w = this.w, H = w.house, u = w.usable;
-    if (this.latched.length) return 'Jump to shake it off!';
-    if (this.state === 'loose') return this.loose.some((h) => h.state === 'chase') && !this.lit(w.santa) ? 'It keeps out of lit rooms.\nFind a light switch!' : null;
+    if (this.latched.length) return tr('outpost.shake');
+    if (this.state === 'loose') return this.loose.some((h) => h.state === 'chase') && !this.lit(w.santa) ? tr('outpost.dark') : null;
     if (this.state === 'caught') return null;
-    if (u?.kind === 'door' && u.door.locked) return 'Locked until the odd dog\nis in the kennel';
+    if (u?.kind === 'door' && u.door.locked) return tr('outpost.until');
     const out = H.roomAt(w.santa.x, w.santa.y) !== this.room, k = this.kennel;
-    if (out && k.want && u?.kind === 'door' && u.door === k && this.list.some((h) => H.roomAt(h.x, h.y) === this.room)) return `No breath on that one?\n${key} to shut it in!`;
-    if (w.time < 6) return 'Five huskies breathe out fog.\nOne does not...';
-    if (w.time < 14) return 'Huskies follow you. Lead the odd\none to the kennel, shut the door!';
+    if (out && k.want && u?.kind === 'door' && u.door === k && this.list.some((h) => H.roomAt(h.x, h.y) === this.room)) return tr('outpost.noBreath', { key });
+    if (w.time < 6) return tr('outpost.five');
+    if (w.time < 14) return tr('outpost.lead');
     return null;
   }
   pill(): Pill | null {
-    if (this.state === 'caught') return { big: 'Caught', small: 'The odd dog', hot: false, clock: null };
-    if (this.state === 'loose') return { big: String(this.loose.length), small: 'On the loose', hot: true, clock: null };
-    return { big: `${Math.max(0, Math.ceil(this.clock))} s`, small: 'No breath?', hot: this.clock < 15 || this.nearT > O.nearMax * 0.6, clock: null };
+    if (this.state === 'caught') return { big: tr('outpost.pillCaught'), small: tr('outpost.pillOdd'), hot: false, clock: null };
+    if (this.state === 'loose') return { big: String(this.loose.length), small: tr('outpost.pillLoose'), hot: true, clock: null };
+    return { big: `${Math.max(0, Math.ceil(this.clock))} s`, small: tr('outpost.pillBreath'), hot: this.clock < 15 || this.nearT > O.nearMax * 0.6, clock: null };
   }
   guest(): CreaturePose { return { kind: 'husky', anim: 'idle', animT: 0, facing: 1, away: false, speed: 0, breath: false, look: 0 }; }
   snapshot() { return { outpost: { state: this.state, clock: +this.clock.toFixed(1), nearT: +this.nearT.toFixed(2), genCd: +this.genCd.toFixed(1), howls: this.howls, loose: this.loose.length, list: this.list.map((h) => ({ state: h.state, fake: h.fake, monster: h.monster, x: Math.round(h.x), y: Math.round(h.y) })) } }; }

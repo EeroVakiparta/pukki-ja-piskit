@@ -1,6 +1,7 @@
 // The name field on the end screen: a real HTML form over the canvas, so that the
 // phone's own keyboard, autocorrect and paste all work.
 import { cleanName, NAME_MAX, savedName, saveName } from './scores';
+import { tr } from './i18n';
 
 export class NameForm {
   private form: HTMLFormElement | null = null;
@@ -12,10 +13,10 @@ export class NameForm {
     const f = document.createElement('form'), input = document.createElement('input'), row = document.createElement('div');
     const send = document.createElement('button'), skip = document.createElement('button');
     f.className = 'name-form'; f.noValidate = true; f.autocomplete = 'off';
-    Object.assign(input, { type: 'text', maxLength: NAME_MAX, placeholder: 'Your name', value: savedName(), autocomplete: 'off', spellcheck: false, enterKeyHint: 'send' });
-    input.setAttribute('aria-label', 'Your name for the high scores');
-    send.type = 'submit'; send.textContent = 'Send'; send.className = 'send';
-    skip.type = 'button'; skip.textContent = 'Skip';
+    Object.assign(input, { type: 'text', maxLength: NAME_MAX, placeholder: tr('name.hint'), value: savedName(), autocomplete: 'off', spellcheck: false, enterKeyHint: 'send' });
+    input.setAttribute('aria-label', tr('name.label'));
+    send.type = 'submit'; send.textContent = tr('name.send'); send.className = 'send';
+    skip.type = 'button'; skip.textContent = tr('name.skip');
     row.append(send, skip); f.append(input, row);
     // The game swallows touches and keys on the whole page; not the ones in here.
     for (const e of ['pointerdown', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'keydown', 'keyup', 'selectstart', 'contextmenu', 'dblclick']) f.addEventListener(e, (ev) => ev.stopPropagation());

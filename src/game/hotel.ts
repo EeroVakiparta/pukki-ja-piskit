@@ -10,6 +10,7 @@ import { Rules, type Brush, type NightBrush } from './rules';
 import { biteSanta } from './santa';
 import { clamp, turnTo } from './util';
 import type { World } from './world';
+import { tr } from './i18n';
 
 const T = { ring: SANTA.run * 1.15, maze: SANTA.run * 0.9, hit: 42, knock: 0.3, down: 0.8, /** The recording is a loop of this length. */ roll: 2, pass: 2.3 };
 const SP = SET_PIECES.hotel;
@@ -37,7 +38,7 @@ export class Hotel extends Rules {
   }
   cost(tx: number, ty: number) { const t = this.trike; return Math.hypot(t.x - centre(tx), t.y - centre(ty)) < 1.4 * TILE ? 5 : 0; }
   get exit() { const p = SP.sleigh; return this.shut ? { storey: p.storey, rect: { x0: centre(p.tx) - 26, x1: centre(p.tx) + 26, y0: centre(p.ty) - 14, y1: centre(p.ty) + 14 } } : null; }
-  get back() { return 'The kitchen door is\nlocked! Out through the garden!'; }
+  get back() { return tr('hotel.back'); }
 
   update(dt: number) {
     const w = this.w, s = w.santa, k = this.trike, H = w.house;
@@ -85,12 +86,12 @@ export class Hotel extends Rules {
 
   /** Grinch night: nobody sleeps here. What changes is the way out, as after the gifts on any night. */
   treeFell() { return this.back; }
-  lockedLine(o: Door) { return this.shut && o.tx === SP.kitchenDoor.tx && o.ty === SP.kitchenDoor.ty ? 'Somebody locked it!\nTry the garden.' : o.tx === SP.gardenDoor.tx && o.ty === SP.gardenDoor.ty ? 'The garden is snowed in.\nGifts first!' : 'Locked. Better so...'; }
+  lockedLine(o: Door) { return this.shut && o.tx === SP.kitchenDoor.tx && o.ty === SP.kitchenDoor.ty ? tr('hotel.locked') : o.tx === SP.gardenDoor.tx && o.ty === SP.gardenDoor.ty ? tr('hotel.snow') : tr('hotel.better'); }
   hint() {
     const w = this.w, k = this.trike;
-    if (this.shut) return this.near(k.x, k.y, 4) && this.coming ? 'Here it comes: jump over it!' : w.house.plan.grid[toTile(w.santa.y)]?.[toTile(w.santa.x)] === '~' ? 'Through the maze to the sleigh!' : 'Out by the garden door!';
-    if (this.near(k.x, k.y, 5) && this.coming) return 'Step aside or jump!';
-    return w.time > 1 && w.time < 6 ? 'Listen: it rattles on wood,\nbut not on the carpet...' : null;
+    if (this.shut) return this.near(k.x, k.y, 4) && this.coming ? tr('hotel.comes') : w.house.plan.grid[toTile(w.santa.y)]?.[toTile(w.santa.x)] === '~' ? tr('hotel.maze') : tr('hotel.garden');
+    if (this.near(k.x, k.y, 5) && this.coming) return tr('hotel.aside');
+    return w.time > 1 && w.time < 6 ? tr('hotel.listen') : null;
   }
   snapshot() { const k = this.trike; return { hotel: { x: Math.round(k.x), y: Math.round(k.y), hits: this.hits, passes: this.passes, inMaze: this.inMaze, rolls: this.rolls, shut: this.shut } }; }
 

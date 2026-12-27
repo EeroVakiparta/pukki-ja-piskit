@@ -4,6 +4,7 @@ import type { StoreyPos } from '../types';
 import { PET } from './config';
 import { DIRS4, centre, toTile } from './house';
 import type { World } from './world';
+import { tr } from './i18n';
 
 export interface Zone { storey: number; tiles: Array<[number, number]>; at: StoreyPos; lit: boolean; /** 0..1, follows `lit`. */ glow: number; doors: number; /** Seconds until it goes out by itself. */ left: number }
 
@@ -46,7 +47,7 @@ export class Lights {
   lit(storey: number, x: number, y: number) { return !!this.at(storey, x, y)?.lit; }
   toggle(z: Zone) {
     z.lit = !z.lit; z.left = this.plan.last;
-    if (z.lit && !this.told && z.left < 99) { this.told = true; this.w.say('Old fuse: the lamp\nwill not last long!'); }
+    if (z.lit && !this.told && z.left < 99) { this.told = true; this.w.say(tr('say.fuse')); }
     this.w.sfx('light_switch', centre(z.at.tx), centre(z.at.ty));
     if (z.lit) this.w.rules?.lampOn(z);
   }

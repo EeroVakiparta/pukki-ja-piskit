@@ -11,6 +11,7 @@ import { Rules, type Arc, type Brush, type NightBrush, type Pill, type Thing } f
 import { biteSanta } from './santa';
 import { angDiff, clamp, lerp, rand } from './util';
 import type { World } from './world';
+import { tr } from './i18n';
 
 /** Seconds, world units, tiles where it says so. */
 export const CASTLE = {
@@ -98,12 +99,12 @@ export class Castle extends Rules {
 
   private wind(b: Box) {
     const w = this.w, G = this.guard;
-    if (b.left > 0) { w.say('It is still playing!'); return; }
+    if (b.left > 0) { w.say(tr('castle.playing')); return; }
     b.left = C.play; this.winds++;
     w.sfx('castle_wind', b.x, b.y, 0.9);
     w.later(0.3, () => w.sfx('castle_lullaby', b.x, b.y, 1, 0, b.harp ? 'harp' : 'box'));
     w.fx.sparkle(b.x, b.y - 40, 26, 10);
-    if (b.storey !== G.storey || Math.hypot(b.x - G.post.x, b.y - G.post.y) >= C.ear * TILE) w.say('Pretty! But nobody downstairs\ncan hear this one.');
+    if (b.storey !== G.storey || Math.hypot(b.x - G.post.x, b.y - G.post.y) >= C.ear * TILE) w.say(tr('castle.pretty'));
   }
 
   /** Grinch night, the tree came down: every head is up again, and the caretaker's cat has heard it too. The harp in the hall still works. */
@@ -111,7 +112,7 @@ export class Castle extends Rules {
     const G = this.guard;
     for (const b of this.boxes) b.left = 0;
     G.sleep = 0; G.hold = C.hold; if (G.lying) this.rise();
-    return 'All three heads are awake!\nPlay them to sleep again.';
+    return tr('castle.awake');
   }
 
   /** Something woke a head. */
@@ -160,7 +161,7 @@ export class Castle extends Rules {
 
     // --- a sleeping dog and a loud Santa ---
     if (here && G.lying && G.sleep > 0 && dist < C.wake * TILE && w.noise > 0.5) {
-      if ((G.loud += dt) >= C.loud) { G.loud = 0; this.pop('Hm?'); }
+      if ((G.loud += dt) >= C.loud) { G.loud = 0; this.pop(tr('castle.hm')); }
     } else G.loud = Math.max(0, G.loud - dt * 0.5);
 
     // --- on its chain: towards him while it watches, else back to the ring ---
@@ -262,7 +263,7 @@ export class Castle extends Rules {
     const w = this.w, c = this.cat, G = this.guard;
     this.meows++;
     w.sfx('cat_meow', c.x, c.y, 1); w.later(0.4, () => w.sfx('cat_meow', c.x, c.y, 1));
-    if (!w.away) { w.fx.word('MEOW!', c.x, c.y - 60, '#fff3c4', 28); w.fx.ring(c.x, c.y - 10, 70, '#fff3c4'); }
+    if (!w.away) { w.fx.word(tr('castle.meow'), c.x, c.y - 60, '#fff3c4', 28); w.fx.ring(c.x, c.y - 10, 70, '#fff3c4'); }
     if (c.storey === G.storey) w.later(0.35, () => this.pop('?!'));
   }
 
@@ -298,20 +299,20 @@ export class Castle extends Rules {
   // ------------------------------------------------- what the player is told ----
   hint(key: string) {
     const w = this.w, G = this.guard, s = w.santa, u = w.usable;
-    if (G.snap && !G.snap.done && this.inReach(30)) return 'JUMP!';
-    if (u?.kind === 'thing') { const b = this.boxes.find((k) => k.tx === u.at.tx && k.ty === u.at.ty); if (b && b.left <= 0) return `${key}: wind up the ${b.harp ? 'harp' : 'music box'}`; }
-    if (!this.onFloor) return w.time > 1 && w.time < 7 ? 'A music box! Wind it up\nand see what it does' : null;
+    if (G.snap && !G.snap.done && this.inReach(30)) return tr('hud.jumpNow');
+    if (u?.kind === 'thing') { const b = this.boxes.find((k) => k.tx === u.at.tx && k.ty === u.at.ty); if (b && b.left <= 0) return tr(b.harp ? 'castle.harp' : 'castle.box', { key }); }
+    if (!this.onFloor) return w.time > 1 && w.time < 7 ? tr('castle.try') : null;
     const near = Math.hypot(G.x - s.x, G.y - s.y) < 5.5 * TILE && this.inBand(s.y);
-    if (near && G.lying && !this.watching) return this.safe < 1.2 ? 'It is stirring: get clear!' : w.noise > 0.5 ? 'Tiptoe! Running wakes a head' : 'Tiptoe past while it sleeps';
-    if (near && !this.music) return 'No way past three heads.\nIt needs a lullaby: find a music box';
-    if (near && !G.lying) return 'Wait... head by head';
+    if (near && G.lying && !this.watching) return this.safe < 1.2 ? tr('castle.stir') : w.noise > 0.5 ? tr('castle.tiptoe') : tr('castle.past');
+    if (near && !this.music) return tr('castle.noWay');
+    if (near && !G.lying) return tr('castle.wait');
     return null;
   }
   pill(): Pill | null {
     const left = Math.max(0, ...this.boxes.filter((b) => b.storey === this.w.storey).map((b) => b.left));
-    return left > 0 ? { big: `${Math.ceil(left)} s`, small: 'Lullaby', hot: left < 3 * C.stir + 1.5, clock: null } : null;
+    return left > 0 ? { big: `${Math.ceil(left)} s`, small: tr('castle.pill'), hot: left < 3 * C.stir + 1.5, clock: null } : null;
   }
-  note() { return this.bitten ? null : 'Three heads, and not one saw you.'; }
+  note() { return this.bitten ? null : tr('castle.note'); }
   snapshot() {
     const G = this.guard, c = this.cat;
     return { castle: { sleep: +G.sleep.toFixed(2), lying: G.lying, watching: this.watching, x: Math.round(G.x), y: Math.round(G.y), snap: G.snap ? +G.snap.t.toFixed(2) : null, sees: G.sees, music: +this.music.toFixed(1), safe: +this.safe.toFixed(1), boxes: this.boxes.map((b) => ({ storey: b.storey, tx: b.tx, ty: b.ty, left: +b.left.toFixed(1) })), cat: { state: c.state, x: Math.round(c.x), y: Math.round(c.y), aware: +this.aware.toFixed(2) }, bitten: this.bitten, pops: this.pops, meows: this.meows, naps: this.naps, winds: this.winds, side: this.side, came: this.came } };

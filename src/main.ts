@@ -11,11 +11,13 @@ import { validateAll } from './levels/validate';
 import { devGod, devDieHard, devGrinch, devSkipIntros, initDev } from './dev';
 import { EXTRA, drawRun } from './game/run';
 import { applyDieHard, MODE } from './game/config';
+import { applyDom } from './game/i18n';
 
 const q = new URLSearchParams(location.search);
 const seed = /^[0-9]+$/.test(q.get('seed') ?? '') ? Number(q.get('seed')) : null;
 /** ?specials=traps,puppies,outpost,hotel fixes the special houses at 3, 6, 9 and 15 (an empty place = as drawn). */
 const specials = q.get('specials')?.split(',').map((s) => s.trim()) ?? null;
+applyDom();
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const probe = document.getElementById('insets')!;
 const ctx = canvas.getContext('2d', { alpha: false })!;

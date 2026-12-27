@@ -12,6 +12,7 @@ import { biteSanta, wornList } from './santa';
 import { clamp, pick, rand, turnTo } from './util';
 import { Walker } from './walker';
 import type { World } from './world';
+import { tr } from './i18n';
 
 type CritterState =
   | 'box' | 'follow' | 'asleep' | 'split' | 'food' | 'eat' | 'turn'
@@ -91,7 +92,7 @@ export class Pets extends Rules {
   update(dt: number) {
     const w = this.w, was = this.clock;
     if (w.phase === 'play') this.clock -= dt;
-    if (was > 0 && this.clock <= 0) { audio.play('clock_midnight'); w.say('Midnight!\nNo more food for the pets!'); w.quote('mid', 0.6); }
+    if (was > 0 && this.clock <= 0) { audio.play('clock_midnight'); w.say(tr('pet.midnight')); w.quote('mid', 0.6); }
     this.dropCrumbs();
     for (const c of [...this.list]) if (c.storey === w.storey) this.tick(c, dt); else w.elsewhere(c.storey, () => this.tick(c, dt));
     const L = this.here.filter((c) => c.state !== 'latched');
@@ -343,33 +344,33 @@ export class Pets extends Rules {
       if (c.state === 'box') { c.set('follow'); c.crumb = this.base; }
       if (c.form === 'biter' && c.storey === storey && c.state !== 'latched') { c.lostT = 0; c.last.x = at.x; c.last.y = at.y; }
     }
-    return 'The fuse blew!\nEverybody is awake!';
+    return tr('pet.fuse');
   }
   /** Nobody furry may be up when he leaves: asleep in the light or behind a shut door is fine. */
   blockExit(): string | null {
     const w = this.w, f = w.hearth, x = (f.x0 + f.x1) / 2, y = f.y1 + 30, dark = !this.lights.lit(w.storey, x, y);
-    if (dark && this.here.some((k) => k.form === 'biter' && k.state !== 'flee' && rectDist(f, k.x, k.y) < PET.exit * TILE && w.house.connected(k.x, k.y, x, y))) return 'The biters would get out!\nSwitch on the light.';
+    if (dark && this.here.some((k) => k.form === 'biter' && k.state !== 'flee' && rectDist(f, k.x, k.y) < PET.exit * TILE && w.house.connected(k.x, k.y, x, y))) return tr('pet.biters');
     const up = this.list.some((k) => {
       if (k.form !== 'pet' || !k.awake) return false;
       if (k.storey === w.storey) return w.house.connected(k.x, k.y, x, y);
       const l = w.level.links.map((q) => (q.a.storey === k.storey ? q.a : q.b)).find((p) => p.storey === k.storey);
       return !!l && !!findPath(w.floors[k.storey].house, k.x, k.y, centre(l.tx), centre(l.ty));
     });
-    return up ? 'The pet is still up! Put it to\nbed: a lit room or a shut door.' : null;
+    return up ? tr('pet.up') : null;
   }
 
   hint(key: string) {
     const w = this.w, u = w.usable;
     if (this.hanging) return null;
-    if (u?.kind === 'light') return u.zone.lit ? null : `${key} to switch on the light`;
-    if (this.here.some((c) => c.hunting)) return 'Biters hate the light!';
-    return w.time > 3 && w.time < 6 && this.here.some((c) => c.state === 'follow') ? 'It walks where you walk.\nKeep it off the water!' : null;
+    if (u?.kind === 'light') return u.zone.lit ? null : tr('pet.light', { key });
+    if (this.here.some((c) => c.hunting)) return tr('pet.hate');
+    return w.time > 3 && w.time < 6 && this.here.some((c) => c.state === 'follow') ? tr('pet.water') : null;
   }
   pill(): Pill {
     const late = this.late;
-    return { big: late ? 'No food!' : `${Math.ceil(this.clock)} s`, small: late ? 'Past midnight' : 'To midnight', hot: this.clock < 5, clock: late ? 1 : Math.min(1, 1 - this.clock / (this.w.level.midnight ?? PET.midnight)) };
+    return { big: late ? tr('pet.noFood') : `${Math.ceil(this.clock)} s`, small: late ? tr('pet.past') : tr('pet.to'), hot: this.clock < 5, clock: late ? 1 : Math.min(1, 1 - this.clock / (this.w.level.midnight ?? PET.midnight)) };
   }
-  note() { return this.good ? 'You followed the rules!' : null; }
+  note() { return this.good ? tr('pet.good') : null; }
   snapshot() {
     return { pets: { clock: +this.clock.toFixed(1), good: this.good, splits: this.splits, turned: this.turned, list: this.list.map((c) => ({ form: c.form, state: c.state, storey: c.storey, x: Math.round(c.x), y: Math.round(c.y) })) } };
   }

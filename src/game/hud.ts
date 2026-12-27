@@ -8,6 +8,7 @@ import { liftStops } from './travel';
 import { clamp } from './util';
 import type { Pill } from './rules';
 import { SPEECH, type World } from './world';
+import { tr, trData } from './i18n';
 
 export interface Insets { top: number; bottom: number }
 
@@ -69,7 +70,7 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
   const gx = s.w / 2 - 66;
   ui.round(gx, top, 132, 40, 20, 'rgba(255,246,227,0.92)');
   giftIcon(c, gx + 21, top + 31, 0.95);
-  ui.text(w.giftsLeft > 0 ? `${w.giftsLeft} left` : 'done!', gx + 38, top + 21, 16, { color: w.giftsLeft ? INK : '#2f7a3a', stroke: null, align: 'left' });
+  ui.text(w.giftsLeft > 0 ? tr('hud.left', { n: w.giftsLeft }) : tr('hud.done'), gx + 38, top + 21, 16, { color: w.giftsLeft ? INK : '#2f7a3a', stroke: null, align: 'left', max: 56 });
   ui.text(`${total + (w.grinch ? w.placed : 0)}`, gx + 116, top + 21, 18, { color: '#b3261e', stroke: null });
   c.fillStyle = '#d9c3a3'; c.fillRect(gx + 97, top + 9, 2, 22);
 
@@ -112,14 +113,14 @@ export function drawHud(ui: Ui, s: Screen, w: World, r: Renderer, input: Input, 
   c.strokeStyle = INK; c.lineWidth = 3.5; c.beginPath(); c.arc(jx, jy, jr, 0, 7); c.fill(); c.stroke();
   c.strokeStyle = 'rgba(255,255,255,0.3)'; c.lineWidth = 5; c.beginPath(); c.arc(jx, jy, jr - 8, Math.PI * 1.1, Math.PI * 1.6); c.stroke();
   c.globalAlpha = 1;
-  ui.text('JUMP', jx, jy + 1, 21);
+  ui.text(tr('hud.jump'), jx, jy + 1, 21, { max: 80 });
 
   drawUse(ui, s, w, input, ins, t);
   if (w.liftPanel) drawLiftPanel(ui, s, w, ins);
 
   if (hang) {
     const p = r.toScreen(w.santa.x, w.santa.y);
-    ui.text(w.hugged && w.mom!.loose > 0 ? 'AGAIN!' : 'JUMP!', clamp(p.x, 70, s.w - 70), Math.max(top + 120, p.y - 118 * r.scale - 24 - pulse * 6), 32 + pulse * 7, { color: GOLD });
+    ui.text(w.hugged && w.mom!.loose > 0 ? tr('hud.again') : tr('hud.jumpNow'), clamp(p.x, 70, s.w - 70), Math.max(top + 120, p.y - 118 * r.scale - 24 - pulse * 6), 32 + pulse * 7, { color: GOLD });
   }
 
   if (msg) {
@@ -162,7 +163,7 @@ function drawStoreys(ui: Ui, w: World, x: number, y: number, t: number) {
   for (let i = 0; i < n; i++) {
     const yy = y + 25 + (n - 1 - i) * h, here = i === w.storey;
     if (here) ui.round(x + 4, yy + 1, wd - 8, h - 2, 7, '#c9352f', null);
-    ui.text(w.level.storeys[i].name, x + 21, yy + h / 2 + 1, 13, { color: here ? CREAM : INK, stroke: null, max: 32 });
+    ui.text(trData(w.level.storeys[i].name), x + 21, yy + h / 2 + 1, 13, { color: here ? CREAM : INK, stroke: null, max: 32 });
     if (i !== goal) continue;
     const k = here ? 1 : 0.85 + 0.15 * Math.sin(t * 6);
     if (w.exitOpen) { c.fillStyle = GOLD; c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.arc(x + wd - 13, yy + h / 2, 6.5 * k, 0, 7); c.fill(); c.stroke(); }
@@ -186,8 +187,8 @@ function drawUse(ui: Ui, s: Screen, w: World, input: Input, ins: Insets, t: numb
       const id = u.kind === 'door' ? 'use_door' : 'use_elevator';
       c.drawImage(icon(id, 36, s.dpr, (g) => art.drawButtonIcon(g, id, 36)), x - 18, y + dy - 26, 36, 36);
     }
-    ui.text('USE', x, y + dy + 19, 14);
-  } else ui.text('USE', x, y + dy + 1, 16);
+    ui.text(tr('hud.use'), x, y + dy + 19, 14, { max: 50 });
+  } else ui.text(tr('hud.use'), x, y + dy + 1, 16, { max: 56 });
   c.globalAlpha = 1;
 }
 
@@ -200,7 +201,7 @@ function drawLiftPanel(ui: Ui, s: Screen, w: World, ins: Insets) {
     const yy = y + 10 + i * (h + 6), here = p.storey === w.storey, id = here ? 'lift-close' : `lift-${p.storey}`;
     const down = ui.area(id, x + 6, yy - 3, wd - 12, h + 6);
     ui.round(x + 10, yy + (down ? 3 : 0), wd - 20, h, 14, here ? '#d9c3a3' : '#c9352f');
-    ui.text(w.level.storeys[p.storey].name, x + wd / 2, yy + h / 2 + 1 + (down ? 3 : 0), 23, here ? { color: INK, stroke: null } : {});
+    ui.text(trData(w.level.storeys[p.storey].name), x + wd / 2, yy + h / 2 + 1 + (down ? 3 : 0), 23, here ? { color: INK, stroke: null } : {});
   });
 }
 

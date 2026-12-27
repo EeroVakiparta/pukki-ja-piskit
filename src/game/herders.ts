@@ -11,6 +11,7 @@ import { biteSanta } from './santa';
 import { angDiff, clamp, pick, rand, turnTo } from './util';
 import { Walker } from './walker';
 import type { World } from './world';
+import { tr } from './i18n';
 
 type HerderState = 'idle' | 'spot' | 'chase' | 'fetch' | 'grab' | 'proud' | 'stunned' | 'search' | 'return';
 interface Place extends Pt { storey: number }
@@ -169,7 +170,7 @@ export class Herders extends Rules {
     if (!o || h.t > 14) { h.calm = 5; h.aware = 0; h.set('return'); return; }
     if (h.storey === o.storey && Math.hypot(h.x - o.x, h.y - o.y) < 1.8 * TILE && w.house.lineOfSight(h.x, h.y, o.x, o.y)) {
       o.last = { ...h.last }; o.lostT = 0; o.calm = 0; this.spot(o);
-      if (!w.away) w.fx.word('He is here!', h.x, h.y - 90, '#ffe3b0', 24);
+      if (!w.away) w.fx.word(tr('herders.here'), h.x, h.y - 90, '#ffe3b0', 24);
       h.calm = 5; h.aware = 0; h.set('return');
       return;
     }
@@ -212,7 +213,7 @@ export class Herders extends Rules {
     return null;
   }
 
-  hint() { return this.w.time > 2 && this.w.time < 6 ? 'They are up and waiting for you.\nStay out of the light!' : null; }
+  hint() { return this.w.time > 2 && this.w.time < 6 ? tr('herders.up') : null; }
   snapshot() {
     return { herders: { catches: this.catches, stuns: this.stuns, stairs: this.stairs, list: this.list.map((h) => ({ who: h.who, state: h.state, storey: h.storey, x: Math.round(h.x), y: Math.round(h.y), aware: +h.aware.toFixed(2), climbing: !!h.climb })) } };
   }

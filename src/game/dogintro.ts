@@ -8,15 +8,12 @@ import type { Insets } from './hud';
 import type { Screen } from './render';
 import { CREAM, GOLD, GREEN, INK, RED, type Ui } from './ui';
 import { clamp, smooth } from './util';
+import { tr, trNum } from './i18n';
 
-const FROM: Record<BreedId, string> = {
-  yorkie: 'England', chihuahua: 'Mexico', labrador: 'Canada and Britain', bulldog: 'England', lapphund: 'Finnish Lapland', spitz: 'Finland',
-  bernese: 'Switzerland', stbernard: 'the Swiss Alps', shiba: 'Japan', akita: 'Japan', ridgeback: 'Phu Quoc, Vietnam',
-};
 const ALL: Record<ClothingId, boolean> = { hat: true, beard: true, coat: true, gloves: true, boots: true, trousers: true };
 
 type Ctx = CanvasRenderingContext2D;
-interface Panel { title: string; text: string; draw: (c: Ctx, t: number) => void; zoom?: number }
+interface Panel { title: string; text: string; draw: (c: Ctx, t: number) => void; zoom?: number; /** The furniture card. */ sofa?: boolean }
 
 // Little pictures: world units, floor at y = 0, about 190 wide, characters stand near x = 0.
 function dog(c: Ctx, breed: BreedId, x: number, y: number, p: Partial<DogPose>) {
@@ -27,7 +24,7 @@ function santa(c: Ctx, x: number, y: number, p: Partial<SantaPose>, wearing = AL
 }
 function chair(c: Ctx, x: number, y: number, t: number) { c.save(); c.translate(x, y); art.drawFurniture(c, put('armchair', 0, 0), 'usa', t); c.restore(); }
 const cycle = (t: number, n: number) => t % n;
-const sec = (v: number) => `${Math.round(v * 10) / 10} s`;
+const sec = (v: number) => `${trNum(Math.round(v * 10) / 10)} s`;
 
 function hangs(c: Ctx, b: BreedId, t: number) {
   const q = cycle(t, 2.8), k = clamp((q - 1.8) / SANTA.jumpTime, 0, 1), z = q > 1.8 ? 4 * SANTA.jumpHeight * k * (1 - k) : 0;
@@ -70,53 +67,53 @@ function onChair(c: Ctx, b: BreedId, t: number) {
 function special(b: BreedId): Panel | null {
   const B = BREEDS[b];
   switch (b) {
-    case 'chihuahua': return { title: 'Calls every dog in earshot', text: 'Sleepers wake up, the others come running.', draw: (c, t) => {
+    case 'chihuahua': return { title: tr('dog.calls'), text: tr('dog.callsText'), draw: (c, t) => {
       const q = cycle(t, 3.4), k = smooth((q - 1.4) / 1);
       for (let i = 0; i < 2; i++) { const r = (t * 1.3 + i / 2) % 1; c.strokeStyle = `rgba(255,150,60,${1 - r})`; c.lineWidth = 5; c.beginPath(); c.ellipse(-56, -8, 24 + 120 * r, 12 + 54 * r, 0, 0, 7); c.stroke(); }
       dog(c, b, -56, 2, { anim: 'bark', animT: t, z: Math.abs(Math.sin(t * 8)) * 6 });
       dog(c, 'yorkie', 92 - 66 * k, 6, { anim: k > 0 && k < 1 ? 'run' : 'bark', animT: q, facing: -1, bubble: 'alert' });
       dog(c, 'bulldog', 62 - 40 * smooth((q - 2) / 1), -14, { anim: q < 1.8 ? 'sleep' : 'run', animT: q, facing: -1, bubble: q < 1.8 ? 'sleep' : undefined });
     } };
-    case 'labrador': return { title: 'Loves cookies', text: 'Finds a cookie, forgets all about you.', draw: (c, t) => {
+    case 'labrador': return { title: tr('dog.cookies'), text: tr('dog.cookiesText'), draw: (c, t) => {
       const q = cycle(t, 3.6), k = smooth(q / 1);
       if (q < 1.9) { c.save(); c.translate(46, 0); art.drawPickup(c, 'cookie', t); c.restore(); }
       dog(c, b, -56 + 72 * k, 3, { anim: k < 1 ? 'run' : 'eat', animT: q });
     } };
-    case 'bulldog': return { title: 'Tires quickly', text: `Runs ${sec(BULLDOG.burst)}, then rests ${sec(BULLDOG.rest)}. Sleeps deeply.`, draw: (c, t) => {
+    case 'bulldog': return { title: tr('dog.tires'), text: tr('dog.tiresText', { run: sec(BULLDOG.burst), rest: sec(BULLDOG.rest) }), draw: (c, t) => {
       const T = BULLDOG.burst, q = cycle(t, T + BULLDOG.rest), run = q < T;
       dog(c, b, run ? -80 + 110 * (q / T) : 30, 3, { anim: run ? 'run' : 'idle', animT: q });
       if (!run) for (let i = 0; i < 3; i++) { const k = (q * 1.6 + i / 3) % 1; c.globalAlpha = 1 - k; c.fillStyle = '#fff'; c.beginPath(); c.arc(62 + k * 18, -34 - k * 12, 4 + k * 5, 0, 7); c.fill(); c.globalAlpha = 1; }
     } };
-    case 'lapphund': return { title: 'Howls the house awake', text: 'Its howl wakes every dog in the room.', draw: (c, t) => {
+    case 'lapphund': return { title: tr('dog.howls'), text: tr('dog.howlsText'), draw: (c, t) => {
       const q = cycle(t, 3);
       if (q > 0.5 && q < 1.6) { const k = (q - 0.5) / 1.1; c.strokeStyle = `rgba(255,190,80,${1 - k})`; c.lineWidth = 5; c.beginPath(); c.ellipse(-44, -8, 30 + 110 * k, 16 + 50 * k, 0, 0, 7); c.stroke(); }
       dog(c, b, -44, 2, { anim: q > 0.5 && q < 1.8 ? 'bark' : 'idle', animT: q });
       dog(c, 'yorkie', 52, 4, { anim: q < 1.2 ? 'sleep' : 'bark', animT: q, facing: -1, bubble: q < 1.2 ? 'sleep' : 'alert' });
     } };
-    case 'spitz': return { title: 'Runs in zig-zags', text: 'Hard to read. Watch for the moment it stops.', draw: (c, t) => {
+    case 'spitz': return { title: tr('dog.zigzag'), text: tr('dog.zigzagText'), draw: (c, t) => {
       const q = cycle(t, 2.6) / 2.6, at = (k: number) => ({ x: -84 + 168 * k, y: -6 + Math.sin(k * 16) * 17 });
       c.strokeStyle = 'rgba(201,53,47,0.5)'; c.lineWidth = 4; c.setLineDash([7, 8]); c.beginPath(); for (let k = 0; k < q; k += 0.02) c.lineTo(at(k).x, at(k).y); c.stroke(); c.setLineDash([]);
       dog(c, b, at(q).x, at(q).y, { anim: 'run', animT: t });
     } };
-    case 'shiba': return { title: 'Strikes from afar', text: `Waits, then leaps ${Math.round((B.lungeV * B.lungeT) / 64)} tiles in one go. Jump!`, draw: (c, t) => {
+    case 'shiba': return { title: tr('dog.afar'), text: tr('dog.afarText', { n: Math.round((B.lungeV * B.lungeT) / 64) }), draw: (c, t) => {
       const q = cycle(t, 2.4), k = clamp((q - 1.3) / B.lungeT, 0, 1);
       c.fillStyle = `rgba(255,90,60,${k > 0 ? 0 : 0.35 * clamp(q - 0.4, 0, 1)})`; c.fillRect(-62, -10, 150, 18);
       dog(c, b, -64 + 128 * k, 3, { anim: q < 1.3 ? 'idle' : k < 1 ? 'lunge' : 'idle', animT: q, z: 60 * k * (1 - k), bubble: q > 0.6 && q < 1.3 ? 'alert' : undefined });
     } };
-    case 'akita': return { title: 'Guards its spot', text: 'Will not follow you far. Lure it away.', draw: (c, t) => {
+    case 'akita': return { title: tr('dog.guards'), text: tr('dog.guardsText'), draw: (c, t) => {
       const x = Math.sin(t * 1.3) * 34;
       c.strokeStyle = 'rgba(201,53,47,0.55)'; c.lineWidth = 4; c.setLineDash([10, 8]); c.beginPath(); c.ellipse(-22, -4, 66, 26, 0, 0, 7); c.stroke(); c.setLineDash([]);
       c.save(); c.translate(-22, -14); art.drawGift(c, 0); c.restore();
       dog(c, b, -22 + x, 6, { anim: 'walk', animT: t, facing: Math.cos(t * 1.3) > 0 ? 1 : -1 }); santa(c, 74, 4, { facing: -1, animT: t });
     } };
-    case 'ridgeback': return LEAPERS.has(b) ? { zoom: 0.55, title: 'Leaps on furniture', text: 'Standing on a chair does not save you from this one.', draw: (c, t) => {
+    case 'ridgeback': return LEAPERS.has(b) ? { zoom: 0.55, title: tr('dog.leaps'), text: tr('dog.leapsText'), draw: (c, t) => {
       const q = cycle(t, 2.4), k = clamp((q - 0.9) / 0.4, 0, 1);
       chair(c, 6, -46, t); dog(c, b, -62 + 100 * k, k > 0.5 ? -12 : 3, { anim: k > 0 && k < 1 ? 'lunge' : 'bark', animT: q, z: PLATFORM_Z * k + 70 * k * (1 - k), bubble: k ? undefined : 'alert' });
     } } : null;
     case 'bernese': case 'stbernard': {
       if (B.run >= SANTA.run) return null;
       const r = B.run / SANTA.run, wide = B.pad > 10;
-      return { title: 'You can outrun it', text: wide ? 'Slow, but its bite reaches wide.' : `Only ${Math.round(r * 100)} % of your speed.`, draw: (c, t) => {
+      return { title: tr('dog.outrun'), text: wide ? tr('dog.outrunWide') : tr('dog.outrunText', { n: Math.round(r * 100) }), draw: (c, t) => {
         const q = cycle(t, 2.2) / 2.2; santa(c, -50 + 130 * q, 0, { anim: 'walk', animT: t });
         dog(c, b, -92 + 130 * q * r, 4, { anim: 'run', animT: t * r });
       } };
@@ -128,22 +125,22 @@ function special(b: BreedId): Panel | null {
 /** Three panels: how it attacks, its trick (or the furniture), and doors. */
 function panels(b: BreedId, country: CountryId): Panel[] {
   const B = BREEDS[b], need = B.opensDoors ? (B.firstTry ?? DOOR.firstTry) + DOOR.tryEvery : null, out: Panel[] = [];
-  if (B.attack === 'bark') out.push({ title: 'All bark, no bite', text: 'It never touches you. It keeps its distance and yaps.', draw: (c, t) => yaps(c, b, t) });
+  if (B.attack === 'bark') out.push({ title: tr('dog.bark'), text: tr('dog.barkText'), draw: (c, t) => yaps(c, b, t) });
   else if (B.attack === 'latch') out.push(B.size === 'small'
-    ? { title: 'Hangs on!', text: 'JUMP to shake it off, or it rips a piece away.', draw: (c, t) => hangs(c, b, t) }
-    : { title: 'Grabs and drags', text: 'Heavy as an anchor. JUMP to get loose.', draw: (c, t) => drags(c, b, t) });
-  else out.push({ title: 'Bites and runs', text: 'Jump over the leap, or it takes a piece of clothing.', draw: (c, t) => bites(c, b, t) });
-  out.push(special(b) ?? { title: 'Too small for the sofa...', text: `...for ${sec(PERCH.safe)}. Then it scrambles up!`, zoom: 0.5, draw: (c, t) => onChair(c, b, t) });
+    ? { title: tr('dog.hangs'), text: tr('dog.hangsText'), draw: (c, t) => hangs(c, b, t) }
+    : { title: tr('dog.drags'), text: tr('dog.dragsText'), draw: (c, t) => drags(c, b, t) });
+  else out.push({ title: tr('dog.bites'), text: tr('dog.bitesText'), draw: (c, t) => bites(c, b, t) });
+  out.push(special(b) ?? { title: tr('dog.sofa'), text: tr('dog.sofaText', { n: sec(PERCH.safe) }), zoom: 0.5, sofa: true, draw: (c, t) => onChair(c, b, t) });
   out.push(need
-    ? { title: 'Opens doors', text: `Paws at it: ${Math.round(DOOR.tryChance * 100)} % each second.`, draw: (c, t) => atDoor(c, b, country, t, need) }
-    : { title: 'Stopped by doors', text: B.attack === 'bark' ? 'Shut one between you and it goes quiet.' : 'Shut the door behind you!', draw: (c, t) => atDoor(c, b, country, t, need) });
+    ? { title: tr('dog.opens'), text: tr('dog.opensText', { n: Math.round(DOOR.tryChance * 100) }), draw: (c, t) => atDoor(c, b, country, t, need) }
+    : { title: tr('dog.stopped'), text: B.attack === 'bark' ? tr('dog.stoppedBark') : tr('dog.stoppedText'), draw: (c, t) => atDoor(c, b, country, t, need) });
   return out;
 }
 
 function bars(ui: Ui, b: BreedId, x: number, y: number, w: number) {
   const B = BREEDS[b], c = ui.ctx, all = Object.values(BREEDS), top = (f: (q: typeof B) => number) => Math.max(...all.map(f));
   const fast = Math.max(SANTA.run, top((q) => q.run)) * 1.05, cw = w / 3;
-  const row: Array<[string, number, string]> = [['Speed', B.run / fast, '#e0703a'], ['Eyes', B.see / top((q) => q.see), '#3f7fb5'], ['Ears', B.hear / top((q) => q.hear), '#8a5bb0']];
+  const row: Array<[string, number, string]> = [[tr('intro.speed'), B.run / fast, '#e0703a'], [tr('intro.eyes'), B.see / top((q) => q.see), '#3f7fb5'], [tr('intro.ears'), B.hear / top((q) => q.hear), '#8a5bb0']];
   row.forEach(([name, k, col], i) => {
     const bx = x + i * cw + 8, bw = cw - 16;
     ui.text(name, bx, y, 15, { color: INK, stroke: null, align: 'left' });
@@ -153,7 +150,7 @@ function bars(ui: Ui, b: BreedId, x: number, y: number, w: number) {
     // Santa's own running speed, for comparison.
     const m = bx + bw * (SANTA.run / fast);
     c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.moveTo(m, y + 7); c.lineTo(m, y + 29); c.stroke();
-    ui.text('you', m, y - 1, 12, { color: '#7a5a48', stroke: null });
+    ui.text(tr('intro.you'), m, y - 1, 12, { color: '#7a5a48', stroke: null });
   });
 }
 
@@ -171,10 +168,10 @@ export function drawDogIntro(ui: Ui, s: Screen, b: BreedId, country: CountryId, 
   const pop = 1 - (1 - smooth(t / 0.35)) * 0.12;
   c.translate(W / 2, H / 2); c.scale(pop, pop); c.translate(-W / 2, -H / 2);
 
-  ui.text('New dog!', W / 2, 24, 22, { color: GOLD });
+  ui.text(tr('intro.new'), W / 2, 24, 22, { color: GOLD });
   if (pages > 1) ui.text(`${page + 1} / ${pages}`, W - 34, 24, 16);
-  ui.text(B.label, W / 2, 58, 34, { max: W - 30 });
-  ui.text(`From ${FROM[b]}`, W / 2, 86, 16, { color: '#ffe9c4', max: W - 30 });
+  ui.text(tr(`breed.${b}`), W / 2, 58, 34, { max: W - 30 });
+  ui.text(tr(`from.${b}`), W / 2, 86, 16, { color: '#ffe9c4', max: W - 30 });
 
   // The stage: walks in, barks, attacks.
   const gy = 246;
@@ -205,7 +202,7 @@ export function drawDogIntro(ui: Ui, s: Screen, b: BreedId, country: CountryId, 
     wrap(ui, p.text, 180, y + 48, 14.5, 188);
     c.restore();
   });
-  if (t > 0.5) { c.globalAlpha = 0.65 + 0.35 * Math.sin(t * 5); ui.text(page + 1 < pages ? 'Tap for the next dog' : 'Tap to go on', W / 2, 710, 22, { color: CREAM }); c.globalAlpha = 1; }
+  if (t > 0.5) { c.globalAlpha = 0.65 + 0.35 * Math.sin(t * 5); ui.text(page + 1 < pages ? tr('intro.next') : tr('intro.go'), W / 2, 710, 22, { color: CREAM }); c.globalAlpha = 1; }
   c.restore();
 }
 

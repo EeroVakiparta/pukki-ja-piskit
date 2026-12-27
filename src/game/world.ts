@@ -23,6 +23,7 @@ import type { Controls } from './input';
 import { fullWardrobe, makeSanta, setAnim, shakeOff, updateGifts, updateSanta, wornList, type Santa } from './santa';
 import { clamp, lerp, smooth } from './util';
 import { CLOTHING } from '../types';
+import { tr } from './i18n';
 
 export type Phase = 'drop' | 'play' | 'climb' | 'lost' | 'done';
 export const DROP_TIME = 0.95, CLIMB_TIME = 1.35, LOST_TIME = 2.3;
@@ -143,7 +144,7 @@ export class World {
   get wayOut(): Rect { return this.rules?.exit?.rect ?? this.hearth; }
   get exitStorey() { return this.rules?.exit?.storey ?? this.entryStorey; }
   /** "Back up the chimney!" */
-  get back() { return this.rules?.back ?? this.entry.back; }
+  get back() { return this.rules?.back ?? tr(this.entry.back); }
   /** No dog can see or hear him: on the stairs or in the shut lift. */
   get hidden() { return !!this.trip && (this.trip.kind !== 'lift' || this.trip.phase === 'move'); }
   /** Runs something on another storey as if it were the current one. */
@@ -180,7 +181,7 @@ export class World {
     if (this.memory.clever || this.phase !== 'play' || this.away || this.hidden || Math.hypot(x - s.x, y - s.y) > 5.5 * TILE) return;
     if (!this.house.lineOfSight(s.x, s.y, o.axis === 'v' ? x + Math.sign(s.x - x) * k : x, o.axis === 'h' ? y + Math.sign(s.y - y) * k : y)) return;
     this.memory.clever = true;
-    this.later(0.45, () => { if (this.phase !== 'play') return; this.speech = { text: 'Clever girl...', t: 0 }; audio.play('santa_clever'); });
+    this.later(0.45, () => { if (this.phase !== 'play') return; this.speech = { text: tr('q.clever'), t: 0 }; audio.play('santa_clever'); });
   }
   /** A film-wink line, once per visit, after whatever he is saying now. False = none (left). */
   quote(m: Moment, delay = 0, tree = false): boolean {
@@ -190,7 +191,7 @@ export class World {
     this.said.add(m);
     this.later(Math.max(delay, this.speech ? SPEECH - this.speech.t + 0.1 : 0), () => {
       if (this.phase === 'lost') return;
-      this.speech = { text, t: 0 }; audio.play('bonus_quote', { variant: `${id}:${m}` });
+      this.speech = { text: tr(text), t: 0 }; audio.play('bonus_quote', { variant: `${id}:${m}` });
     });
     return true;
   }
@@ -293,16 +294,16 @@ export class World {
       if (p.kind === 'cookie') {
         if (this.rules?.cookie(p)) continue;
         p.taken = true; s.boost = SANTA.boostTime;
-        this.fx.sparkle(p.x, p.y, 14); this.fx.word('Yum! Speed!', p.x, p.y - 70, '#ffe082', 26);
+        this.fx.sparkle(p.x, p.y, 14); this.fx.word(tr('word.yum'), p.x, p.y - 70, '#ffe082', 26);
         this.sfx('cookie', p.x, p.y); this.sfx('santa_munch', p.x, p.y); this.later(0.25, () => this.sfx('boost_start', s.x, s.y));
         continue;
       }
       // Clothes he already wears turn into a piece he is missing.
       const id = !s.wearing[p.kind] ? p.kind : CLOTHING.find((c) => !s.wearing[c]);
-      if (!id) { if (!this.message) this.say('Fully dressed!'); continue; }
+      if (!id) { if (!this.message) this.say(tr('say.dressed')); continue; }
       p.taken = true; s.wearing[id] = true;
       if (++this.dressed >= MODE.clothesPerHouse) for (const f of this.floors) for (const o of f.pickups) if (o.kind !== 'cookie' && !o.taken) { o.taken = true; if (f === this.floors[this.storey]) this.fx.dust(o.x, o.y, 6); }
-      this.fx.sparkle(p.x, p.y, 20, 18); this.fx.word(`+ ${id}`, p.x, p.y - 80, '#ffd9d0', 28);
+      this.fx.sparkle(p.x, p.y, 20, 18); this.fx.word(tr(`wear.${id}`), p.x, p.y - 80, '#ffd9d0', 28);
       this.sfx('clothes_pickup', p.x, p.y);
       if (id === 'boots' && this.level.id === 'diehard-1') this.quote('mid', 0.3);
     }
@@ -320,7 +321,7 @@ export class World {
     if (this.giftsLeft <= 0) {
       s.cheerT = 0.9; this.sfx('gifts_done', s.x, s.y);
       this.later(0.45, () => this.sfx(Math.random() < 0.5 ? 'santa_hoho' : 'santa_cheer', s.x, s.y));
-      this.say(`All done! ${this.back}`);
+      this.say(tr('say.allDone', { back: this.back }));
     }
   }
 
@@ -329,7 +330,7 @@ export class World {
     if (!f || this.trip || s.airT >= 0 || s.on || rectDist(f, s.x, s.y) > SANTA.r + 7) return;
     // Only from the front, the side the fire is on.
     if (!out && s.y < f.y1) return;
-    if (!this.exitOpen) { if (this.time > 5 && !this.message) this.say('Gifts first!'); return; }
+    if (!this.exitOpen) { if (this.time > 5 && !this.message) this.say(tr('say.giftsFirst')); return; }
     const no = this.rules?.blockExit();
     if (no) { this.say(no); return; }
     if (s.latched.length) shakeOff(this);

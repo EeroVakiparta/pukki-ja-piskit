@@ -8,6 +8,7 @@ import { Rules, type Brush, type NightBrush, type Pill } from './rules';
 import { biteSanta } from './santa';
 import { clamp, damp, pick, rand } from './util';
 import type { World } from './world';
+import { tr } from './i18n';
 
 type S = 'drift' | 'chase' | 'held' | 'away' | 'flee';
 const G = {
@@ -116,7 +117,7 @@ export class Ghosts extends Rules {
     this.chills++; this.lastChill = w.time; this.slowT = G.freeze + G.slow;
     g.set('away'); const a = Math.atan2(g.y - s.y, g.x - s.x) + rand(-0.6, 0.6);
     g.goal = { x: clamp(s.x + Math.cos(a) * 5 * TILE, 80, w.house.w * TILE - 80), y: clamp(s.y + Math.sin(a) * 5 * TILE, 80, w.house.h * TILE - 80) };
-    w.sfx('ghost_pass', s.x, s.y); w.fx.ring(s.x, s.y, 70, '#bfe6ff'); w.fx.word('Brrr!', s.x, s.y - 110, '#cfeaff', 32); w.fx.shake = Math.max(w.fx.shake, 0.3);
+    w.sfx('ghost_pass', s.x, s.y); w.fx.ring(s.x, s.y, 70, '#bfe6ff'); w.fx.word(tr('ghosts.brr'), s.x, s.y - 110, '#cfeaff', 32); w.fx.shake = Math.max(w.fx.shake, 0.3);
     s.vx = s.vy = 0; s.push = { vx: 0, vy: 0, t: G.freeze, slide: false };
     if (twice) biteSanta(w, null);
     s.inv = G.freeze + 2;
@@ -126,7 +127,7 @@ export class Ghosts extends Rules {
   treeFell(at: Pt, storey: number) {
     this.lights.blow();
     for (const g of this.list) if (g.storey === storey && g.state !== 'away') { g.set('chase'); g.ward = 0; g.cd = 0; g.free = 4; g.lostT = -4; g.last = { x: at.x, y: at.y }; }
-    return 'The lamps went out!\nThe ghosts are coming!';
+    return tr('ghosts.lamps');
   }
   /** They come floating up the stairs after him. */
   leaves(to: StoreyPos) {
@@ -140,12 +141,12 @@ export class Ghosts extends Rules {
   hint(key: string) {
     const w = this.w, u = w.usable, after = this.here.some((g) => g.state === 'chase');
     if (w.santa.push) return null;
-    if (this.here.some((g) => g.state === 'held')) return 'The shut door holds it,\nbut not for long!';
-    if (after && u?.kind === 'door' && u.door.want) return `${key} to shut the door behind you`;
-    if (after) return 'Light a lamp or shut a door!\nJumping does not help.';
-    return w.time > 1 && w.time < 6 ? 'They walk through walls, but not\nthrough shut doors or into light' : null;
+    if (this.here.some((g) => g.state === 'held')) return tr('ghosts.holds');
+    if (after && u?.kind === 'door' && u.door.want) return tr('ghosts.shut', { key });
+    if (after) return tr('ghosts.lamp');
+    return w.time > 1 && w.time < 6 ? tr('ghosts.walls') : null;
   }
-  pill(): Pill | null { return this.slowT > 0 ? { big: `${Math.ceil(this.slowT)} s`, small: 'Chilled', hot: this.w.time - this.lastChill < G.again, clock: null } : null; }
+  pill(): Pill | null { return this.slowT > 0 ? { big: `${Math.ceil(this.slowT)} s`, small: tr('ghosts.pill'), hot: this.w.time - this.lastChill < G.again, clock: null } : null; }
   snapshot() { return { ghosts: { chills: this.chills, warded: this.warded, kept: +this.kept.toFixed(2), slowT: +Math.max(0, this.slowT).toFixed(1), list: this.list.map((g) => ({ state: g.state, storey: g.storey, x: Math.round(g.x), y: Math.round(g.y) })) } }; }
 
   drawSprites(b: Brush) { for (const g of this.here) drawBeast(b, g, g.pose(g.state === 'chase' && this.near(g.x, g.y, 1.4) ? 'attack' : g.gait(90), { phase: clamp(g.fade, 0, 1), z: 6 + Math.sin(g.animT * 2) * 4, animT: g.animT }), 0, g.y + (this.w.house.isFree(toTile(g.x), toTile(g.y)) ? 0 : 60)); }

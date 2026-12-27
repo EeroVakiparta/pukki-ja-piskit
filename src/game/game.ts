@@ -20,6 +20,7 @@ import type { Ui } from './ui';
 import { clamp, damp, smooth } from './util';
 import { rideTo, liftStops } from './travel';
 import { CLIMB_TIME, DROP_TIME, LOST_TIME, World, type RunMemory } from './world';
+import { setLang, tr } from './i18n';
 
 type Mode = 'title' | 'dogs' | 'roof-out' | 'roof-in' | 'country' | 'map' | 'house' | 'gameover' | 'win';
 export interface Flags { level: string | null; debug: boolean; god: boolean; bot: boolean; skill: number; speed: number; /** Leave out the pages about new breeds. */ skipIntros: boolean; /** With `level`: begin on its roof instead of inside. */ roof: boolean; /** Fixes the draw of houses, for tests. */ seed: number | null; /** ?specials=: fixes the special houses at 3, 6, 9, 15. Such a run is never on the high-score list. */ specials: string[] | null }
@@ -95,7 +96,7 @@ export class Game {
 
   private get breeds(): BreedId[] { return [...new Set(this.level.storeys.flatMap((s) => s.dogs).map((d) => d.breed))]; }
 
-  private get place() { return this.demo ? 'Test' : this.practice && this.level.bonus ? 'Bonus' : `${this.index + 1}/${this.run.length}`; }
+  private get place() { return this.demo ? tr('hud.test') : this.practice && this.level.bonus ? tr('hud.bonus') : `${this.index + 1}/${this.run.length}`; }
   /** A special house away from the country the run is in (never when jumping straight into houses). */
   private detour(i = this.index) { return !this.practice && isDetour(this.run, i); }
   private tally(L: LevelDef): Tally { return L.bonus && !this.practice ? 'special' : L.country; }
@@ -208,6 +209,7 @@ export class Game {
     if (id) audio.play('ui_tap');
     if (id === 'scores') { this.openBoard(m === 'title' ? 'title' : 'end'); return; }
     if (id === 'close') { this.board = null; return; }
+    if (id === 'lang-fi' || id === 'lang-en') { setLang(id === 'lang-fi' ? 'fi' : 'en'); return; }
     if (id === 'mute') { audio.setMuted(!audio.isMuted()); return; }
     if (this.paused) {
       if (id === 'resume') this.resume();
@@ -322,7 +324,7 @@ export class Game {
     switch (this.mode) {
       case 'title': drawTitle(ui, s, this.time, ins, audio.isMuted(), this.grinchOpen && !this.grinchBase); if (this.board) drawBoard(ui, s, this.board, this.time, ins); break;
       case 'roof-out': case 'roof-in':
-        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry, grinch: isGrinch(this.level), note: this.note, guest: this.guest, place: this.demo ? 'Test house' : this.practice && this.level.bonus ? 'Bonus house' : `House ${this.index + 1} / ${this.run.length}${this.level.bonus ? '  ·  special' : ''}` }, this.time, ins);
+        drawRoof(ui, s, { level: this.level, stage: this.mode === 'roof-in' ? 'in' : 'out', p: clamp(this.roofP, 0, 1), t: this.t, wearing: this.wearing, placed: this.level.gifts, entry: this.entry, grinch: isGrinch(this.level), note: this.note, guest: this.guest, place: this.demo ? tr('roof.test') : this.practice && this.level.bonus ? tr('roof.bonus') : tr('roof.house', { n: this.index + 1, of: this.run.length }) + (this.level.bonus ? tr('roof.special') : '') }, this.time, ins);
         if (this.roofP > 0.8 && this.mode === 'roof-in') ui.dim(s.w, s.h, (this.roofP - 0.8) * 5);
         break;
       case 'dogs': drawDogIntro(ui, s, this.intros[Math.min(this.introAt, this.intros.length - 1)], this.level.country, this.introAt, this.intros.length, this.t, ins); break;

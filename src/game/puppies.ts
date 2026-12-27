@@ -10,6 +10,7 @@ import { Rules, type Arc, type Brush, type NightBrush, type Pill } from './rules
 import { biteSanta } from './santa';
 import { rand } from './util';
 import type { Pickup, World } from './world';
+import { tr } from './i18n';
 
 type S = 'play' | 'chase' | 'heap' | 'bait' | 'zoom' | 'carry';
 const P = {
@@ -116,7 +117,7 @@ export class Puppies extends Rules {
     if (id && had[id] && !s.wearing[id] && heap.length) {
       const q = SET_PIECES.puppies.basket, thief = heap.reduce((a, b) => (Math.hypot(a.x - centre(q.tx), a.y - centre(q.ty)) < Math.hypot(b.x - centre(q.tx), b.y - centre(q.ty)) ? a : b));
       thief.carry = id;
-      w.later(1.7, () => w.say('It went to their basket.\nYou can fetch it back!'));
+      w.later(1.7, () => w.say(tr('puppies.basket')));
     }
     this.wake(1);
   }
@@ -148,7 +149,7 @@ export class Puppies extends Rules {
     p.taken = true; this.thrown++;
     // Nobody to throw it to: it just lies there.
     this.bait = { ...to, x0: s.x, y0: s.y - 40, t: 0, storey: w.storey, kept: this.here.length ? null : p };
-    w.sfx('whoosh', s.x, s.y, 0.8); w.fx.word('Fetch!', s.x, s.y - 110, '#ffe082', 28);
+    w.sfx('whoosh', s.x, s.y, 0.8); w.fx.word(tr('puppies.fetch'), s.x, s.y - 110, '#ffe082', 28);
     return true;
   }
   private fly(dt: number) {
@@ -165,12 +166,12 @@ export class Puppies extends Rules {
   hint() {
     const w = this.w, n = this.close.length;
     if (w.santa.push?.slide) return null;
-    if (n >= P.crowd) return 'Too many! Hop on to something,\nor get through a door!';
-    if (n >= 3) return 'Puppies slow you down';
-    if (this.here.length && w.pickups.some((p) => p.kind === 'cookie' && !p.taken && this.near(p.x, p.y, 3))) return 'Run over a cookie to throw it.\nThey will all go after it!';
-    return w.time > 1 && w.time < 6 ? 'They only want to play.\nThey cannot climb the stairs.' : null;
+    if (n >= P.crowd) return tr('puppies.many');
+    if (n >= 3) return tr('puppies.slow');
+    if (this.here.length && w.pickups.some((p) => p.kind === 'cookie' && !p.taken && this.near(p.x, p.y, 3))) return tr('puppies.throw');
+    return w.time > 1 && w.time < 6 ? tr('puppies.play') : null;
   }
-  pill(): Pill | null { const n = this.close.length; return this.here.length ? { big: `${n} / ${P.crowd}`, small: 'At your feet', hot: n >= P.crowd, clock: null } : null; }
+  pill(): Pill | null { const n = this.close.length; return this.here.length ? { big: `${n} / ${P.crowd}`, small: tr('puppies.pill'), hot: n >= P.crowd, clock: null } : null; }
   snapshot() { return { puppies: { close: this.close.length, drag: +this.drag.toFixed(2), crowdT: +this.crowdT.toFixed(2), heaps: this.heaps, thrown: this.thrown, bait: this.bait && +this.bait.t.toFixed(1), list: this.list.map((p) => ({ state: p.state, x: Math.round(p.x), y: Math.round(p.y), carry: p.carry })) } }; }
 
   drawSprites(b: Brush) {

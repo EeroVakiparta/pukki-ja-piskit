@@ -13,6 +13,7 @@ import { Rules, type Brush, type NightBrush, type Pill } from './rules';
 import { biteSanta, setAnim } from './santa';
 import { angDiff, clamp, damp, rand } from './util';
 import type { Pickup, World } from './world';
+import { tr } from './i18n';
 
 /** Every feel number of the station. Speeds in world units per second (a tile is 64). */
 export const ORBIT = {
@@ -222,7 +223,7 @@ export class Orbit extends Rules {
   cookie(p: Pickup) {
     const w = this.w, s = w.santa;
     p.taken = true; s.boost = O.jetTime;
-    w.fx.sparkle(p.x, p.y, 14); w.fx.word('Cookie jet!', p.x, p.y - 70, '#ffe082', 26);
+    w.fx.sparkle(p.x, p.y, 14); w.fx.word(tr('orbit.jet'), p.x, p.y - 70, '#ffe082', 26);
     w.sfx('cookie', p.x, p.y); w.sfx('santa_munch', p.x, p.y); w.later(0.25, () => w.sfx('boost_start', s.x, s.y));
     return true;
   }
@@ -241,7 +242,7 @@ export class Orbit extends Rules {
       k.cd = 0.9; this.bumps++;
       const n = unit(s.x - k.x, s.y - k.y), away = unit(n.x + (k.b.x - k.a.x) * k.way * 0.004, n.y + (k.b.y - k.a.y) * k.way * 0.004);
       this.launch(away.x, away.y, 'spin');
-      w.sfx('door_locked_thud', s.x, s.y, 0.9); w.fx.word('Bump!', s.x, s.y - 90, '#cfeaff', 24); w.fx.stars(s.x, s.y, 40, 4); w.noise = Math.max(w.noise, 0.9);
+      w.sfx('door_locked_thud', s.x, s.y, 0.9); w.fx.word(tr('orbit.bump'), s.x, s.y - 90, '#cfeaff', 24); w.fx.stars(s.x, s.y, 40, 4); w.noise = Math.max(w.noise, 0.9);
     }
     for (const l of this.loose) {
       if (l.cd > 0 || Math.hypot(l.x - s.x, l.y - s.y) > R + O.loose.r) continue;
@@ -252,7 +253,7 @@ export class Orbit extends Rules {
       // Knocked off his line, a little.
       const side = Math.sign(n.x * this.v.y - n.y * this.v.x) || 1, a = Math.atan2(this.v.y, this.v.x) + side * rand(0.22, 0.4);
       this.v = { x: Math.cos(a), y: Math.sin(a) }; this.bumps++;
-      if (l.loud) { w.sfx('trap_crash', l.x, l.y, 0.55, 0.3); w.fx.word('Clang!', l.x, l.y - 60, '#ffd9d0', 24); w.noise = Math.max(w.noise, O.noiseClang); }
+      if (l.loud) { w.sfx('trap_crash', l.x, l.y, 0.55, 0.3); w.fx.word(tr('orbit.clang'), l.x, l.y - 60, '#ffd9d0', 24); w.noise = Math.max(w.noise, O.noiseClang); }
       else w.sfx('orbit_grab', l.x, l.y, 0.6, 0.1);
     }
   }
@@ -404,28 +405,28 @@ export class Orbit extends Rules {
     this.launch(-Math.cos(a), -Math.sin(a), 'spin');
     s.inv = Math.max(s.inv, 1.2);
     w.sfx('dog_tumble', d.x, d.y, 0.8); w.fx.stars(d.x, d.y, 30, 5);
-    if (shaken) w.fx.word('Off!', s.x, s.y - 100, '#fff6dd', 26);
+    if (shaken) w.fx.word(tr('orbit.off'), s.x, s.y - 100, '#fff6dd', 26);
   }
 
   // ------------------------------------------------------ told, drawn ----
   hint(key: string) {
-    const w = this.w, touch = key.startsWith('Tap'), u = w.usable;
-    if (this.danger) return 'Push off! It jumps at where you are';
-    if (this.mode === 'hold' && u?.kind === 'door' && !u.door.want) return `${key} to open the hatch`;
-    if (this.launches === 0) return w.time < 1 ? null : touch ? 'No gravity! Point the stick,\nthen JUMP to push off' : 'No gravity! Hold an arrow key,\nthen SPACE to push off';
-    if (this.blockedT > 0) return touch ? 'No room that way. A gentle push\non the stick crawls along the wall' : 'No room that way. Shift + arrow\ncrawls along the wall';
-    if (this.launches < 3) return this.mode === 'hold' ? 'The line shows where you will land' : 'You fly straight until you grab something';
-    if (this.launches < 6 && this.mode === 'fly' && this.puffs > 0 && w.santa.airT > 0.25) return touch ? 'Stick + JUMP in flight:\none puff from the sack' : 'Arrow + SPACE in flight:\none puff from the sack';
-    if (this.dog.state === 'sleep' && this.near(this.dog.x, this.dog.y, 4)) return 'Shhh... loose things clang';
+    const w = this.w, touch = key === tr('use.touch'), u = w.usable;
+    if (this.danger) return tr('orbit.push');
+    if (this.mode === 'hold' && u?.kind === 'door' && !u.door.want) return tr('orbit.hatch', { key });
+    if (this.launches === 0) return w.time < 1 ? null : touch ? tr('orbit.zeroTouch') : tr('orbit.zeroKeys');
+    if (this.blockedT > 0) return touch ? tr('orbit.crawlTouch') : tr('orbit.crawlKeys');
+    if (this.launches < 3) return this.mode === 'hold' ? tr('orbit.line') : tr('orbit.straight');
+    if (this.launches < 6 && this.mode === 'fly' && this.puffs > 0 && w.santa.airT > 0.25) return touch ? tr('orbit.puffTouch') : tr('orbit.puffKeys');
+    if (this.dog.state === 'sleep' && this.near(this.dog.x, this.dog.y, 4)) return tr('orbit.shh');
     return null;
   }
   pill(): Pill | null {
     const d = this.dog.state;
-    if (d === 'dazed') return { big: 'Dizzy', small: ORBIT_SET.dog.name, hot: false, clock: null };
-    if (this.w.santa.boost > 0) return { big: `${Math.ceil(this.w.santa.boost)} s`, small: 'Cookie jet', hot: false, clock: null };
-    return this.mode === 'fly' ? { big: this.puffs > 0 ? 'Puff' : '-', small: this.puffs > 0 ? 'Stick + JUMP' : 'Used up', hot: false, clock: null } : null;
+    if (d === 'dazed') return { big: tr('orbit.dizzy'), small: ORBIT_SET.dog.name, hot: false, clock: null };
+    if (this.w.santa.boost > 0) return { big: `${Math.ceil(this.w.santa.boost)} s`, small: tr('orbit.pillJet'), hot: false, clock: null };
+    return this.mode === 'fly' ? { big: this.puffs > 0 ? tr('orbit.puff') : '-', small: this.puffs > 0 ? tr('orbit.pillPuff') : tr('orbit.used'), hot: false, clock: null } : null;
   }
-  note() { return this.misses ? `${ORBIT_SET.dog.name} missed you ${this.misses === 1 ? 'once' : `${this.misses} times`}.` : null; }
+  note() { return this.misses ? tr(this.misses === 1 ? 'orbit.missed1' : 'orbit.missedN', { dog: ORBIT_SET.dog.name, n: this.misses }) : null; }
   snapshot() {
     const d = this.dog;
     return { orbit: { mode: this.mode, puffs: this.puffs, launches: this.launches, bumps: this.bumps, crawled: Math.round(this.crawled), aim: this.aim && { x: Math.round(this.aim.x), y: Math.round(this.aim.y), handle: this.aim.handle }, dog: { state: d.state, x: Math.round(d.x), y: Math.round(d.y), misses: this.misses, hits: this.hits } } };

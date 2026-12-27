@@ -50,7 +50,7 @@ export class Ui {
     this.round(cx - w / 2, cy - h / 2 + 6, w, h, h / 2, INK, null);
     this.round(x, y, w, h, h / 2, color);
     this.round(x + 8, y + 5, w - 16, h * 0.32, h / 4, 'rgba(255,255,255,0.22)', null);
-    this.text(label, cx, y + h / 2 + 1, size);
+    this.text(label, cx, y + h / 2 + 1, size, { max: w - 14 });
   }
 
   /** Paper card with a soft shadow. */

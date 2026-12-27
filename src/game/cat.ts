@@ -8,6 +8,7 @@ import { Rules, type Brush, type NightBrush, type Pill } from './rules';
 import { biteSanta } from './santa';
 import { clamp, lerp, rand } from './util';
 import type { World } from './world';
+import { tr } from './i18n';
 
 type S = 'sit' | 'go' | 'leap' | 'aim' | 'pounce' | 'stunned' | 'stairs';
 const C = {
@@ -123,7 +124,7 @@ export class Cat extends Rules {
     const w = this.w, s = w.santa, c = this.cat;
     if (c.cd > 0 || w.phase !== 'play' || w.trip || s.inv > 0 || w.time < 2) return false;
     if (!(s.on ? dist < C.perch * TILE : rectDist(piece, s.x, s.y) < C.range * TILE) || !w.house.lineOfSight(c.x, c.y, s.x, s.y)) return false;
-    if (this.wet(s.x, s.y)) { c.cd = 1.5; w.sfx('cat_hiss', c.x, c.y, 0.8, 1); w.fx.word('Hsss!', c.x, c.y - 70, '#cfeaff', 22); return false; }
+    if (this.wet(s.x, s.y)) { c.cd = 1.5; w.sfx('cat_hiss', c.x, c.y, 0.8, 1); w.fx.word(tr('cat.hiss'), c.x, c.y - 70, '#cfeaff', 22); return false; }
     return true;
   }
   private aim() { const c = this.cat; c.set('aim'); this.w.sfx('cat_hiss', c.x, c.y, 1, 0.4); }
@@ -205,16 +206,16 @@ export class Cat extends Rules {
     if (c.state === 'stunned') c.set('sit');
     c.cd = 0; c.wait = 0; this.awayT = C.floors;
     if (c.storey === this.w.storey) this.w.sfx('cat_hiss', c.x, c.y);
-    return `The cat is wide awake!\n${this.w.entry.back}`;
+    return tr('cat.awake', { back: tr(this.w.entry.back) });
   }
   hint() {
     const w = this.w, c = this.here;
-    if (c?.state === 'aim') return 'Jump when it leaps!';
-    if (w.santa.on && c) return 'The furniture belongs to the cat!';
-    if (c && this.near(c.x, c.y, 3)) return 'Keep to the open floor';
-    return w.time > 1 && w.time < 6 ? 'The furniture belongs to the cat.\nThe open floor is safe.' : null;
+    if (c?.state === 'aim') return tr('cat.leap');
+    if (w.santa.on && c) return tr('cat.owns');
+    if (c && this.near(c.x, c.y, 3)) return tr('cat.floor');
+    return w.time > 1 && w.time < 6 ? tr('cat.safe') : null;
   }
-  pill(): Pill | null { const s = this.cat.state; return this.here && s === 'stunned' ? { big: 'Dizzy', small: 'The cat', hot: false, clock: null } : null; }
+  pill(): Pill | null { const s = this.cat.state; return this.here && s === 'stunned' ? { big: tr('cat.dizzy'), small: tr('cat.pill'), hot: false, clock: null } : null; }
   snapshot() { const c = this.cat; return { cat: { state: c.state, storey: c.storey, x: Math.round(c.x), y: Math.round(c.y), z: Math.round(c.z), hits: this.hits, dodged: this.dodged, leaps: this.leaps, moves: this.moves, cd: +c.cd.toFixed(1), path: this.path.length } }; }
 
   drawFloor({ ctx, w }: Brush) { for (const p of this.puddles) if (p.storey === w.storey) { ctx.save(); ctx.translate(p.x, p.y); art.drawTrap(ctx, 'puddle', 0, w.time); ctx.restore(); } }

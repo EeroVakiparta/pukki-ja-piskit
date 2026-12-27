@@ -5,6 +5,7 @@ import { centre, toTile, rectDist, type Door, type House, type Lift, type Pt, ty
 import type { Zone } from './lights';
 import type { Thing } from './rules';
 import type { World } from './world';
+import { tr } from './i18n';
 
 export type Usable = { kind: 'door'; door: Door } | { kind: 'lift'; lift: Lift } | { kind: 'light'; zone: Zone; at: { tx: number; ty: number } } | Thing;
 export const tileRect = (t: { tx: number; ty: number }): Rect => ({ x0: t.tx * TILE, y0: t.ty * TILE, x1: (t.tx + 1) * TILE, y1: (t.ty + 1) * TILE });
@@ -99,7 +100,7 @@ export function use(w: World) {
   if (w.rules?.usesDoor(u.door)) return;
   if (u.door.locked) {
     const o = u.door;
-    o.shake = 1; w.sfx('door_locked_thud', centre(o.tx), centre(o.ty)); w.say(w.rules?.lockedLine(o) ?? 'Locked!');
+    o.shake = 1; w.sfx('door_locked_thud', centre(o.tx), centre(o.ty)); w.say(w.rules?.lockedLine(o) ?? tr('say.locked'));
     return;
   }
   const o = u.door, quiet = w.santa.sneaking || Math.hypot(w.santa.vx, w.santa.vy) < 12;

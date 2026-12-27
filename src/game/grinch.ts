@@ -5,6 +5,7 @@ import { GRINCH } from './config';
 import { comeRunning, toFoot } from './dogs';
 import { centre } from './house';
 import type { World } from './world';
+import { tr } from './i18n';
 
 /** The gifts lie under the tree when he arrives. */
 export function layGifts(w: World) {
@@ -17,11 +18,11 @@ export function takeGift(w: World) {
   w.placed++;
   w.sfx('whoosh', s.x, s.y, 0.6); w.sfx('gift_place', s.x, s.y, 0.7);
   if (g) w.fx.sparkle(g.x, g.y, 14);
-  w.fx.word('Mine!', s.x, s.y - 96, '#c9f29b', 32);
+  w.fx.word(tr('word.mine'), s.x, s.y - 96, '#c9f29b', 32);
   if (w.giftsLeft > 0) return;
   s.cheerT = 0.7;
   w.sfx('grinch_laugh', s.x, s.y);
-  w.say('The sack is full!');
+  w.say(tr('say.sackFull'));
   w.later(GRINCH.fallAfter, () => fall(w));
 }
 
@@ -33,7 +34,7 @@ function fall(w: World) {
     w.fx.shake = 1; w.noise = 1.6;
     if (w.storey === w.treeStorey) { w.fx.dust(t.x1 + (w.treeLeft ? -3 : 1) * TILE, t.y1, 16, 150); w.fx.sparkle(t.x1, t.y1, 10, 20); }
     const own = wakeAll(w);
-    if (w.phase === 'play') w.say(own ?? `Everybody is awake!\n${w.entry.back}`);
+    if (w.phase === 'play') w.say(own ?? tr('say.awake', { back: tr(w.entry.back) }));
   });
 }
 

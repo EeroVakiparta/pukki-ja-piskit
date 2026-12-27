@@ -10,6 +10,7 @@ import { momGivesUp } from './mom';
 import { leaveBehind, listen, updateDogs } from './dogs';
 import { clamp, lerp, smooth } from './util';
 import type { World } from './world';
+import { tr } from './i18n';
 
 export interface Trip {
   kind: 'stairs' | 'ladder' | 'lift';
@@ -108,7 +109,7 @@ function lift(w: World, t: Trip, c: Controls, dt: number) {
   if (w.trip !== t) return; // caught
   if (t.phase === 'close') {
     // Bitten in the doorway: the doors open again.
-    if (w.bites + w.latches + w.grabs > t.hits) { w.trip = null; w.say('The doors opened again!'); return; }
+    if (w.bites + w.latches + w.grabs > t.hits) { w.trip = null; w.say(tr('say.liftOpen')); return; }
     if (t.t < DOOR.liftTime + 0.1) return;
     t.phase = 'move'; t.t = 0; t.hum = 0;
     return;

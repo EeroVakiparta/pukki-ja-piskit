@@ -8,6 +8,7 @@ import { giveUp, letFall, move } from './dogs';
 import { DOOR, FREE, WALL, DIRS4, centre, toTile, type House, type Pt } from './house';
 import type { Mom } from './mom';
 import type { Floor, World } from './world';
+import { tr } from './i18n';
 
 const roomOf = (h: House, tx: number, ty: number) => (tx < 0 || ty < 0 || tx >= h.w || ty >= h.h ? -1 : h.room[ty * h.w + tx]);
 /** The rooms a doorway joins (none for a tile that is no doorway). */
@@ -66,7 +67,7 @@ function sendOut(w: World, m: Mom, d: Dog) {
   // What the player sees and hears of it (not on a storey he is not on).
   if (w.away) return;
   if (m.shh > MOM.hushGap) {
-    m.shh = 0; w.sfx('mom_hush', m.x, m.y); w.fx.word('Shh!', m.x, m.y - 110, '#ffd3e4', 26);
+    m.shh = 0; w.sfx('mom_hush', m.x, m.y); w.fx.word(tr('word.shh'), m.x, m.y - 110, '#ffd3e4', 26);
     if (m.state === 'idle' || m.state === 'happy') m.dir = Math.atan2(d.y - m.y, d.x - m.x);
   }
   w.fx.word('...', d.x, d.y - d.b.r * 2 - 30, '#cfe3ff', 20);

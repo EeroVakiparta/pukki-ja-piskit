@@ -5,6 +5,7 @@
 // The choice is remembered on the device (localStorage).
 import type { LevelDef } from './types';
 import { history, setFirstRun, SPECIAL_SLOTS } from './game/run';
+import { tr, trData } from './game/i18n';
 
 const ON = 'pukki.dev';
 const GOD = 'pukki.dev.god';
@@ -45,10 +46,6 @@ function go(params: Record<string, string | null>): void {
   location.href = u.toString();
 }
 
-const COUNTRY_NAMES: Record<string, string> = {
-  usa: 'USA', finland: 'Finland', switzerland: 'Switzerland', japan: 'Japan', vietnam: 'Vietnam',
-};
-
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   e.className = cls;
@@ -65,55 +62,55 @@ function buildMenu(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): HT
   wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) close(); });
 
   const head = el('div', 'dev-head');
-  head.append(el('b', '', 'Development mode'));
+  head.append(el('b', '', tr('dev.title')));
   const x = el('button', 'dev-x', '×');
   x.addEventListener('click', close);
   head.append(x);
   panel.append(head);
 
-  const god = el('button', 'dev-toggle' + (get(GOD) ? ' on' : ''), `God mode: ${get(GOD) ? 'ON' : 'off'}`);
+  const god = el('button', 'dev-toggle' + (get(GOD) ? ' on' : ''), tr('dev.god', { v: tr(get(GOD) ? 'dev.on' : 'dev.off') }));
   god.addEventListener('click', () => { set(GOD, !get(GOD)); go({ god: null }); });
   panel.append(god);
-  panel.append(el('div', 'dev-note', 'God mode: dogs still bite, but no clothes are lost. Changing it reloads the page.'));
+  panel.append(el('div', 'dev-note', tr('dev.godNote')));
 
-  const hard = el('button', 'dev-toggle' + (get(HARD) ? ' on' : ''), `Die Hard mode: ${get(HARD) ? 'ON' : 'off'}`);
+  const hard = el('button', 'dev-toggle' + (get(HARD) ? ' on' : ''), tr('dev.hard', { v: tr(get(HARD) ? 'dev.on' : 'dev.off') }));
   hard.addEventListener('click', () => { set(HARD, !get(HARD)); go({}); });
   panel.append(hard);
-  panel.append(el('div', 'dev-note', 'Die Hard mode: dogs run faster, see and hear further, wake easily, rip sooner and open doors faster. Cookies last shorter and only one piece of clothing can be found per house. The mum outruns Santa (she is in the Test house, Finland 4 and Japan 3). The tower is always the last house.'));
+  panel.append(el('div', 'dev-note', tr('dev.hardNote')));
 
-  const grinch = el('button', 'dev-toggle' + (get(GRINCH) ? ' on' : ''), `Grinch night: ${get(GRINCH) ? 'ON' : 'off'}`);
+  const grinch = el('button', 'dev-toggle' + (get(GRINCH) ? ' on' : ''), tr('dev.grinch', { v: tr(get(GRINCH) ? 'dev.on' : 'dev.off') }));
   grinch.addEventListener('click', () => { set(GRINCH, !get(GRINCH)); go({}); });
   panel.append(grinch);
-  panel.append(el('div', 'dev-note', 'Grinch night: in every normal house a green Santa takes the gifts. After the last one the tree falls and all the dogs wake up. No high scores. The three houses with rules of their own (traps, pet, herders) stay as they are.'));
+  panel.append(el('div', 'dev-note', tr('dev.grinchNote')));
 
-  const intros = el('button', 'dev-toggle' + (get(NO_INTROS) ? ' on' : ''), `Skip dog intros: ${get(NO_INTROS) ? 'ON' : 'off'}`);
+  const intros = el('button', 'dev-toggle' + (get(NO_INTROS) ? ' on' : ''), tr('dev.intros', { v: tr(get(NO_INTROS) ? 'dev.on' : 'dev.off') }));
   intros.addEventListener('click', () => { set(NO_INTROS, !get(NO_INTROS)); go({}); });
   panel.append(intros);
 
   // What the game remembers of this player (pukki.runs, pukki.seen) decides the special houses of a run.
   const h = history(), isFirst = h.runs === 0;
-  const first = el('button', 'dev-toggle' + (isFirst ? ' on' : ''), `Next run is a first playthrough: ${isFirst ? 'YES' : 'no'}`);
+  const first = el('button', 'dev-toggle' + (isFirst ? ' on' : ''), tr('dev.first', { v: tr(isFirst ? 'dev.yes' : 'dev.no') }));
   first.addEventListener('click', () => { setFirstRun(!isFirst); go({}); });
   panel.append(first);
-  panel.append(el('div', 'dev-note', `Runs begun on this device: ${h.runs}. Special houses met: ${h.seen.length ? h.seen.map((id) => id.replace('bonus-', '')).join(', ') : 'none'}. YES forgets both: house 1 is the small brick ranch again and no special house counts as met.`));
+  panel.append(el('div', 'dev-note', tr('dev.firstNote', { n: h.runs, met: h.seen.length ? h.seen.map((id) => id.replace('bonus-', '')).join(', ') : tr('dev.none') })));
 
   // ?specials=: which special house is at 3, 6, 9 and 15. Such a run is not sent to the high scores.
   const forced = q.get('specials')?.split(',') ?? [];
   const pickRow = el('div', 'dev-row');
   const picks = SPECIAL_SLOTS.map((n, i) => {
     const sel = el('select', 'dev-pick');
-    sel.append(new Option(`${n}: as drawn`, ''));
-    for (const l of bonus) { const id = l.id.replace('bonus-', '').replace(/-1$/, ''); sel.append(new Option(`${n}: ${l.name}`, id, false, forced[i] === id)); }
+    sel.append(new Option(tr('dev.drawn', { n }), ''));
+    for (const l of bonus) { const id = l.id.replace('bonus-', '').replace(/-1$/, ''); sel.append(new Option(`${n}: ${trData(l.name)}`, id, false, forced[i] === id)); }
     pickRow.append(sel);
     return sel;
   });
-  panel.append(el('div', 'dev-country', 'Special houses of the run'));
+  panel.append(el('div', 'dev-country', tr('dev.specials')));
   panel.append(pickRow);
-  const force = el('button', 'dev-toggle' + (forced.some(Boolean) ? ' on' : ''), 'Play a run with these special houses');
+  const force = el('button', 'dev-toggle' + (forced.some(Boolean) ? ' on' : ''), tr('dev.force'));
   force.addEventListener('click', () => { const v = picks.map((s) => s.value); go({ level: null, specials: v.some(Boolean) ? v.join(',') : null }); });
   panel.append(force);
 
-  const full = el('button', 'dev-toggle', 'Play the whole game from the title');
+  const full = el('button', 'dev-toggle', tr('dev.full'));
   full.addEventListener('click', () => go({ level: null, specials: null }));
   panel.append(full);
 
@@ -125,19 +122,19 @@ function buildMenu(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]): HT
     for (const l of list) {
       const storeys = l.storeys.length;
       const b = el('button', 'dev-house' + (l.id === current ? ' on' : ''));
-      b.append(el('b', '', title === 'Test' ? l.id : l.bonus ? '★' : String(l.house)));
-      b.append(el('span', '', l.name));
-      b.append(el('i', '', `${storeys} ${storeys === 1 ? 'floor' : 'floors'}${l.elevators?.length ? ' · lift' : ''}`));
+      b.append(el('b', '', list === extra ? l.id : l.bonus ? '★' : String(l.house)));
+      b.append(el('span', '', trData(l.name)));
+      b.append(el('i', '', `${tr(storeys === 1 ? 'floor.one' : 'floor.many', { n: storeys })}${l.elevators?.length ? tr('dev.lift') : ''}`));
       b.addEventListener('click', () => go({ level: l.id }));
       row.append(b);
     }
     panel.append(row);
   };
-  for (const [c, list] of groups) section(COUNTRY_NAMES[c] ?? c, list);
-  if (bonus.length) section('Bonus', bonus);
-  if (extra.length) section('Test', extra);
+  for (const [c, list] of groups) section(tr(`country.${list[0].country}`), list);
+  if (bonus.length) section(tr('hud.bonus'), bonus);
+  if (extra.length) section(tr('hud.test'), extra);
 
-  const off = el('button', 'dev-off', 'Turn development mode off');
+  const off = el('button', 'dev-off', tr('dev.turnOff'));
   off.addEventListener('click', () => { allOff(); go({ level: null, god: null, specials: null }); });
   panel.append(off);
   return wrap;
@@ -154,7 +151,7 @@ export function initDev(levels: LevelDef[], bonus: LevelDef[], extra: LevelDef[]
   }, { capture: true });
 
   if (!devOn()) return;
-  const tab = el('button', 'dev-tab', ['DEV', get(GOD) ? 'GOD' : '', get(HARD) ? 'DIE HARD' : '', get(GRINCH) ? 'GRINCH' : ''].filter(Boolean).join(' · '));
+  const tab = el('button', 'dev-tab', [tr('dev.tab'), get(GOD) ? tr('dev.tabGod') : '', get(HARD) ? tr('dev.tabHard') : '', get(GRINCH) ? tr('dev.tabGrinch') : ''].filter(Boolean).join(' · '));
   const stop = (e: Event) => e.stopPropagation();
   for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend']) tab.addEventListener(ev, stop);
   tab.addEventListener('click', () => {

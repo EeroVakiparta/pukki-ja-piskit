@@ -9,6 +9,7 @@ import { biteSanta } from './santa';
 import { angDiff, clamp, pick, turnTo } from './util';
 import { Walker } from './walker';
 import type { World } from './world';
+import { tr } from './i18n';
 
 export type MomState = 'idle' | 'spot' | 'chase' | 'hug' | 'dizzy' | 'happy' | 'return';
 const HOLDS: readonly MomHold[] = ['arm', 'hug', 'piggyback'];
@@ -145,7 +146,7 @@ function notice(w: World, m: Mom, dist: number, dt: number) {
 
 function chase(w: World, m: Mom, dist: number, dt: number) {
   const s = w.santa;
-  if (m.lostT > MOM.lose) { w.fx.word('Oh well...', m.x, m.y - 110, '#ffd3e4', 24); m.aware = 0; m.set('return'); return; }
+  if (m.lostT > MOM.lose) { w.fx.word(tr('word.ohWell'), m.x, m.y - 110, '#ffd3e4', 24); m.aware = 0; m.set('return'); return; }
   if (!w.hidden && w.phase === 'play' && !s.on && s.z < SANTA.dodgeZ && s.inv <= 0 && dist < MOM.reach && w.house.lineOfSight(m.x, m.y, s.x, s.y)) {
     m.set('hug'); m.loose = 0; m.vx = m.vy = 0; w.grabs++; m.hold = pick(HOLDS);
     w.fx.shake = Math.max(w.fx.shake, 0.4);
@@ -197,7 +198,7 @@ export function wriggle(w: World) {
   if (!m || m.state !== 'hug') return;
   if (m.loose <= 0) {
     m.loose = MOM.loose;
-    w.fx.word('Once more!', s.x, s.y - 150, '#ffd3e4', 28); w.fx.stars(s.x, s.y, 50, 4); w.fx.shake = Math.max(w.fx.shake, 0.25);
+    w.fx.word(tr('word.onceMore'), s.x, s.y - 150, '#ffd3e4', 28); w.fx.stars(s.x, s.y, 50, 4); w.fx.shake = Math.max(w.fx.shake, 0.25);
     return;
   }
   letGo(w, m);

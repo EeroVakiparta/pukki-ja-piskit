@@ -8,6 +8,7 @@ import { Rules, type Arc, type Brush, type NightBrush, type Pill, type Thing } f
 import { biteSanta } from './santa';
 import { clamp, rand } from './util';
 import type { World } from './world';
+import { tr } from './i18n';
 
 type S = 'stroll' | 'curious' | 'snip' | 'sorry' | 'called' | 'sculpt';
 const C = { run: SANTA.run * 0.6, stroll: SANTA.run * 0.5, see: 5.5, reach: 48, snip: 0.32, sorry: 6, sculpt: 12, door: 2, gift: 1.5, /** He looks in on the tree this often. */ tree: 20, lose: 3 };
@@ -46,14 +47,14 @@ export class Scissors extends Rules {
 
   private call(f: FurnitureDef) {
     const w = this.w, m = this.man;
-    if (m.state === 'called' || m.state === 'sculpt') { w.say('He is busy already!'); return; }
+    if (m.state === 'called' || m.state === 'sculpt') { w.say(tr('sci.busy')); return; }
     // Next to it, on the side that is open.
     const H = w.house;
     let to: Pt | null = null, bd = 1e9;
     for (let y = f.ty - 1; y <= f.ty + f.h; y++) for (let x = f.tx - 1; x <= f.tx + f.w; x++) if (H.isFree(x, y)) { const d = Math.hypot(centre(x) - centre(f.tx), centre(y) - centre(f.ty) - 30) + Math.random(); if (d < bd) { bd = d; to = { x: centre(x), y: centre(y) }; } }
     if (!to) return;
     this.job = { f, to }; m.set('called');
-    w.sfx('santa_hoho', w.santa.x, w.santa.y, 0.7); w.fx.word('Over here!', w.santa.x, w.santa.y - 110, '#fff3c4', 26);
+    w.sfx('santa_hoho', w.santa.x, w.santa.y, 0.7); w.fx.word(tr('sci.here'), w.santa.x, w.santa.y - 110, '#fff3c4', 26);
   }
 
   update(dt: number) {
@@ -127,19 +128,19 @@ export class Scissors extends Rules {
     if (m.state === 'sculpt' || m.storey !== storey) return null;
     this.job = null; this.treeT = C.tree + 1;
     m.set('curious'); m.t = 0.6; m.lostT = 0; m.last = { x: at.x, y: at.y };
-    return 'He heard that, and\nhe wants to help!';
+    return tr('sci.heard');
   }
   hint(key: string) {
     const w = this.w, m = this.man;
-    if (w.usable?.kind === 'thing') return `${key}: call him to sculpt it`;
-    if (m.state === 'curious' && this.near(m.x, m.y, 3)) return 'He only wants to help...\nKeep out of reach!';
-    if (w.time > 1 && w.time < 7) return 'The hedges in the garden keep\nhim busy: go there and USE one';
+    if (w.usable?.kind === 'thing') return tr('sci.call', { key });
+    if (m.state === 'curious' && this.near(m.x, m.y, 3)) return tr('sci.reach');
+    if (w.time > 1 && w.time < 7) return tr('sci.hedges');
     return null;
   }
   pill(): Pill | null {
     const m = this.man;
-    if (m.state === 'sculpt') return { big: `${Math.ceil(C.sculpt - m.t)} s`, small: 'Sculpting', hot: false, clock: null };
-    return m.state === 'called' ? { big: 'Coming!', small: 'To the hedge', hot: false, clock: null } : null;
+    if (m.state === 'sculpt') return { big: `${Math.ceil(C.sculpt - m.t)} s`, small: tr('sci.pill'), hot: false, clock: null };
+    return m.state === 'called' ? { big: tr('sci.coming'), small: tr('sci.toHedge'), hot: false, clock: null } : null;
   }
   snapshot() { const m = this.man; return { scissors: { state: m.state, x: Math.round(m.x), y: Math.round(m.y), snips: this.snips, sculpted: this.sculpted, treeT: +this.treeT.toFixed(1) } }; }
 

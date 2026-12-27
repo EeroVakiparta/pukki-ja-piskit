@@ -40,10 +40,11 @@ invent floor plans.
 - `?level=<id>` (`usa-1`, `diehard-1`, `bonus-traps`, `demo` ...), `&roof=1` starts on its roof
 - `?god=1` `?grinch=1` `?seed=<n>` `?speed=<0.1-8>` `?bot=1` `?skill=<0-1>`
 - `?specials=traps,puppies,outpost,diehard`: the special houses at 3, 6, 9, 15 (empty = as drawn)
+- `?lang=fi|en`: the language for this visit (not saved; the flags on the title save it)
 - `?debug=1`: overlay, plus `window.__engine` and `window.__audio`. `window.__game` always exists.
 - `?validate`: level report. `?sim=<runs>` (with `level`, `skill`, `seed`): bot difficulty report.
 - localStorage: `pukki.dev`, `pukki.dev.god`, `pukki.dev.diehard`, `pukki.dev.grinch`,
-  `pukki.dev.nointros`, `pukki.muted`, `pukki.name`, `pukki.runs`, `pukki.seen` (which special
+  `pukki.dev.nointros`, `pukki.muted`, `pukki.name`, `pukki.lang`, `pukki.runs`, `pukki.seen` (which special
   houses a run gets)
 - Dev pages: `/art-gallery.html`, `/audio-test.html`
 
@@ -66,7 +67,8 @@ phones load them.
 ## Working rules
 - Do not commit, push or deploy unless the user asks. No model names in commits or PRs.
 - This repo is **public**: no personal details, keys or private addresses in any file.
-- UI text is English (Santa's spoken lines follow the country).
+- UI text is English and Finnish: every text the player sees goes in `src/game/strings.ts` in both languages and is
+  read with `tr()` when it is drawn (never at module load). Santa's spoken lines follow the country.
 - Content limits: no near-copies of film music, no verbatim film quotes, original set dressing
   only, the mum character stays clothed.
 - The 3D port (`pukki-ja-piskit-3d`) holds a copy of this code. Fixes do not flow either way.

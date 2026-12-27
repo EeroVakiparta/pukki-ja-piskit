@@ -11,6 +11,7 @@ import { biteSanta } from './santa';
 import { Rules, type Brush, type NightBrush, type Pill } from './rules';
 import { damp, pick, rand } from './util';
 import type { World } from './world';
+import { tr } from './i18n';
 
 export interface Trap {
   kind: TrapKind; storey: number; tx: number; ty: number; x: number; y: number;
@@ -79,7 +80,7 @@ export class Traps extends Rules {
       }
       if (p.kind === 'tarantula' && p.cd <= 0 && !s.push && floor && Math.hypot(dx, dy) < SANTA.r + 15) {
         this.count(p.kind); p.cd = 2.5; p.goal = null; p.wait = 0.5;
-        w.sfx('trap_spider', s.x, s.y); w.noise = 1.3; w.fx.word('Eek!', s.x, s.y - 110, '#ffd9d0', 28);
+        w.sfx('trap_spider', s.x, s.y); w.noise = 1.3; w.fx.word(tr('traps.eek'), s.x, s.y - 110, '#ffd9d0', 28);
         this.knock(dx, dy, 230, 0.28);
       }
     }
@@ -89,7 +90,7 @@ export class Traps extends Rules {
       if (o.d >= keep) continue;
       const n = o.d || 1; s.x += ((o.dx || 0) / n) * (keep - o.d); s.y += ((o.d ? o.dy : 1) / n) * (keep - o.d);
       w.house.collide(s, SANTA.r);
-      if (w.phase === 'play' && w.sfx('burglar_groan', b.x, b.y, 0.8, BURGLAR.groan)) w.fx.word('Ooogh...', b.bx, b.by - 46, '#d9e6ff', 22);
+      if (w.phase === 'play' && w.sfx('burglar_groan', b.x, b.y, 0.8, BURGLAR.groan)) w.fx.word(tr('traps.ooogh'), b.bx, b.by - 46, '#d9e6ff', 22);
     }
     const k = this.kid;
     if (k && k.storey === w.storey) {
@@ -100,7 +101,7 @@ export class Traps extends Rules {
     }
     if (this.alarm > 0 && w.phase === 'play') {
       this.alarm = Math.max(0, this.alarm - dt);
-      if (this.alarm <= 0) { if (w.god) w.say('The neighbours are here!'); else w.lose('The neighbours caught you!'); }
+      if (this.alarm <= 0) { if (w.god) w.say(tr('traps.here')); else w.lose(tr('traps.caught')); }
     }
   }
 
@@ -122,7 +123,7 @@ export class Traps extends Rules {
       done: () => { s.inv = Math.max(s.inv, 0.9); s.hurtT = 0.5; w.fx.dust(s.x, s.y, 12, 110); this.crash(); w.quote('mid', 0.35); },
     };
     w.sfx('trap_slide', s.x, s.y);
-    w.fx.word('Whoa!', s.x, s.y - 110, '#fff3c4', 30);
+    w.fx.word(tr('traps.whoa'), s.x, s.y - 110, '#fff3c4', 30);
   }
 
   private bonk(p: Trap, cx: number) {
@@ -142,10 +143,10 @@ export class Traps extends Rules {
     if (s.inv > 0) return;
     this.count(p.kind);
     w.sfx('trap_hot', s.x, s.y);
-    w.fx.word('Hot!', p.x, p.y - 50, '#ff9a6b', 34);
+    w.fx.word(tr('traps.hot'), p.x, p.y - 50, '#ff9a6b', 34);
     this.knock(s.x - p.x, s.y - p.y, 150, 0.16);
     if (s.wearing.gloves) biteSanta(w, null, 'gloves', true); else { s.inv = 0.8; s.hurtT = 0.35; w.fx.shake = 0.3; }
-    w.say('Find another way round!');
+    w.say(tr('traps.round'));
   }
 
   private crash() {
@@ -160,7 +161,7 @@ export class Traps extends Rules {
     this.crashes++;
     if (this.crashes < NEIGHBOURS.crashes) return false;
     this.alarm = NEIGHBOURS.time;
-    w.say('The neighbours are awake!\nGet out in 40 seconds!'); w.later(0.9, () => w.sfx('neighbours_wake', s.x, s.y));
+    w.say(tr('traps.awake', { n: 40 })); w.later(0.9, () => w.sfx('neighbours_wake', s.x, s.y));
     return true;
   }
   /** The kid has seen him. As loud as a crash, and it counts as one; neighbours who are up already hurry. */
@@ -168,10 +169,10 @@ export class Traps extends Rules {
     const w = this.w, s = w.santa;
     k.state = 'scream'; k.t = 0; k.dir = Math.atan2(s.y - k.y, s.x - k.x); this.screamed = true;
     w.sfx('kid_scream', k.x, k.y); w.noise = 1.6; w.fx.shake = Math.max(w.fx.shake, 0.5);
-    w.fx.word('AAAAH!', k.x, k.y - 96, '#ffe082', 36);
+    w.fx.word(tr('traps.scream'), k.x, k.y - 96, '#ffe082', 36);
     if (this.alarm >= 0) {
-      if (this.alarm > KID.floor) { this.alarm = Math.max(KID.floor, this.alarm - KID.cut); w.say(`The kid screamed!\nThe neighbours run: ${Math.ceil(this.alarm)} seconds!`); }
-    } else if (!this.loud()) w.say('A kid at home! That scream\ncounts as a crash.');
+      if (this.alarm > KID.floor) { this.alarm = Math.max(KID.floor, this.alarm - KID.cut); w.say(tr('traps.screamed', { n: Math.ceil(this.alarm) })); }
+    } else if (!this.loud()) w.say(tr('traps.kid'));
   }
   /** For the test bot: the tiles they lie on. */
   cost(tx: number, ty: number) { return this.burglars.some((b) => b.storey === this.w.storey && this.off(b, centre(tx), centre(ty)).d < BURGLAR.r + TILE * 0.45) ? 40 : 0; }
@@ -196,7 +197,7 @@ export class Traps extends Rules {
   /** Grinch night: nobody lives here to wake, but that crash is heard next door. */
   treeFell() {
     if (this.alarm < 0) { this.crashes = NEIGHBOURS.crashes; this.alarm = NEIGHBOURS.time; }
-    return `The neighbours are awake!\nGet out in ${Math.ceil(this.alarm)} seconds!`;
+    return tr('traps.awake', { n: Math.ceil(this.alarm) });
   }
   /** "Keep the coat" only when it is the coat. */
   winces(lost: ClothingId) { return lost === 'coat'; }
@@ -208,17 +209,17 @@ export class Traps extends Rules {
   hint() {
     const w = this.w, u = w.usable;
     for (const p of this.here) {
-      if (p.kind === 'hotknob' && u?.kind === 'door' && u.door.tx === p.tx && u.door.ty === p.ty) return 'That knob is glowing red...';
-      if (p.kind === 'toycars' && p.t < 0 && this.near(p.x, p.y, 2)) return 'Toy cars! Tiptoe or go round';
-      if (p.kind === 'paintcan' && this.near(p.x, p.y, 2.2)) return 'Paint can! Slip through behind it';
-      if (p.kind === 'tarantula' && this.near(p.x, p.y, 2.2)) return 'Jump over the spider!';
+      if (p.kind === 'hotknob' && u?.kind === 'door' && u.door.tx === p.tx && u.door.ty === p.ty) return tr('traps.knob');
+      if (p.kind === 'toycars' && p.t < 0 && this.near(p.x, p.y, 2)) return tr('traps.cars');
+      if (p.kind === 'paintcan' && this.near(p.x, p.y, 2.2)) return tr('traps.paint');
+      if (p.kind === 'tarantula' && this.near(p.x, p.y, 2.2)) return tr('traps.spider');
     }
     return null;
   }
   pill(): Pill {
     const a = this.alarm;
-    return a >= 0 ? { big: `${Math.ceil(a)} s`, small: 'Neighbours', hot: a < 15 || Math.sin(this.w.time * 6) > 0, clock: null }
-      : { big: `${this.crashes} / ${NEIGHBOURS.crashes}`, small: 'Crashes', hot: this.crashes > 0, clock: null };
+    return a >= 0 ? { big: `${Math.ceil(a)} s`, small: tr('traps.pillN'), hot: a < 15 || Math.sin(this.w.time * 6) > 0, clock: null }
+      : { big: `${this.crashes} / ${NEIGHBOURS.crashes}`, small: tr('traps.pillC'), hot: this.crashes > 0, clock: null };
   }
   snapshot() { return { traps: { crashes: this.crashes, alarm: +this.alarm.toFixed(1), hits: this.hits, screamed: this.screamed, kid: this.kid?.state ?? null } }; }
 

@@ -11,6 +11,7 @@ import type { Mom } from './mom';
 import { clamp, damp } from './util';
 import { findPath } from './pathfinding';
 import type { World } from './world';
+import { trData } from './i18n';
 
 export interface Screen { w: number; h: number; dpr: number }
 interface Item { y: number; draw: () => void; /** Area where a character would be hidden behind this piece. */ hide?: Rect; on?: FurnitureDef; alpha?: number; x0: number; x1: number; y0: number; y1: number }
@@ -216,8 +217,8 @@ export class Renderer {
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '800 25px "Baloo 2","Chalkboard SE","Comic Sans MS",system-ui,sans-serif';
     for (const l of this.w.plan.labels ?? []) {
-      ctx.fillStyle = 'rgba(45,25,20,0.28)'; ctx.fillText(l.text, centre(l.tx) + 1, centre(l.ty) + 2);
-      ctx.fillStyle = 'rgba(255,246,227,0.42)'; ctx.fillText(l.text, centre(l.tx), centre(l.ty));
+      ctx.fillStyle = 'rgba(45,25,20,0.28)'; ctx.fillText(trData(l.text), centre(l.tx) + 1, centre(l.ty) + 2);
+      ctx.fillStyle = 'rgba(255,246,227,0.42)'; ctx.fillText(trData(l.text), centre(l.tx), centre(l.ty));
     }
     ctx.restore();
   }

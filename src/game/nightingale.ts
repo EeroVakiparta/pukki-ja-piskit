@@ -10,6 +10,7 @@ import { centre, type Rect } from './house';
 import { Rules, type Brush, type NightBrush, type Pill } from './rules';
 import { clamp, rand } from './util';
 import type { World } from './world';
+import { tr } from './i18n';
 
 export const NIGHTINGALE = {
   /** The third chirp wakes everybody. */
@@ -102,7 +103,7 @@ export class Nightingale extends Rules {
   private hop() {
     const w = this.w, s = w.santa;
     this.hops++;
-    if (hopped++ < 3) w.fx.word('Silent!', s.x, s.y - 104, '#c9f0d2', 26);
+    if (hopped++ < 3) w.fx.word(tr('night.silent'), s.x, s.y - 104, '#c9f0d2', 26);
   }
 
   private chirp(b: Board) {
@@ -111,14 +112,14 @@ export class Nightingale extends Rules {
     w.sfx('floor_chirp', b.x, b.y, 1);
     for (let i = 0; i < 5; i++) this.notes.push({ x: b.x + (i - 2) * 17 + rand(-5, 5), y: b.y - 96 - rand(0, 22), vx: (i - 2) * 9, t: -i * 0.07, life: rand(0.9, 1.4), look: i });
     w.fx.ring(b.x, b.y, 3.2 * TILE, '#c9f0d2'); w.fx.ring(b.x, b.y, 1.2 * TILE, '#fff3c4');
-    w.fx.word(n >= N.raise ? 'CHIRP!' : 'Chirp!', b.x, b.y - 84, '#fff3c4', n >= N.raise ? 36 : 30);
+    w.fx.word(n >= N.raise ? tr('night.CHIRP') : tr('night.chirp'), b.x, b.y - 84, '#fff3c4', n >= N.raise ? 36 : 30);
     if (w.time < 1.3) return; // still landing: the dogs take no notice yet
     const calm = w.dogs.filter((d) => d.state === 'sleep' || d.state === 'idle' || d.state === 'return' || d.state === 'search')
       .sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y));
     if (n < N.raise) { for (const d of calm.slice(0, n)) this.send(d, b); return; }
     // Everybody up, and off to where it came from.
     for (const d of w.dogs) { comeRunning(w, d, b); d.roused = Math.max(d.roused, N.awake); if (d.hunting) this.curious.set(d, { x: b.x, y: b.y, left: N.look }); }
-    if (n === N.raise) { this.upT = w.time; w.fx.shake = Math.max(w.fx.shake, 0.45); w.say('The whole house is awake!'); }
+    if (n === N.raise) { this.upT = w.time; w.fx.shake = Math.max(w.fx.shake, 0.45); w.say(tr('night.house')); }
   }
 
   /** One dog gets up and comes to see what sang. It is not after him yet. */
@@ -142,13 +143,13 @@ export class Nightingale extends Rules {
 
   hint() {
     const w = this.w, s = w.santa, since = w.time - this.lastChirp;
-    if (w.time - this.upT < 4) return 'Three chirps: every dog is up!';
-    if (since < 3.5 && !this.raised) return this.chirps === 1 ? 'It sang! The nearest dog\ncomes to look. Hide!' : 'Again! One more chirp\nwakes the whole house.';
-    if (!this.raised && hopped < 3) for (const b of this.boards) if (b.sung > 2 && this.near(b.x, b.y, 2.3)) return s.sneaking ? 'Tiptoeing does not help:\njump over the pale board!' : 'A singing board:\njump over it!';
-    return w.time > 1 && w.time < 7 ? 'The pale boards sing like birds.\nJump them. Tatami is silent.' : null;
+    if (w.time - this.upT < 4) return tr('night.up');
+    if (since < 3.5 && !this.raised) return this.chirps === 1 ? tr('night.sang') : tr('night.again');
+    if (!this.raised && hopped < 3) for (const b of this.boards) if (b.sung > 2 && this.near(b.x, b.y, 2.3)) return s.sneaking ? tr('night.noTiptoe') : tr('night.board');
+    return w.time > 1 && w.time < 7 ? tr('night.intro') : null;
   }
-  pill(): Pill { const n = Math.min(this.chirps, N.raise); return { big: `${n} / ${N.raise}`, small: 'Chirps', hot: n > 0 && (this.raised || this.w.time - this.lastChirp < 4), clock: null }; }
-  note() { return this.chirps === 0 ? 'Not one board sang!' : null; }
+  pill(): Pill { const n = Math.min(this.chirps, N.raise); return { big: `${n} / ${N.raise}`, small: tr('night.pill'), hot: n > 0 && (this.raised || this.w.time - this.lastChirp < 4), clock: null }; }
+  note() { return this.chirps === 0 ? tr('night.note') : null; }
   snapshot() {
     const s = this.w.santa;
     return { nightingale: { chirps: this.chirps, hops: this.hops, called: this.called, raised: this.raised, onBoard: !!this.at(s.x, s.y) && s.airT < 0, curious: this.curious.size, boards: this.boards.length } };

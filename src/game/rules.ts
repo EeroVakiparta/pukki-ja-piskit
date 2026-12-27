@@ -5,6 +5,7 @@ import { GIFT, LATCH } from './config';
 import type { Door, Pt, Rect } from './house';
 import type { Zone } from './lights';
 import type { Pickup, World } from './world';
+import { tr } from './i18n';
 
 /** The pill under the clothes. `clock` 0..1 adds a clock face (1 = midnight). */
 export interface Pill { big: string; small: string; hot: boolean; clock: number | null }
@@ -77,7 +78,7 @@ export abstract class Rules {
   /** He reached a cookie; true = the house does something else with it. */
   cookie(_p: Pickup): boolean { return false; }
   /** USE on a locked door. */
-  lockedLine(_o: Door): string { return 'Locked!'; }
+  lockedLine(_o: Door): string { return tr('say.locked'); }
   jumped() {}
   /** JUMP while somebody holds him. */
   breakFree() {}

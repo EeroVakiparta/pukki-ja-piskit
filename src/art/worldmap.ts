@@ -6,10 +6,10 @@ import { OUT } from './palette';
 import { type Ctx, clamp, dot, ell, fs, glow, hash, limb, line, rr, smooth, sparkle, star, wob } from './helpers';
 import { drawCountryBadge } from './icons';
 import { FONT, sleigh } from './scenes';
+import { tr, trData } from '../game/i18n';
 
 type LL = [number, number]; // lon, lat
 const PLACE: Record<CountryId, LL> = { usa: [-96, 40], finland: [26, 63], switzerland: [8, 46.5], japan: [138, 36], vietnam: [106, 16] };
-const NAME: Record<CountryId, string> = { usa: 'USA', finland: 'Finland', switzerland: 'Switzerland', japan: 'Japan', vietnam: 'Vietnam' };
 const POLE: LL = [0, 90];
 const LON0 = -96; // this meridian points straight down
 
@@ -127,7 +127,7 @@ export function worldmap(ctx: Ctx, W: number, H: number, t: number, from: Countr
     // a detour stop right where the name would be: the name goes to the other side of the badge
     const oy = [fromSpot, toSpot].some((sp) => { if (!sp) return false; const [px, py] = proj(at(sp)); return Math.hypot(px - x - ox, py - y - oy0 * (s / 30)) < 34; }) ? -oy0 : oy0;
     ctx.font = `800 ${isTo ? 15 : 13}px ${FONT}`; ctx.textAlign = al; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.strokeText(NAME[c], x + ox, y + oy * (s / 30)); ctx.fillStyle = isTo ? '#ffe36a' : '#fff6dc'; ctx.fillText(NAME[c], x + ox, y + oy * (s / 30));
+    ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.strokeText(tr(`country.${c}`), x + ox, y + oy * (s / 30)); ctx.fillStyle = isTo ? '#ffe36a' : '#fff6dc'; ctx.fillText(tr(`country.${c}`), x + ox, y + oy * (s / 30));
     if (visited.includes(c)) { // green tick
       ctx.save(); ctx.translate(x + s * 0.36, y - s * 0.36);
       ell(ctx, 0, 0, 8.5, 8.5); fs(ctx, '#3fa85a', 2.2);
@@ -143,9 +143,9 @@ export function worldmap(ctx: Ctx, W: number, H: number, t: number, from: Countr
     ctx.save(); ctx.translate(x - s / 2, y - s / 2); drawCountryBadge(ctx, sp.flag, s); ctx.restore();
     ctx.font = `800 ${isTo ? 15 : 13}px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     const lx = x - s / 2 - 8, ly = y + 1; // beside it, towards open sea: the countries have their names above or below
-    ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.strokeText(sp.name, lx, ly); ctx.fillStyle = isTo ? '#ffe36a' : '#fff6dc'; ctx.fillText(sp.name, lx, ly);
+    ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.strokeText(trData(sp.name), lx, ly); ctx.fillStyle = isTo ? '#ffe36a' : '#fff6dc'; ctx.fillText(trData(sp.name), lx, ly);
   }
-  ctx.font = `800 11px ${FONT}`; ctx.textAlign = 'center'; ctx.strokeStyle = OUT; ctx.lineWidth = 3.5; ctx.strokeText('North Pole', cx, cy + 22); ctx.fillStyle = '#fff6dc'; ctx.fillText('North Pole', cx, cy + 22);
+  ctx.font = `800 11px ${FONT}`; ctx.textAlign = 'center'; ctx.strokeStyle = OUT; ctx.lineWidth = 3.5; ctx.strokeText(tr('map.pole'), cx, cy + 22); ctx.fillStyle = '#fff6dc'; ctx.fillText(tr('map.pole'), cx, cy + 22);
 
   // the sleigh
   const k = parked ? 1 : clamp(p), e = k * k * (3 - 2 * k);
@@ -172,7 +172,7 @@ export function worldmap(ctx: Ctx, W: number, H: number, t: number, from: Countr
   smooth(ctx, [24, 0, 0, -6, -4, 0, 0, 6]); fs(ctx, '#d8392f', 1.8); smooth(ctx, [-20, 0, 0, -5, 0, 5]); fs(ctx, '#f6f1e6', 1.8); dot(ctx, 0, 0, 2.6, OUT);
   ctx.restore();
   ctx.font = `800 12px ${FONT}`; ctx.fillStyle = '#fff6dc'; ctx.strokeStyle = OUT; ctx.lineWidth = 3.5; ctx.textAlign = 'center';
-  ctx.strokeText('N', qx2 + Math.cos(na) * 37, qy2 + Math.sin(na) * 37 + 1); ctx.fillText('N', qx2 + Math.cos(na) * 37, qy2 + Math.sin(na) * 37 + 1);
+  ctx.strokeText(tr('map.north'), qx2 + Math.cos(na) * 37, qy2 + Math.sin(na) * 37 + 1); ctx.fillText(tr('map.north'), qx2 + Math.cos(na) * 37, qy2 + Math.sin(na) * 37 + 1);
 
   // night-sky band behind the engine's title, and a soft vignette
   const band = ctx.createLinearGradient(0, 0, 0, top); band.addColorStop(0, 'rgba(15,22,60,0.95)'); band.addColorStop(0.6, 'rgba(15,22,60,0.7)'); band.addColorStop(1, 'rgba(15,22,60,0)');
